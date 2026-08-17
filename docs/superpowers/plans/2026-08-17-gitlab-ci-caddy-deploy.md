@@ -267,10 +267,18 @@ Expected: muvaffaqiyatli tugaydi, oxirgi qatorda `naming to docker.io/library/fe
 Run:
 
 ```bash
-docker run --rm --entrypoint caddy feruz-web:local validate --config /etc/caddy/Caddyfile --adapter caddyfile
+MSYS_NO_PATHCONV=1 docker run --rm --entrypoint caddy feruz-web:local \
+  validate --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
-Expected: `Valid configuration`. Sintaksis xatosi bo'lsa shu yerda ko'rinadi, konteynerni ishga tushirmasdan.
+Expected: oxirgi qatorda `Valid configuration`, hamda loglar orasida
+`automatic HTTPS is completely disabled for server`. Sintaksis xatosi bo'lsa shu
+yerda ko'rinadi, konteynerni ishga tushirmasdan.
+
+`MSYS_NO_PATHCONV=1` **Git Bash uchun shart**: usiz `/etc/caddy/Caddyfile`
+argumenti `C:/Program Files/Git/etc/caddy/Caddyfile` ga aylanadi va buyruq
+"no such file or directory" bilan yiqiladi. Linux/macOS'da bu o'zgaruvchi
+zararsiz e'tiborsiz qoldiriladi.
 
 - [ ] **Step 8: Konteynerni ko'tarib, tekshiruvni qayta ishga tushirish**
 
