@@ -1213,7 +1213,37 @@ Caddyfile'ga ko'chiring va `caddy reload` qiling.
 Expected: `caddy reload` xatosiz o'tadi. Hozircha domen 502 qaytaradi — bu
 kutilgan holat, konteyner hali yo'q.
 
-- [ ] **Step 4: `test` branchni yaratib push qilish**
+- [ ] **Step 4: Migration tarixini moslashtirish — push qilishdan OLDIN**
+
+> Bu qadam **push'dan oldin** bajarilishi shart. GitLab yangi branch birinchi
+> marta push qilinganda `changes:` qoidasini "hamma fayl o'zgargan" deb baholaydi,
+> ya'ni `migrate:test` **avtomatik** ishga tushadi. U bloklovchi tarmoqda, shuning
+> uchun migration tarixi mos kelmasa `deploy:test` umuman ishga tushmaydi.
+
+Lokal mashinada, avval **test** projecti uchun:
+
+```bash
+export SUPABASE_ACCESS_TOKEN=<token>
+export SUPABASE_DB_PASSWORD=<test-db-parol>
+npx --yes supabase@2 link --project-ref <test-project-ref>
+npx --yes supabase@2 migration list
+```
+
+`Local` ustunida bor, `Remote` ustunida yo'q versiyalar uchun — agar ular
+haqiqatda allaqachon qo'llangan bo'lsa:
+
+```bash
+npx --yes supabase@2 migration repair --status applied <version>
+```
+
+`migration list` toza bo'lgunicha takrorlang. So'ng **prod** projecti uchun ham
+xuddi shuni bajaring (`main` ga merge qilinganda `migrate:prod` ham avtomatik
+ishga tushadi).
+
+Expected: ikkala projectda ham `migration list` chiqishida `Local` va `Remote`
+ustunlari mos keladi.
+
+- [ ] **Step 5: `test` branchni yaratib push qilish**
 
 ```bash
 git checkout -b test
@@ -1222,7 +1252,7 @@ git push -u origin test
 
 Expected: GitLab'da pipeline boshlanadi.
 
-- [ ] **Step 5: `build` va `images` joblarini kuzatish**
+- [ ] **Step 6: `build` va `images` joblarini kuzatish**
 
 Expected: `build` yashil; `quality` sariq (kutilgan — texnik qarz);
 `images` yashil va oxirida ikkita `docker push` muvaffaqiyatli.
@@ -1230,7 +1260,16 @@ Expected: `build` yashil; `quality` sariq (kutilgan — texnik qarz);
 `images` "Supabase CI o'zgaruvchilari yetishmayapti" deb yiqilsa — o'zgaruvchilar
 Protected qilingan, lekin `test` branch protected emas. Step 2 ga qayting.
 
-- [ ] **Step 6: `deploy:test` job'ini kuzatish**
+- [ ] **Step 7: `migrate:test` va `functions:test` avtomatik o'tishini kuzatish**
+
+Birinchi push'da ikkalasi ham avtomatik ishga tushadi (yangi branchda hamma fayl
+"o'zgargan" hisoblanadi).
+
+Expected: ikkalasi ham yashil. `migrate:test` `already exists` bilan yiqilsa —
+Step 4 to'liq bajarilmagan; migration tarixini moslashtirib, job'ni qayta
+ishga tushiring.
+
+- [ ] **Step 8: `deploy:test` job'ini kuzatish**
 
 Expected: yashil. Serverda tekshiring:
 
@@ -1241,7 +1280,7 @@ cd /opt/feruz-test && cat .env && docker compose -f docker-compose.test.yml ps
 `.env` da aynan ikkita qator (`COMPOSE_PROJECT_NAME`, `WEB_IMAGE`), `ps` da `web`
 servisi `running` holatida.
 
-- [ ] **Step 7: Test saytini brauzerda tekshirish**
+- [ ] **Step 9: Test saytini brauzerda tekshirish**
 
 Test domenini oching.
 
@@ -1255,20 +1294,10 @@ Expected:
 - login qilib ko'ring va DevTools → Network'da so'rovlar **test** Supabase
   project URL'iga ketayotganini tasdiqlang (prod emas!).
 
-- [ ] **Step 8: Migration tarixini moslashtirish va `migrate:test` ni ishga tushirish**
+- [ ] **Step 10: Telegram webhook'ni tekshirish**
 
-`deploy/README.md` dagi "Migration tarixini birinchi marta moslashtirish"
-bo'limini test projecti uchun bajaring, so'ng pipeline'dagi `migrate:test`
-tugmasini bosing.
-
-Expected: job yashil. Yiqilsa — chiqishdagi `already exists` xatolariga qarab
-`migration repair` ni takrorlang.
-
-- [ ] **Step 9: `functions:test` ni ishga tushirish va Telegram webhook'ni tekshirish**
-
-`functions:test` tugmasini bosing.
-
-Expected: ikkala funksiya ham deploy bo'ladi. So'ng webhook'ni tekshiring:
+Step 7 da `functions:test` allaqachon deploy qilgan. Webhook JWT talab
+qilmasligini tasdiqlang:
 
 ```bash
 curl -i -X POST https://<test-project-ref>.supabase.co/functions/v1/telegram-chat \
@@ -1278,7 +1307,7 @@ curl -i -X POST https://<test-project-ref>.supabase.co/functions/v1/telegram-cha
 Expected: **401 EMAS**. 401 kelsa — `supabase/config.toml` dagi
 `verify_jwt = false` qo'llanmagan; Task 5 Step 1 ga qayting.
 
-- [ ] **Step 10: Rollback mashqi**
+- [ ] **Step 11: Rollback mashqi**
 
 `test` branchga ikkinchi marta push qiling (masalan runbook'ga bir qator izoh
 qo'shib), yangi image chiqsin. So'ng serverda `.env` dagi `WEB_IMAGE` ni
@@ -1287,23 +1316,19 @@ qo'shib), yangi image chiqsin. So'ng serverda `.env` dagi `WEB_IMAGE` ni
 Expected: eski versiya qaytadi. Bu rollback yo'li haqiqatan ishlashini
 tasdiqlaydi — prodda kerak bo'lganda birinchi marta sinab ko'rmaslik uchun.
 
-- [ ] **Step 11: `main` ga merge qilish**
+- [ ] **Step 12: `main` ga merge qilish**
 
 `ci/gitlab-caddy-deploy` → `test` → `main` oqimi bo'yicha merge qiling.
 
-Expected: prod pipeline'i `build → images → deploy:prod` yashil o'tadi.
+Expected: prod pipeline'i `build → images → migrate:prod → functions:prod →
+deploy:prod` yashil o'tadi. `migrate:prod` va `functions:prod` ham avtomatik
+ishga tushadi — Step 4 da prod migration tarixi moslashtirilgani uchun o'tishi kerak.
 
-- [ ] **Step 12: Prod saytini tekshirish**
+- [ ] **Step 13: Prod saytini tekshirish**
 
-Step 7 dagi barcha tekshiruvlarni prod domenida takrorlang, ayniqsa
-Supabase so'rovlari **prod** project URL'iga ketayotganini.
-
-- [ ] **Step 13: Prod Supabase joblarini ishga tushirish**
-
-Step 8 va 9 ni prod projecti uchun takrorlang: avval migration tarixini
-moslashtiring, so'ng `migrate:prod`, keyin `functions:prod`.
-
-Expected: ikkalasi ham yashil, prod webhook 401 qaytarmaydi.
+Step 9 va Step 10 dagi barcha tekshiruvlarni prod domenida va prod Supabase
+project'ida takrorlang, ayniqsa Supabase so'rovlari **prod** URL'iga
+ketayotganini (test emas!).
 
 ---
 
