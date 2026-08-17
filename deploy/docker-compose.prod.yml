@@ -1,0 +1,22 @@
+# feruz CRM — PROD stack.
+# Bu fayl va yonidagi .env serverga CI tomonidan yuboriladi.
+# Serverda QO'LDA tahrirlamang — har deployda ustidan yoziladi.
+services:
+  web:
+    image: ${WEB_IMAGE}
+    restart: unless-stopped
+    networks:
+      caddy_net:
+        aliases:
+          # Markaziy Caddy shu nom orqali murojaat qiladi. Barqaror interfeys:
+          # COMPOSE_PROJECT_NAME o'zgarsa ham bu nom o'zgarmaydi.
+          - feruz-web-prod
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  caddy_net:
+    external: true

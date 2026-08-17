@@ -1,0 +1,22 @@
+# Serverdagi MARKAZIY Caddyfile'ga QO'LDA qo'shiladigan bloklar.
+# Bu fayl repoda faqat hujjat sifatida turadi — hech qaysi Caddy uni o'qimaydi.
+#
+# 1. Domenlarni o'zingiznikiga almashtiring.
+# 2. Bloklarni serverdagi markaziy Caddyfile'ga ko'chiring.
+# 3. Har ikki domen uchun DNS A-yozuvi shu server IP'siga qaratilganini tekshiring
+#    (Caddy hal bo'lmaydigan nom uchun sertifikat ololmaydi).
+# 4. `caddy reload` (yoki markaziy Caddy konteynerini qayta yuklang).
+#
+# Markaziy Caddy konteyneri `caddy_net` tarmog'ida bo'lishi SHART, aks holda
+# quyidagi nomlar hal bo'lmaydi.
+#
+# Siqish (encode) ataylab qo'shilmagan — uni konteyner ichidagi Caddy allaqachon
+# bajaradi va javob Content-Encoding sarlavhasi bilan keladi.
+
+crm.example.com {
+	reverse_proxy feruz-web-prod:80
+}
+
+test.crm.example.com {
+	reverse_proxy feruz-web-test:80
+}
