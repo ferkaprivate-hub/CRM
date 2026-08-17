@@ -764,14 +764,25 @@ verify_jwt = true
 
 Run:
 
+Izoh qatorlari soniga bog'liq bo'lmasligi uchun bo'lim chegarasi bo'yicha o'qiladi
+(`grep -A<N>` mo'rt: bo'limga yana bitta izoh qo'shilsa tekshiruv yolg'on yiqiladi):
+
 ```bash
-grep -q '^\[functions.telegram-chat\]' supabase/config.toml \
-  && grep -A2 '^\[functions.telegram-chat\]' supabase/config.toml | grep -q 'verify_jwt = false' \
-  && grep -A2 '^\[functions.approve-registration\]' supabase/config.toml | grep -q 'verify_jwt = true' \
-  && echo "config.toml OK"
+check_fn() {
+  awk -v sec="[functions.$1]" '
+    $0 == sec { inside = 1; next }
+    /^\[/ { inside = 0 }
+    inside && /^verify_jwt/ { print $3 }
+  ' supabase/config.toml
+}
+tc=$(check_fn telegram-chat); ar=$(check_fn approve-registration)
+echo "telegram-chat verify_jwt = $tc"
+echo "approve-registration verify_jwt = $ar"
+[ "$tc" = "false" ] && [ "$ar" = "true" ] && echo "config.toml OK"
 ```
 
-Expected: `config.toml OK`.
+Expected: `telegram-chat verify_jwt = false`, `approve-registration verify_jwt = true`,
+so'ng `config.toml OK`.
 
 - [ ] **Step 3: Supabase bo'limini `.gitlab-ci.yml` oxiriga qo'shish**
 
