@@ -95,3 +95,60 @@ images:
     - docker push "$WEB_IMAGE_BRANCH_TAG"
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "test"'
+
+# ================= DEPLOY =================
+
+.ssh:
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache openssh-client
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+    - ssh-keyscan -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+    - export SSHCMD="ssh -i $HOME/.ssh/id_deploy -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
+    - export SCPCMD="scp -i $HOME/.ssh/id_deploy -P ${DEPLOY_PORT:-22}"
+
+.deploy_base:
+  extends: .ssh
+  stage: deploy
+  # `needs` EMAS, `dependencies`: `needs` stage tartibini chetlab o'tib, deploy'ni
+  # migrate'dan oldin ishga tushirishi mumkin edi. `dependencies` faqat artefakt
+  # uzatishni belgilaydi va stage tartibi saqlanadi.
+  dependencies: [images]
+  script:
+    # caddy_net bo'lmasa deploy ma'nosiz — konteyner proxy ortiga tushmaydi.
+    # Tarmoq topilmasa docker o'zi non-zero qaytaradi va job shu yerda yiqiladi.
+    - $SSHCMD "docker network inspect caddy_net > /dev/null"
+    - $SSHCMD "mkdir -p $DEPLOY_PATH"
+    - $SCPCMD "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+    # Serverdagi .env — bu SPA uchun runtime siri yo'q, faqat ikki qator.
+    - printf 'COMPOSE_PROJECT_NAME=%s\nWEB_IMAGE=%s\n' "$COMPOSE_PROJECT_NAME" "$WEB_IMAGE" > app.env
+    - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
+    - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull && docker compose -f $STACK_FILE up -d"
+    # Bir haftalik image'lar rollback uchun saqlanadi. `-af` filtrsiz ishlatilsa,
+    # serverdagi IKKINCHI stack'ning rollback image'lari ham o'chib ketardi.
+    - $SSHCMD "docker image prune -af --filter until=168h"
+
+deploy:test:
+  extends: .deploy_base
+  environment:
+    name: testing
+  resource_group: testing
+  variables:
+    STACK_FILE: docker-compose.test.yml
+    COMPOSE_PROJECT_NAME: feruz-test
+    DEPLOY_PATH: $DEPLOY_PATH_TEST
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "test"'
+
+deploy:prod:
+  extends: .deploy_base
+  environment:
+    name: production
+  resource_group: production
+  variables:
+    STACK_FILE: docker-compose.prod.yml
+    COMPOSE_PROJECT_NAME: feruz-prod
+    DEPLOY_PATH: $DEPLOY_PATH_PROD
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
