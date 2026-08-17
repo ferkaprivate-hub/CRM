@@ -1,0 +1,97 @@
+# feruz CRM — CI/CD
+#
+# Muhitlar:  test  -> `test` branch
+#            prod  -> `main` branch
+#
+# Dizayn: docs/superpowers/specs/2026-08-17-gitlab-ci-caddy-deploy-design.md
+# Runbook: deploy/README.md
+
+stages: [build, images, migrate, functions, deploy]
+
+variables:
+  # Tegda branch nomi SHART. `test` `main` ga merge qilinganda SHA bir xil
+  # bo'ladi, lekin image'lar ichida TURLI Supabase project bake qilingan —
+  # branchsiz teg biri ikkinchisini ustidan yozib yuborardi.
+  WEB_IMAGE: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA
+  WEB_IMAGE_BRANCH_TAG: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH
+  SUPABASE_CLI: "supabase@2"
+
+# ================= YASHIRIN SHABLONLAR =================
+
+.node:
+  image: node:20-bookworm-slim
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+  before_script:
+    - npm ci --cache .npm --prefer-offline
+
+# ================= BUILD =================
+
+build:
+  extends: .node
+  stage: build
+  script:
+    - npm run build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+quality:
+  extends: .node
+  stage: build
+  # 2026-08-17 holatiga ko'ra mavjud kodda 12 TS xatosi va 31 eslint xatosi bor
+  # (src/pages/Students.tsx, src/pages/Teachers.tsx va boshqalar). Ularni tuzatish
+  # bu ishning doirasiga kirmaydi. Qarz UI'da ko'rinib tursin, lekin release'ni
+  # to'xtatmasin. Kod tozalangach QUYIDAGI QATORNI O'CHIRING — shunda bu haqiqiy
+  # sifat darvozasiga aylanadi.
+  allow_failure: true
+  script:
+    - npm run typecheck
+    - npm run lint
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+# ================= IMAGES =================
+
+images:
+  stage: images
+  image: docker:27
+  needs: [build]
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_BUILDKIT: "1"
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then
+        export SUPABASE_URL="$APP_PROD_SUPABASE_URL"
+        export SUPABASE_ANON_KEY="$APP_PROD_SUPABASE_ANON_KEY"
+      else
+        export SUPABASE_URL="$APP_TEST_SUPABASE_URL"
+        export SUPABASE_ANON_KEY="$APP_TEST_SUPABASE_ANON_KEY"
+      fi
+    - |
+      if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+        echo "Supabase CI o'zgaruvchilari yetishmayapti."
+        echo "Kerak: APP_PROD_SUPABASE_URL / APP_PROD_SUPABASE_ANON_KEY (main)"
+        echo "       APP_TEST_SUPABASE_URL / APP_TEST_SUPABASE_ANON_KEY (test)"
+        echo "Eslatma: Protected o'zgaruvchilar faqat protected branchlarda ko'rinadi."
+        exit 1
+      fi
+  script:
+    - |
+      docker build \
+        --build-arg VITE_SUPABASE_URL="$SUPABASE_URL" \
+        --build-arg VITE_SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+        -t "$WEB_IMAGE" \
+        -t "$WEB_IMAGE_BRANCH_TAG" \
+        .
+    - docker push "$WEB_IMAGE"
+    - docker push "$WEB_IMAGE_BRANCH_TAG"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "test"'
