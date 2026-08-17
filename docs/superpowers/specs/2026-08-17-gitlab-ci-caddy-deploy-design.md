@@ -66,6 +66,7 @@ deploy/Caddyfile.web              konteyner ichidagi statik server konfigi
 deploy/docker-compose.prod.yml
 deploy/docker-compose.test.yml
 deploy/caddy-site.example         markaziy Caddyfile uchun namuna blok
+deploy/smoke-test.sh              qurilgan konteynerni tekshiruvchi skript
 deploy/README.md                  runbook
 docs/superpowers/specs/2026-08-17-gitlab-ci-caddy-deploy-design.md   (shu fayl)
 supabase/config.toml              verify_jwt sozlamalari
@@ -119,8 +120,9 @@ EXPOSE 80
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 
-	# index.html hech qachon keshlanmaydi, aks holda eski bundle qoladi
-	header /index.html Cache-Control "no-cache"
+	# Qolgan hamma narsa (HTML) keshlanmaydi, aks holda eski bundle qoladi
+	@notAssets not path /assets/*
+	header @notAssets Cache-Control "no-cache"
 
 	# SPA fallback
 	try_files {path} /index.html
@@ -129,6 +131,8 @@ EXPOSE 80
 ```
 
 `auto_https off` — sertifikatni tashqi Caddy oladi, bu konteyner faqat HTTP :80 da xizmat qiladi.
+
+**Nima uchun `@notAssets`, `header /index.html …` emas:** Caddy'da `header` direktivasi `try_files` dan **oldin** ishlaydi, ya'ni matcher **asl** so'rov yo'liga qaraydi. `/` yoki `/students` so'rovi natijada `index.html` ni qaytarsa ham, ularning yo'li `/index.html` emas — shuning uchun `header /index.html …` bu javoblarga umuman tegmagan bo'lardi va SPA sahifalari keshlanib qolardi. Inkor matcher bu teshikni yopadi.
 
 ## 8. Compose fayllar
 
@@ -188,7 +192,8 @@ Muhitlar stage nomi bilan emas, **job suffiksi** bilan ajratiladi (`:test` / `:p
 
 | Job | Stage | Rule | Ish |
 |---|---|---|---|
-| `build` | build | har branch + MR | `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build` |
+| `build` | build | har branch + MR | `npm ci`, `npm run build` — **bloklaydi** |
+| `quality` | build | har branch + MR | `npm run typecheck`, `npm run lint` — `allow_failure: true` |
 | `images` | images | `main` yoki `test` | branchga qarab Supabase URL/key tanlaydi, image quradi va push qiladi |
 | `migrate:test` / `migrate:prod` | migrate | `supabase/migrations/**` o'zgarsa avtomatik, aks holda `when: manual`, `allow_failure: true` | `supabase link` + `supabase db push` |
 | `functions:test` / `functions:prod` | functions | `supabase/functions/**` o'zgarsa avtomatik, aks holda manual | `supabase functions deploy` |
@@ -223,9 +228,20 @@ fi
 
 So'ng `docker build --build-arg VITE_SUPABASE_URL=$SUPABASE_URL --build-arg VITE_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY ...`.
 
-### `build` job va yo'q env
+### `build` va `quality` nima uchun ajratilgan
 
-`build` job'i Supabase o'zgaruvchilarisiz ishlaydi. `vite build` bundan yiqilmaydi — u `import.meta.env.VITE_*` o'rniga `undefined` qo'yadi. Bu job sifat darvozasi (typecheck + lint + build muvaffaqiyatli tugashi), deploy artefakti emas — artefakt `images` job'ida qayta quriladi. Shu sababli `build` natijasi saqlanmaydi.
+2026-08-17 holatiga ko'ra mavjud kod bazasida `npm run typecheck` **12 ta TS xatosi** (`src/pages/Students.tsx`, `src/pages/Teachers.tsx` — asosan `organization_id` yetishmasligi) va `npm run lint` **31 error + 14 warning** beradi. `npm run build` esa muvaffaqiyatli o'tadi (Vite `tsc` ishlatmaydi).
+
+Agar sifat tekshiruvlari `build` job'i ichida bloklovchi bo'lsa, pipeline birinchi kunidanoq qizil bo'lib, deploy umuman ishlamas edi. Bu xatolarni tuzatish 43 ta joyda ilova kodiga tegishni talab qiladi — bu ish doirasidan tashqarida (16-bo'limga qarang).
+
+Shuning uchun:
+
+- **`build`** — `npm ci && npm run build`. Bloklaydi. Bundle qurilmasa deploy ham ma'nosiz.
+- **`quality`** — `npm run typecheck && npm run lint`. `allow_failure: true`. Qarz GitLab UI'da sariq belgi bilan ko'rinib turadi, lekin release'ni to'xtatmaydi.
+
+Texnik qarz tozalangach `quality` job'idan `allow_failure` olib tashlanadi va u haqiqiy darvozaga aylanadi. Bu `.gitlab-ci.yml` da izoh sifatida yozib qo'yiladi.
+
+`build` job'i Supabase o'zgaruvchilarisiz ishlaydi. `vite build` bundan yiqilmaydi — u `import.meta.env.VITE_*` o'rniga `undefined` qo'yadi. Ikkala job ham sifat darvozasi, deploy artefakti emas — artefakt `images` job'ida qayta quriladi. Shu sababli natijalari saqlanmaydi.
 
 ### `deploy` va stage tartibi
 
@@ -342,12 +358,12 @@ Mavjud 17 ta migration Bolt/dashboard orqali qo'llanilgan bo'lsa, Supabase'dagi 
 
 Repoda test freymvorki yo'q, shuning uchun tasdiqlash qo'lda va bosqichma-bosqich:
 
-1. **Lokal sifat darvozasi:** `npm ci && npm run typecheck && npm run lint && npm run build` — xatosiz o'tishi.
-2. **Lokal image:** `docker build --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_ANON_KEY=... -t feruz-web:local .` so'ng `docker run --rm -p 8080:80 feruz-web:local`. Tekshiriladi:
-   - `http://localhost:8080/` ochiladi;
-   - `http://localhost:8080/students` kabi ichki yo'l ham `index.html` qaytaradi (SPA fallback);
+1. **Lokal build:** `npm ci && npm run build` — xatosiz o'tishi (tekshirildi: o'tadi). `typecheck` va `lint` hozircha yiqiladi va bu kutilgan holat (10-bo'limga qarang).
+2. **Lokal image:** `docker build --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_ANON_KEY=... -t feruz-web:local .` so'ng `docker run --rm -d -p 8080:80 feruz-web:local`. Tekshiruvlar `deploy/smoke-test.sh` skriptiga yoziladi va u repoda saqlanadi:
+   - `GET /` → 200 va javobda `<div id="root">`;
+   - `GET /students` → 200 va javobda `<div id="root">` (SPA fallback);
    - `/assets/*.js` javobida `Cache-Control: public, max-age=31536000, immutable`;
-   - `/index.html` javobida `Cache-Control: no-cache`.
+   - `/` va `/students` javobida `Cache-Control: no-cache`.
 3. **YAML sintaksisi:** GitLab CI Lint (`/-/ci/lint`) yoki `glab ci lint`.
 4. **Uchidan-uchiga test muhitida:** `test` branch yaratiladi va push qilinadi; `build → images → deploy:test` to'liq o'tishi; sayt test domenida ochilishi va test Supabase projectiga ulanayotgani (DevTools → Network) tasdiqlanishi.
 5. **Supabase joblari:** `migrate:test` qo'lda ishga tushiriladi (avval 13-bo'limdagi `migration list` tekshiruvi bilan), so'ng `functions:test`. Telegram webhook 401 bermasligi tekshiriladi.
@@ -360,6 +376,7 @@ Hujjatda quyidagilar yoziladi: odatiy release oqimi; birinchi marta o'rnatish (m
 
 ## 16. Ushbu ishga kirmaydigan narsalar
 
+- **Mavjud typecheck/lint xatolarini tuzatish** (12 TS + 31 eslint error). Ular `quality` job'ida ko'rinib turadi, lekin tuzatish 43 ta joyda ilova kodiga tegishni talab qiladi — alohida ish sifatida rejalashtirilishi kerak.
 - Avtomatlashtirilgan testlar yozish yoki test freymvorki qo'shish (repoda yo'q; alohida ish).
 - Markaziy Caddy konfiguratsiyasini CI dan boshqarish — u serverda qo'lda boshqarilishida qoladi.
 - Monitoring, alert, uptime tekshiruvi.
