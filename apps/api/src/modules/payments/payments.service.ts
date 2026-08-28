@@ -1,0 +1,255 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { FindManyOptions, FindOptionsWhere } from 'typeorm';
+import { firstDayOfMonth, lastDayOfMonth, monthKeyOf } from '@edu/core';
+import type { MonthKey } from '@edu/contracts';
+import { CrudService } from '../../common/services/crud.service';
+import { ClockService } from '../../common/services/clock.service';
+import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
+import { Course, Enrollment, Payment, Student } from '../../database/entities';
+import { SettingsService } from '../settings/settings.service';
+import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import type { PaymentListQueryDto } from './dto/payment-query.dto';
+import type { RecordPaymentDto } from './dto/record-payment.dto';
+
+@Injectable()
+export class PaymentsService extends CrudService<Payment> {
+  private readonly students;
+  private readonly courses;
+  private readonly enrollments;
+
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly timelines: PaymentTimelineService,
+    private readonly settings: SettingsService,
+    private readonly clock: ClockService,
+  ) {
+    super(repos, Payment, 'Payment', [], ['billingMonth', 'amount', 'createdAt'], {
+      column: 'billingMonth',
+      dir: 'DESC',
+    });
+    this.students = repos.forEntity(Student);
+    this.courses = repos.forEntity(Course);
+    this.enrollments = repos.forEntity(Enrollment);
+  }
+
+  protected override buildWhere(query: PaginationQueryDto): FindOptionsWhere<Payment> {
+    const q = query as PaymentListQueryDto;
+    const where: FindOptionsWhere<Payment> = {};
+    if (q.studentId) where.studentId = q.studentId;
+    if (q.courseId) where.courseId = q.courseId;
+    if (q.status) where.status = q.status;
+    if (q.paymentType) where.paymentType = q.paymentType;
+    if (q.month) where.billingMonth = firstDayOfMonth(q.month);
+    return where;
+  }
+
+  protected override listRelations(): FindManyOptions<Payment>['relations'] {
+    return { student: true, course: true };
+  }
+
+  /** Validated against the org's own vocabulary, not a hard-coded list. */
+  private async assertPaymentMethod(method: string | null | undefined): Promise<void> {
+    if (!method) return;
+    const allowed = await this.settings.allowedPaymentMethods();
+    if (!allowed.includes(method)) {
+      throw new BadRequestException(
+        `"${method}" is not one of this organization's payment methods (${allowed.join(', ')}).`,
+      );
+    }
+  }
+
+  /** Derive the row status from the two amounts, never trusting a client value. */
+  private deriveStatus(
+    amount: number,
+    amountPaid: number,
+    billingMonth: MonthKey,
+    currentMonth: MonthKey,
+  ): Payment['status'] {
+    if (amountPaid >= amount && amount > 0) return 'paid';
+    if (amountPaid > 0) return 'partial';
+    return billingMonth < currentMonth ? 'overdue' : 'pending';
+  }
+
+  /**
+   * Record a payment for one billing month, creating the row if it does not
+   * exist yet.
+   *
+   * This is the endpoint that removes the `isVirtual` branch the Debtors page
+   * used to carry. The client no longer decides insert-vs-update, and — more
+   * importantly — no longer computes what a virtual month should cost. The
+   * server asks the timeline engine, so a discounted month materialises at the
+   * discounted figure instead of the full fee.
+   *
+   * Backed by the partial unique index on (student, course, billing_month) for
+   * monthly rows, so two tabs racing produce one row and one 409.
+   */
+  async record(dto: RecordPaymentDto): Promise<Payment> {
+    const monthKey = dto.billingMonth;
+    const billingMonth = firstDayOfMonth(monthKey);
+
+    const student = await this.students.findOneById(dto.studentId);
+    if (!student) throw new NotFoundException('Student not found.');
+    const course = await this.courses.findOneById(dto.courseId);
+    if (!course) throw new NotFoundException('Group not found.');
+
+    await this.assertPaymentMethod(dto.paymentMethod);
+
+    const paymentType = dto.paymentType ?? 'monthly';
+    const currentMonth = this.clock.currentMonthKey();
+
+    // SELECT ... FOR UPDATE, not a plain read.
+    //
+    // Recording a payment is a read-modify-write on amount_paid. Without a row
+    // lock, two concurrent calls both read the old value, both add their amount
+    // to it, and the second write erases the first — the API returns 201 to
+    // both while one of the payments simply vanishes. Money disappearing behind
+    // a success response is the worst failure this endpoint can have.
+    //
+    // The lock serializes them: the second call blocks until the first commits,
+    // then reads the updated figure and adds to it. Concurrent callers each get
+    // 201 and the total is correct. (The interceptor has already opened the
+    // transaction this lock lives in.)
+    const existing =
+      paymentType === 'monthly'
+        ? await this.repo
+            .createQueryBuilder('payment')
+            .setLock('pessimistic_write')
+            .andWhere('payment.student_id = :studentId', { studentId: dto.studentId })
+            .andWhere('payment.course_id = :courseId', { courseId: dto.courseId })
+            .andWhere('payment.billing_month = :billingMonth', { billingMonth })
+            .andWhere('payment.payment_type = :paymentType', { paymentType })
+            .getOne()
+        : null;
+
+    if (existing) {
+      const amountPaid = Number(existing.amountPaid) + dto.amount;
+      const amount = Number(existing.amount);
+      if (amountPaid > amount) {
+        throw new BadRequestException(
+          `That payment would exceed the amount owed for ${monthKey}. Outstanding: ${amount - Number(existing.amountPaid)}.`,
+        );
+      }
+      await this.repo.update(existing.id, {
+        amountPaid,
+        status: this.deriveStatus(amount, amountPaid, monthKey, currentMonth),
+        paymentMethod: dto.paymentMethod ?? existing.paymentMethod,
+        paidAt: amountPaid >= amount ? new Date() : existing.paidAt,
+        notes: dto.notes ?? existing.notes,
+      } as Partial<Payment>);
+      return this.findOne(existing.id);
+    }
+
+    // No row yet. Ask the engine what this month is actually worth, so the
+    // discount that was only ever visible in the UI is applied to the bill.
+    let amount = dto.amount;
+    if (paymentType === 'monthly') {
+      const enrollment = await this.enrollments.findOne({
+        where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
+      });
+      if (!enrollment) {
+        throw new BadRequestException('That student is not actively enrolled in this group.');
+      }
+      const month = await this.timelines.resolveMonth(dto.studentId, dto.courseId, monthKey);
+      amount = month ? month.amount : Number(course.monthlyFee);
+      if (dto.amount > amount) {
+        throw new BadRequestException(
+          `${monthKey} is billed at ${amount}; the payment of ${dto.amount} exceeds it.`,
+        );
+      }
+    }
+
+    const amountPaid = dto.amount;
+    const created = await this.repo.save(
+      this.repo.create({
+        studentId: dto.studentId,
+        courseId: dto.courseId,
+        amount,
+        amountPaid,
+        billingMonth,
+        dueDate: lastDayOfMonth(monthKey),
+        paymentType,
+        paymentMethod: dto.paymentMethod ?? null,
+        status: this.deriveStatus(amount, amountPaid, monthKey, currentMonth),
+        paidAt: amountPaid >= amount ? new Date() : null,
+        notes: dto.notes ?? null,
+      }),
+    );
+    return this.findOne(created.id);
+  }
+
+  /** Settle an existing bill in full. */
+  async markPaid(id: string, paymentMethod?: string): Promise<Payment> {
+    const payment = await this.findOne(id);
+    await this.assertPaymentMethod(paymentMethod);
+    await this.repo.update(id, {
+      amountPaid: Number(payment.amount),
+      status: 'paid',
+      paidAt: new Date(),
+      paymentMethod: paymentMethod ?? payment.paymentMethod,
+    } as Partial<Payment>);
+    return this.findOne(id);
+  }
+
+  /**
+   * Materialise real rows for every unbilled month up to `monthKey`.
+   *
+   * Built now, wired to the UI later: it is the escape hatch for the fact that
+   * unpaid months are virtual and therefore cannot be SQL-paginated. Turning
+   * them into rows makes the debtors query an ordinary indexed one.
+   */
+  async generateMonth(monthKey: MonthKey): Promise<{ created: number; skipped: number }> {
+    const timelines = await this.timelines.build({}, monthKey);
+    let created = 0;
+    let skipped = 0;
+
+    for (const timeline of timelines) {
+      const entry = timeline.entries.find((e) => e.monthKey === monthKey);
+      if (!entry || entry.paymentId) {
+        skipped++;
+        continue;
+      }
+      await this.repo.save(
+        this.repo.create({
+          studentId: timeline.studentId,
+          courseId: timeline.courseId,
+          amount: entry.amount,
+          amountPaid: 0,
+          billingMonth: firstDayOfMonth(monthKey),
+          dueDate: entry.dueDate ?? lastDayOfMonth(monthKey),
+          paymentType: 'monthly',
+          status: monthKey < this.clock.currentMonthKey() ? 'overdue' : 'pending',
+        }),
+      );
+      created++;
+    }
+
+    return { created, skipped };
+  }
+
+  /** Timelines for a student, a group, or one enrolment. */
+  async timeline(filter: { studentId?: string; courseId?: string }) {
+    return this.timelines.build(filter);
+  }
+
+  override async create(dto: Record<string, unknown>): Promise<Payment> {
+    await this.assertPaymentMethod(dto.paymentMethod as string | undefined);
+    if (typeof dto.billingMonth === 'string' && dto.billingMonth.length === 7) {
+      dto.billingMonth = firstDayOfMonth(dto.billingMonth);
+    }
+    return super.create(dto as never);
+  }
+
+  override async update(id: string, dto: Record<string, unknown>): Promise<Payment> {
+    await this.assertPaymentMethod(dto.paymentMethod as string | undefined);
+    if (typeof dto.billingMonth === 'string' && dto.billingMonth.length === 7) {
+      dto.billingMonth = firstDayOfMonth(dto.billingMonth);
+    }
+    return super.update(id, dto as never);
+  }
+
+  /** Convenience for callers that hold a `YYYY-MM-DD` billing month. */
+  static monthKeyOfPayment(payment: Payment): MonthKey {
+    return monthKeyOf(payment.billingMonth);
+  }
+}

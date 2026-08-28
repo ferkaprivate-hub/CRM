@@ -13,6 +13,11 @@ import { DatabaseModule } from './database/database.module';
 import { AuditInterceptor } from './common/audit/audit.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
 import { CoursesModule } from './modules/courses/courses.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { DebtorsModule } from './modules/debtors/debtors.module';
+import { FinanceModule } from './modules/finance/finance.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { SearchModule } from './modules/search/search.module';
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
 import { OfficesModule } from './modules/offices/offices.module';
@@ -34,6 +39,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule,
+    FinanceModule,
     SettingsModule,
     OfficesModule,
     TeachersModule,
@@ -42,6 +48,10 @@ const isProduction = process.env.NODE_ENV === 'production';
     EnrollmentsModule,
     ExpensesModule,
     StaffModule,
+    PaymentsModule,
+    DebtorsModule,
+    DashboardModule,
+    SearchModule,
     ...(isProduction ? [] : [ProbeModule]),
   ],
   providers: [
