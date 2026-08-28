@@ -12,6 +12,9 @@ dist-ssr
 build
 *.local
 
+# Static bundle exported from the web image on the deploy host.
+web-dist
+
 # Turborepo
 .turbo
 
