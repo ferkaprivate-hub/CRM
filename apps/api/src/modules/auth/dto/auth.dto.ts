@@ -49,3 +49,17 @@ export class SetupDto {
   @MaxLength(200)
   setupToken?: string;
 }
+
+export class UpdateMeDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  fullName?: string;
+
+  /** Public URL returned by the storage service. Null clears the avatar. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  avatarUrl?: string | null;
+}

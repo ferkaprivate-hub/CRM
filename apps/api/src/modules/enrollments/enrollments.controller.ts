@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
+import { mapPage, toEnrollmentDto } from '../../common/serializers';
 import type { Enrollment } from '../../database/entities';
 import { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
@@ -19,13 +20,13 @@ export class EnrollmentsController {
   constructor(private readonly service: EnrollmentsService) {}
 
   @Get()
-  list(@Query() query: EnrollmentListQueryDto) {
-    return this.service.list(query);
+  async list(@Query() query: EnrollmentListQueryDto) {
+    return mapPage(await this.service.list(query), toEnrollmentDto);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return toEnrollmentDto(await this.service.findOne(id));
   }
 
   @Post()

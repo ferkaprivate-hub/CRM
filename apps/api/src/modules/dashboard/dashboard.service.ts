@@ -3,7 +3,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { toNumber } from '../../database/transformers';
-import { Course, Expense, Payment, Student, Teacher } from '../../database/entities';
+import { Course, Enrollment, Expense, Payment, Student, Teacher } from '../../database/entities';
 import { DebtorsService } from '../debtors/debtors.service';
 
 @Injectable()
@@ -13,6 +13,7 @@ export class DashboardService {
   private readonly courses;
   private readonly payments;
   private readonly expenses;
+  private readonly enrollments;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -25,6 +26,7 @@ export class DashboardService {
     this.courses = repos.forEntity(Course);
     this.payments = repos.forEntity(Payment);
     this.expenses = repos.forEntity(Expense);
+    this.enrollments = repos.forEntity(Enrollment);
   }
 
   /**
@@ -39,7 +41,7 @@ export class DashboardService {
    * and `a + b` would concatenate. `SUM` over zero rows is also NULL, which is
    * why the coercion has to default rather than trust the driver.
    */
-  async summary() {
+  async summary(officeId?: string) {
     const monthKey = this.clock.currentMonthKey();
     const monthStart = `${monthKey}-01`;
 
@@ -52,28 +54,49 @@ export class DashboardService {
       collectedRow,
       billedRow,
       expenseRow,
+      activeEnrollments,
+      statusRows,
       debtors,
     ] = await Promise.all([
-      this.students.count(),
-      this.students.count({ where: { status: 'active' } }),
+      this.students.count({ where: officeId ? { officeId } : {} }),
+      this.students.count({ where: officeId ? { officeId, status: 'active' } : { status: 'active' } }),
       this.teachers.count({ where: { status: 'active' } }),
-      this.courses.count(),
-      this.courses.count({ where: { isActive: true } }),
+      this.courses.count({ where: officeId ? { officeId } : {} }),
+      this.courses.count({ where: officeId ? { officeId, isActive: true } : { isActive: true } }),
       this.payments
         .createQueryBuilder('payment')
         .select('COALESCE(SUM(payment.amount_paid), 0)', 'total')
         .andWhere('payment.billing_month = :monthStart', { monthStart })
+        .andWhere(
+          officeId
+            ? 'payment.student_id IN (SELECT id FROM students WHERE office_id = :officeId)'
+            : '1 = 1',
+          { officeId },
+        )
         .getRawOne<{ total: string }>(),
       this.payments
         .createQueryBuilder('payment')
         .select('COALESCE(SUM(payment.amount), 0)', 'total')
         .andWhere('payment.billing_month = :monthStart', { monthStart })
+        .andWhere(
+          officeId
+            ? 'payment.student_id IN (SELECT id FROM students WHERE office_id = :officeId)'
+            : '1 = 1',
+          { officeId },
+        )
         .getRawOne<{ total: string }>(),
       this.expenses
         .createQueryBuilder('expense')
         .select('COALESCE(SUM(expense.amount), 0)', 'total')
         .andWhere("date_trunc('month', expense.expense_date) = :monthStart::date", { monthStart })
         .getRawOne<{ total: string }>(),
+      this.enrollments.count({ where: { status: 'active' } }),
+      this.payments
+        .createQueryBuilder('payment')
+        .select('payment.status', 'status')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('payment.status')
+        .getRawMany<{ status: string; count: string }>(),
       this.debtors.find({ month: monthKey, pageSize: 1 }),
     ]);
 
@@ -81,9 +104,16 @@ export class DashboardService {
     const billed = toNumber(billedRow?.total);
     const expenses = toNumber(expenseRow?.total);
 
+    const byStatus = new Map(statusRows.map((r) => [r.status, toNumber(r.count)]));
+
     return {
       monthKey,
       students: { total: studentCount, active: activeStudentCount },
+      enrollments: { active: activeEnrollments },
+      payments: {
+        overdue: byStatus.get('overdue') ?? 0,
+        pending: (byStatus.get('pending') ?? 0) + (byStatus.get('partial') ?? 0),
+      },
       teachers: { active: teacherCount },
       courses: { total: courseCount, active: activeCourseCount },
       finance: {

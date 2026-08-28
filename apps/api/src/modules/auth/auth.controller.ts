@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   NotFoundException,
+  Patch,
   Post,
   Req,
   Res,
@@ -21,12 +22,12 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { Admin } from '../../database/entities';
+import { Admin, Organization, User } from '../../database/entities';
 import { AuthService, type LoginResult } from './auth.service';
 import { CookieService, REFRESH_COOKIE } from './cookie.service';
 import type { AuthenticatedPrincipal } from './jwt.types';
 import { PasswordService } from './password.service';
-import { ChangePasswordDto, LoginDto, SetupDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto, SetupDto, UpdateMeDto } from './dto/auth.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -111,6 +112,17 @@ export class AuthController {
   async me(@CurrentUser() principal: AuthenticatedPrincipal) {
     const loaded = await this.auth.loadPrincipal(principal.actorType, principal.id);
     if (!loaded) throw new UnauthorizedException();
+
+    // The organization comes back in the same response. The old client fetched
+    // the profile joined to organizations AND a separate platform-admin check
+    // in parallel on every session change; this is the one request that
+    // replaces both.
+    const organization = loaded.auth.organizationId
+      ? await this.adminDataSource
+          .getRepository(Organization)
+          .findOne({ where: { id: loaded.auth.organizationId } })
+      : null;
+
     return {
       id: loaded.auth.id,
       actorType: loaded.auth.actorType,
@@ -118,7 +130,32 @@ export class AuthController {
       fullName: loaded.profile.fullName,
       phone: loaded.profile.phone,
       mustChangePassword: loaded.profile.mustChangePassword,
+      // The stored value is already a public URL from the storage service;
+      // exposing it as `avatarUrl` keeps key-to-URL logic out of the browser.
+      avatarUrl: loaded.profile.avatarImageId,
+      organization: organization
+        ? {
+            id: organization.id,
+            name: organization.name,
+            type: organization.type,
+            phone: organization.phone,
+            status: organization.status,
+          }
+        : null,
     };
+  }
+
+  @Patch('me')
+  async updateMe(@CurrentUser() principal: AuthenticatedPrincipal, @Body() dto: UpdateMeDto) {
+    const repo = this.adminDataSource.getRepository(
+      principal.actorType === 'user' ? User : Admin,
+    );
+    const patch: Record<string, unknown> = {};
+    if (dto.fullName !== undefined) patch.fullName = dto.fullName;
+    // Stored in the avatar column; surfaced back as `avatarUrl`.
+    if (dto.avatarUrl !== undefined) patch.avatarImageId = dto.avatarUrl;
+    if (Object.keys(patch).length > 0) await repo.update(principal.id, patch);
+    return this.me(principal);
   }
 
   @Post('me/password')

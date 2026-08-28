@@ -11,6 +11,7 @@ import { RequestContextMiddleware } from './common/middleware/request-context.mi
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { AuditInterceptor } from './common/audit/audit.interceptor';
+import { ActivityModule } from './modules/activity/activity.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -25,6 +26,7 @@ import { DebtorsModule } from './modules/debtors/debtors.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SearchModule } from './modules/search/search.module';
+import { DiscountsModule } from './modules/discounts/discounts.module';
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
 import { OfficesModule } from './modules/offices/offices.module';
@@ -57,6 +59,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     StudentsModule,
     CoursesModule,
     EnrollmentsModule,
+    DiscountsModule,
     ExpensesModule,
     StaffModule,
     PaymentsModule,
@@ -64,6 +67,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     DashboardModule,
     SearchModule,
     AdminModule,
+    ActivityModule,
     VisitsModule,
     ChatModule,
     ...(isProduction ? [] : [ProbeModule]),

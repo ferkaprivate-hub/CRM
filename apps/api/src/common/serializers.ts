@@ -1,0 +1,208 @@
+import type {
+  CourseDto,
+  EnrollmentDto,
+  ExpenseDto,
+  OfficeDto,
+  OrganizationDto,
+  Paginated,
+  PaymentDto,
+  SettingsDto,
+  StudentDto,
+  TeacherDto,
+  UserDto,
+} from '@edu/contracts';
+import type {
+  Course,
+  Enrollment,
+  Expense,
+  Office,
+  Organization,
+  Payment,
+  Settings,
+  Student,
+  Teacher,
+  User,
+} from '../database/entities';
+
+/**
+ * Entity to wire shape.
+ *
+ * Relations are flattened to `studentName` / `courseName` / `officeName` rather
+ * than nested. Two reasons: the client never needs the whole related row to
+ * render a list, and a nested entity is exactly the thing that gets spread back
+ * into an update body — which the API then rejects. Flattening removes the
+ * temptation at the source.
+ *
+ * `organizationId` is deliberately absent from every DTO. It is not a secret,
+ * but the client has no legitimate use for it: the tenant comes from the
+ * caller's token, so echoing it back only invites someone to send it.
+ */
+
+const name = (first?: string | null, last?: string | null): string =>
+  [first, last].filter(Boolean).join(' ');
+
+export function toStudentDto(s: Student): StudentDto {
+  return {
+    id: s.id,
+    firstName: s.firstName,
+    lastName: s.lastName,
+    fullName: name(s.firstName, s.lastName),
+    email: s.email,
+    phone: s.phone,
+    dateOfBirth: s.dateOfBirth,
+    gender: s.gender,
+    address: s.address,
+    guardianName: s.guardianName,
+    guardianPhone: s.guardianPhone,
+    status: s.status,
+    notes: s.notes,
+    officeId: s.officeId,
+    officeName: s.office?.name ?? null,
+    subjects: s.subjects ?? [],
+    createdAt: s.createdAt?.toISOString?.() ?? String(s.createdAt),
+  };
+}
+
+export function toTeacherDto(t: Teacher): TeacherDto {
+  return {
+    id: t.id,
+    firstName: t.firstName,
+    lastName: t.lastName,
+    fullName: name(t.firstName, t.lastName),
+    email: t.email,
+    phone: t.phone,
+    subjects: t.subjects ?? [],
+    status: t.status,
+    notes: t.notes,
+    createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
+  };
+}
+
+export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
+  return {
+    id: c.id,
+    name: c.name,
+    description: c.description,
+    level: c.level,
+    subject: c.subject,
+    teacherId: c.teacherId,
+    // Derived from the relation. The old schema also stored a `teacher_name`
+    // column, which went stale the moment a teacher was renamed.
+    teacherName: c.teacher ? name(c.teacher.firstName, c.teacher.lastName) : null,
+    schedule: c.schedule,
+    capacity: c.capacity,
+    monthlyFee: Number(c.monthlyFee),
+    startDate: c.startDate,
+    endDate: c.endDate,
+    isActive: c.isActive,
+    officeId: c.officeId,
+    officeName: c.office?.name ?? null,
+    enrolledCount,
+    createdAt: c.createdAt?.toISOString?.() ?? String(c.createdAt),
+  };
+}
+
+export function toOfficeDto(o: Office): OfficeDto {
+  return {
+    id: o.id,
+    name: o.name,
+    address: o.address,
+    phone: o.phone,
+    isActive: o.isActive,
+    createdAt: o.createdAt?.toISOString?.() ?? String(o.createdAt),
+  };
+}
+
+export function toEnrollmentDto(e: Enrollment): EnrollmentDto {
+  return {
+    id: e.id,
+    studentId: e.studentId,
+    studentName: e.student ? name(e.student.firstName, e.student.lastName) : '',
+    courseId: e.courseId,
+    courseName: e.course?.name ?? '',
+    enrollmentDate: e.enrollmentDate,
+    status: e.status,
+    // Nullable, not 0-as-absent: a genuine zero is a full scholarship.
+    individualMonthlyFee:
+      e.individualMonthlyFee === null || e.individualMonthlyFee === undefined
+        ? null
+        : Number(e.individualMonthlyFee),
+    createdAt: e.createdAt?.toISOString?.() ?? String(e.createdAt),
+  };
+}
+
+export function toPaymentDto(p: Payment): PaymentDto {
+  return {
+    id: p.id,
+    studentId: p.studentId,
+    studentName: p.student ? name(p.student.firstName, p.student.lastName) : '',
+    courseId: p.courseId,
+    courseName: p.course?.name ?? '',
+    amount: Number(p.amount),
+    amountPaid: Number(p.amountPaid),
+    billingMonth: String(p.billingMonth).slice(0, 7),
+    dueDate: p.dueDate,
+    status: p.status,
+    paymentType: p.paymentType,
+    paymentMethod: p.paymentMethod,
+    paidAt: p.paidAt?.toISOString?.() ?? null,
+    notes: p.notes,
+    createdAt: p.createdAt?.toISOString?.() ?? String(p.createdAt),
+  };
+}
+
+export function toExpenseDto(e: Expense): ExpenseDto {
+  return {
+    id: e.id,
+    category: e.category,
+    description: e.description,
+    amount: Number(e.amount),
+    expenseDate: e.expenseDate,
+    vendor: e.vendor,
+    createdAt: e.createdAt?.toISOString?.() ?? String(e.createdAt),
+  };
+}
+
+export function toUserDto(u: User): UserDto {
+  return {
+    id: u.id,
+    phone: u.phone,
+    email: u.email,
+    fullName: u.fullName,
+    position: u.position,
+    role: u.role,
+    officeId: u.officeId,
+    officeName: u.office?.name ?? null,
+    avatarUrl: u.avatarImageId,
+    status: u.status,
+    mustChangePassword: u.mustChangePassword,
+    lastLoginAt: u.lastLoginAt?.toISOString?.() ?? null,
+    createdAt: u.createdAt?.toISOString?.() ?? String(u.createdAt),
+  };
+}
+
+export function toSettingsDto(s: Settings): SettingsDto {
+  return {
+    id: s.id,
+    paymentMethods: s.paymentMethods ?? [],
+    groupLevels: s.groupLevels ?? [],
+    subjects: s.subjects ?? [],
+    updatedAt: s.updatedAt?.toISOString?.() ?? String(s.updatedAt),
+  };
+}
+
+export function toOrganizationDto(o: Organization): OrganizationDto {
+  return {
+    id: o.id,
+    name: o.name,
+    type: o.type,
+    phone: o.phone,
+    status: o.status,
+    createdAt: o.createdAt?.toISOString?.() ?? String(o.createdAt),
+  };
+}
+
+/** Map the items of a paginated result, leaving the page metadata alone. */
+export function mapPage<T, R>(page: Paginated<T>, fn: (item: T) => R): Paginated<R> {
+  return { ...page, items: page.items.map(fn) };
+}

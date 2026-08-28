@@ -1,29 +1,32 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '@/lib/supabase';
-import { logAction } from '@/lib/logger';
-import { useAuth } from '@/lib/auth';
+import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { teachersApi } from '@/api/resources';
+import { useCourses, useSettings, useTeachers } from '@/queries/hooks';
+import { qk } from '@/queries/keys';
+import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, GraduationCap, X } from 'lucide-react';
-import type { Teacher, TeacherInsert, TeacherStatus, Course, Settings as SettingsType } from '@/types/database';
+import type { Teacher, TeacherInsert, TeacherStatus } from '@/types/database';
 
 const emptyForm: TeacherInsert = {
-  first_name: '',
-  last_name: '',
+  firstName: '',
+  lastName: '',
   email: '',
   phone: '',
-  subject: '',
   subjects: [],
   status: 'active',
   notes: '',
 };
 
 export function Teachers() {
-  const { organization } = useAuth();
-  const [teachers, setTeachers] = useState<Teacher[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [settings, setSettings] = useState<SettingsType | null>(null);
-  const [loading, setLoading] = useState(true);
+  const client = useQueryClient();
   const [search, setSearch] = useState('');
+  const { data, isLoading: loading } = useTeachers({ pageSize: 100 });
+  const teachers = data?.items ?? [];
+  const { data: courseData } = useCourses({ pageSize: 100 });
+  const courses = courseData?.items ?? [];
+  const { data: settings } = useSettings();
+  const refresh = () => client.invalidateQueries({ queryKey: qk.teachers.all });
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Teacher | null>(null);
@@ -31,29 +34,9 @@ export function Teachers() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchTeachers = async () => {
-    setLoading(true);
-    const { data, error } = await supabase.from('teachers').select('*').eq('organization_id', organization?.id).order('created_at', { ascending: false });
-    if (error) setError(error.message);
-    setTeachers(data ?? []);
-    setLoading(false);
-  };
 
-  const fetchCourses = async () => {
-    const { data } = await supabase.from('courses').select('*').eq('organization_id', organization?.id).eq('is_active', true).order('name');
-    setCourses(data ?? []);
-  };
 
-  const fetchSettings = async () => {
-    const { data } = await supabase.from('settings').select('*').eq('organization_id', organization?.id).maybeSingle();
-    setSettings(data as SettingsType | null);
-  };
 
-  useEffect(() => {
-    fetchTeachers();
-    fetchCourses();
-    fetchSettings();
-  }, []);
 
   const openAdd = () => {
     setEditing(null);
@@ -65,11 +48,10 @@ export function Teachers() {
   const openEdit = (t: Teacher) => {
     setEditing(t);
     setForm({
-      first_name: t.first_name,
-      last_name: t.last_name,
+      firstName: t.firstName,
+      lastName: t.lastName,
       email: t.email ?? '',
       phone: t.phone ?? '',
-      subject: t.subject ?? '',
       subjects: t.subjects ?? [],
       status: t.status,
       notes: t.notes ?? '',
@@ -87,71 +69,41 @@ export function Teachers() {
       ...form,
       email: form.email || null,
       phone: form.phone || null,
-      subject: form.subjects[0] || null,
       subjects: form.subjects,
       notes: form.notes || null,
-      organization_id: organization?.id,
     };
 
-    let updateError: string | null = null;
-
-    if (editing) {
-      const { error } = await supabase.from('teachers').update(payload).eq('id', editing.id);
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
+    try {
+      // No organizationId in the body — it comes from the caller's token — and
+      // no logAction call: the server writes the audit row inside the same
+      // transaction as the change it describes.
+      if (editing) {
+        await teachersApi.update(editing.id, payload);
       } else {
-        await logAction({
-          entity_type: 'teacher',
-          entity_id: editing.id,
-          entity_name: `${form.first_name} ${form.last_name}`,
-          action: 'updated',
-          description: `Profile updated for teacher ${form.first_name} ${form.last_name}`,
-        });
+        await teachersApi.create(payload);
       }
-    } else {
-      const { data, error } = await supabase.from('teachers').insert(payload).select().single();
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
-      } else {
-        await logAction({
-          entity_type: 'teacher',
-          entity_id: data.id,
-          entity_name: `${form.first_name} ${form.last_name}`,
-          action: 'created',
-          description: `New teacher ${form.first_name} ${form.last_name} added`,
-        });
-      }
-    }
-
-    setSaving(false);
-    if (!updateError) {
       setModalOpen(false);
-      fetchTeachers();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the teacher.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (t: Teacher) => {
     if (!confirm('Remove this teacher? Groups assigned to them will be unassigned.')) return;
-    await supabase.from('teachers').delete().eq('id', t.id);
-    await logAction({
-      entity_type: 'teacher',
-      entity_id: t.id,
-      entity_name: `${t.first_name} ${t.last_name}`,
-      action: 'deleted',
-      description: `Teacher ${t.first_name} ${t.last_name} removed`,
-    });
-    fetchTeachers();
+    await teachersApi.remove(t.id);
+    await refresh();
   };
 
   const getTeacherGroups = (teacherId: string) =>
-    courses.filter((c) => c.teacher_id === teacherId);
+    courses.filter((c) => c.teacherId === teacherId);
 
   const filtered = teachers.filter((t) => {
     const matchesSearch =
       !search ||
-      `${t.first_name} ${t.last_name}`.toLowerCase().includes(search.toLowerCase()) ||
+      `${t.firstName} ${t.lastName}`.toLowerCase().includes(search.toLowerCase()) ||
       t.email?.toLowerCase().includes(search.toLowerCase()) ||
       t.phone?.toLowerCase().includes(search.toLowerCase()) ||
       t.subjects.some((s) => s.toLowerCase().includes(search.toLowerCase()));
@@ -224,12 +176,12 @@ export function Teachers() {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700">
-                            {t.first_name[0]}
-                            {t.last_name[0]}
+                            {t.firstName[0]}
+                            {t.lastName[0]}
                           </div>
                           <div>
                             <p className="font-medium text-slate-900">
-                              {t.first_name} {t.last_name}
+                              {t.firstName} {t.lastName}
                             </p>
                             {t.email && <p className="text-xs text-slate-400">{t.email}</p>}
                           </div>
@@ -298,8 +250,8 @@ export function Teachers() {
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Teacher' : 'Add Teacher'} size="lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="First Name *" required value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
-            <Input label="Last Name *" required value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+            <Input label="First Name *" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+            <Input label="Last Name *" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
             <Input label="Email" type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             <Input label="Phone" value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as TeacherStatus })}>
@@ -312,12 +264,12 @@ export function Teachers() {
             <p className="mb-2 text-xs text-slate-500">Select all subjects this teacher can teach. Only teachers assigned to a subject will appear when creating a group with that subject.</p>
             <div className="flex flex-wrap gap-2">
               {(settings?.subjects ?? []).map((s) => {
-                const selected = form.subjects.includes(s);
+                const selected = (form.subjects ?? []).includes(s);
                 return (
                   <button
                     key={s}
                     type="button"
-                    onClick={() => setForm({ ...form, subjects: selected ? form.subjects.filter((x) => x !== s) : [...form.subjects, s] })}
+                    onClick={() => setForm({ ...form, subjects: selected ? (form.subjects ?? []).filter((x) => x !== s) : [...(form.subjects ?? []), s] })}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition ${selected ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
                   >
                     {s}

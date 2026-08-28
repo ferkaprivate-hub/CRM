@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Search, Users, UserCog, BookOpen, UserCircle, X } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/lib/auth';
+import { useNavigate } from 'react-router-dom';
+import { useSearch } from '@/queries/hooks';
 
 type EntityType = 'student' | 'teacher' | 'group' | 'staff';
 
@@ -19,16 +19,18 @@ const typeConfig: Record<EntityType, { label: string; icon: typeof Users; color:
   staff: { label: 'Staff', icon: UserCircle, color: 'text-violet-700', bg: 'bg-violet-100' },
 };
 
-interface GlobalSearchProps {
-  onNavigate: (type: EntityType, id: string) => void;
-}
+/** Where each kind of hit lives, now that detail views are real routes. */
+const routeFor: Record<EntityType, (id: string) => string> = {
+  student: (id) => `/students/${id}`,
+  teacher: () => '/teachers',
+  group: (id) => `/groups/${id}`,
+  staff: () => '/staff',
+};
 
-export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
-  const { organization } = useAuth();
+export function GlobalSearch() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult[]>([]);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,79 +61,26 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  // One endpoint instead of four parallel queries, and the term is a bound
+  // parameter rather than interpolated into filter syntax. Debouncing happens
+  // inside the hook, on the query key, so results are cached per settled term.
+  const { data, isFetching: loading } = useSearch(query);
+
+  const results: SearchResult[] = (data ?? []).map((hit) => ({
+    id: hit.id,
+    type: hit.kind as EntityType,
+    title: hit.title,
+    subtitle: hit.subtitle ?? typeConfig[hit.kind as EntityType].label,
+  }));
+
   useEffect(() => {
-    if (!query.trim() || !organization?.id) {
-      setResults([]);
-      return;
-    }
-
-    const q = query.trim();
-    setLoading(true);
     setActiveIndex(0);
-
-    const run = async () => {
-      const [students, teachers, courses, staff] = await Promise.all([
-        supabase
-          .from('students')
-          .select('id, first_name, last_name, phone')
-          .eq('organization_id', organization.id)
-          .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,phone.ilike.%${q}%`)
-          .limit(5),
-        supabase
-          .from('teachers')
-          .select('id, first_name, last_name, subject')
-          .eq('organization_id', organization.id)
-          .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,subject.ilike.%${q}%`)
-          .limit(5),
-        supabase
-          .from('courses')
-          .select('id, name, level, subject')
-          .eq('organization_id', organization.id)
-          .or(`name.ilike.%${q}%,subject.ilike.%${q}%,level.ilike.%${q}%`)
-          .limit(5),
-        supabase
-          .from('profiles')
-          .select('id, full_name, position')
-          .eq('organization_id', organization.id)
-          .or(`full_name.ilike.%${q}%,position.ilike.%${q}%`)
-          .limit(5),
-      ]);
-
-      const res: SearchResult[] = [
-        ...(students.data || []).map((s) => ({
-          id: s.id, type: 'student' as EntityType,
-          title: `${s.first_name} ${s.last_name}`,
-          subtitle: s.phone || 'Student',
-        })),
-        ...(teachers.data || []).map((t) => ({
-          id: t.id, type: 'teacher' as EntityType,
-          title: `${t.first_name} ${t.last_name}`,
-          subtitle: t.subject || 'Teacher',
-        })),
-        ...(courses.data || []).map((c) => ({
-          id: c.id, type: 'group' as EntityType,
-          title: c.name,
-          subtitle: [c.level, c.subject].filter(Boolean).join(' • ') || 'Group',
-        })),
-        ...(staff.data || []).map((p) => ({
-          id: p.id, type: 'staff' as EntityType,
-          title: p.full_name,
-          subtitle: p.position || 'Staff',
-        })),
-      ];
-      setResults(res);
-      setLoading(false);
-    };
-
-    const timer = setTimeout(run, 250);
-    return () => clearTimeout(timer);
-  }, [query, organization?.id]);
+  }, [query]);
 
   const handleSelect = (r: SearchResult) => {
-    onNavigate(r.type, r.id);
+    navigate(routeFor[r.type](r.id));
     setOpen(false);
     setQuery('');
-    setResults([]);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -162,7 +111,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
           className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
         />
         {query ? (
-          <button onClick={() => { setQuery(''); setResults([]); }} className="flex-shrink-0 text-slate-400 hover:text-slate-600">
+          <button onClick={() => { setQuery(''); }} className="flex-shrink-0 text-slate-400 hover:text-slate-600">
             <X size={14} />
           </button>
         ) : (

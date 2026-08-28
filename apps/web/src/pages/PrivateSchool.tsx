@@ -6,7 +6,7 @@ import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
 
 export function PrivateSchool() {
-  const { profile, organization, signOut } = useAuth();
+  const { user: profile, organization, signOut } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
 
   return (
@@ -27,14 +27,14 @@ export function PrivateSchool() {
             <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><Bell size={18} /></button>
             <div className="flex items-center gap-2">
               <button onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100">
-                {profile?.avatar_url ? (
-                  <img src={profile.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                {profile?.avatarUrl ? (
+                  <img src={profile.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
                 ) : (
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-sm font-medium text-emerald-700">
-                    {profile?.full_name?.charAt(0) ?? '?'}
+                    {profile?.fullName?.charAt(0) ?? '?'}
                   </div>
                 )}
-                <span className="hidden text-sm font-medium text-slate-700 sm:block">{profile?.full_name ?? 'User'}</span>
+                <span className="hidden text-sm font-medium text-slate-700 sm:block">{profile?.fullName ?? 'User'}</span>
                 <UserCircle size={16} className="text-slate-300" />
               </button>
             </div>
@@ -58,8 +58,8 @@ export function PrivateSchool() {
           </p>
           <div className="mx-auto mt-8 max-w-sm rounded-xl bg-slate-50 p-4">
             <p className="text-sm text-slate-500">
-              Signed in as <span className="font-medium text-slate-700">{profile?.full_name}</span>
-              {' '}({profile?.position})
+              Signed in as <span className="font-medium text-slate-700">{profile?.fullName}</span>
+              {' '}({profile?.phone})
             </p>
           </div>
         </div>

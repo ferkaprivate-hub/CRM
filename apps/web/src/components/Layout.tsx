@@ -1,33 +1,29 @@
-import { type ReactNode, useState, useCallback, useRef, useEffect } from 'react';
+import { type ReactNode, useState, useRef, useEffect } from 'react';
 import { LayoutDashboard, Users, BookOpen, Wallet, Receipt, GraduationCap, Menu, X, ChevronDown, Settings as SettingsIcon, AlertTriangle, UserCog, LogOut, UserCircle, PanelLeftClose, PanelLeftOpen, UserCircle as StaffIcon } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import type { Profile } from '@/types/database';
+import type { Me } from '@/api/auth';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { NotificationBell } from '@/components/NotificationBell';
 
-export type PageKey = 'dashboard' | 'students' | 'teachers' | 'courses' | 'payments' | 'expenses' | 'debtors' | 'staff' | 'settings';
-
-export interface SearchNavigation {
-  type: 'student' | 'teacher' | 'group' | 'staff';
-  id: string;
-}
+/** Route paths, so the sidebar and the router cannot disagree. */
+export type PageKey =
+  | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff'
+  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings';
 
 interface SidebarProps {
-  current: PageKey;
-  onNavigate: (page: PageKey) => void;
-  onSearchNavigate?: (nav: SearchNavigation) => void;
   children: ReactNode;
 }
 
 const financeItems: { key: PageKey; label: string; icon: ReactNode }[] = [
-  { key: 'payments', label: 'Payments', icon: <Wallet size={20} /> },
-  { key: 'debtors', label: 'Debtors', icon: <AlertTriangle size={20} /> },
-  { key: 'expenses', label: 'Expenses', icon: <Receipt size={20} /> },
+  { key: '/finance/payments', label: 'Payments', icon: <Wallet size={20} /> },
+  { key: '/finance/debtors', label: 'Debtors', icon: <AlertTriangle size={20} /> },
+  { key: '/finance/expenses', label: 'Expenses', icon: <Receipt size={20} /> },
 ];
 
-function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Profile | null; onOpenProfile: () => void; onSignOut: () => void }) {
+function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null; onOpenProfile: () => void; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -45,11 +41,11 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Profile |
         onClick={() => setOpen(!open)}
         className="flex items-center gap-2 rounded-lg p-1 pr-2 transition hover:bg-slate-100"
       >
-        {profile?.avatar_url ? (
-          <img src={profile.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+        {profile?.avatarUrl ? (
+          <img src={profile.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
         ) : (
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-sm font-medium text-sky-700">
-            {profile?.full_name?.charAt(0) ?? '?'}
+            {profile?.fullName?.charAt(0) ?? '?'}
           </div>
         )}
         <ChevronDown size={16} className="text-slate-400" />
@@ -57,7 +53,7 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Profile |
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
           <div className="border-b border-slate-100 px-4 py-3">
-            <p className="truncate text-sm font-medium text-slate-900">{profile?.full_name ?? 'User'}</p>
+            <p className="truncate text-sm font-medium text-slate-900">{profile?.fullName ?? 'User'}</p>
           </div>
           <button
             onClick={() => { setOpen(false); onOpenProfile(); }}
@@ -79,32 +75,21 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Profile |
   );
 }
 
-export function Layout({ current, onNavigate, onSearchNavigate, children }: SidebarProps) {
-  const { profile, organization, signOut } = useAuth();
+export function Layout({ children }: SidebarProps) {
+  const { user, organization, signOut } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  // The active item comes from the URL rather than a prop, so a deep link or a
+  // back-button press highlights the right thing without anyone syncing state.
+  const current = location.pathname as PageKey;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
-  const [financeOpen, setFinanceOpen] = useState(
-    current === 'payments' || current === 'expenses' || current === 'debtors'
-  );
+  const [financeOpen, setFinanceOpen] = useState(location.pathname.startsWith('/finance'));
   const [profileOpen, setProfileOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
-  const handleSearchNavigate = useCallback((type: 'student' | 'teacher' | 'group' | 'staff', id: string) => {
-    if (onSearchNavigate) {
-      onSearchNavigate({ type, id });
-    } else if (type === 'student') {
-      onNavigate('students');
-    } else if (type === 'teacher') {
-      onNavigate('teachers');
-    } else if (type === 'group') {
-      onNavigate('courses');
-    } else if (type === 'staff') {
-      onNavigate('staff');
-    }
-  }, [onSearchNavigate, onNavigate]);
-
   const handleNav = (page: PageKey) => {
-    onNavigate(page);
+    navigate(page);
     setMobileOpen(false);
   };
 
@@ -122,7 +107,7 @@ export function Layout({ current, onNavigate, onSearchNavigate, children }: Side
         </div>
         <div className="flex items-center gap-2">
           <NotificationBell onOpenChat={() => setChatOpen(true)} />
-          <ProfileMenu profile={profile} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
+          <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           <button onClick={() => setMobileOpen(!mobileOpen)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100">
             {mobileOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -132,11 +117,11 @@ export function Layout({ current, onNavigate, onSearchNavigate, children }: Side
       {/* Desktop top bar */}
       <div className={`sticky top-0 z-30 hidden items-center border-b border-slate-200 bg-white py-3 transition-all duration-200 lg:flex ${desktopCollapsed ? 'lg:ml-16' : 'lg:ml-64'}`} style={{ paddingLeft: 24, paddingRight: 24 }}>
         <div className="min-w-0 flex-1">
-          <GlobalSearch onNavigate={handleSearchNavigate} />
+          <GlobalSearch />
         </div>
         <div className="flex shrink-0 items-center gap-2 pl-4">
           <NotificationBell onOpenChat={() => setChatOpen(true)} />
-          <ProfileMenu profile={profile} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
+          <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
         </div>
       </div>
 
@@ -161,15 +146,15 @@ export function Layout({ current, onNavigate, onSearchNavigate, children }: Side
           </div>
           {/* Nav */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-            <NavButton active={current === 'dashboard'} onClick={() => handleNav('dashboard')} icon={<LayoutDashboard size={20} />} label="Dashboard" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label="Dashboard" collapsed={desktopCollapsed} />
 
-            <NavButton active={current === 'students'} onClick={() => handleNav('students')} icon={<Users size={20} />} label="Students" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label="Students" collapsed={desktopCollapsed} />
 
-            <NavButton active={current === 'teachers'} onClick={() => handleNav('teachers')} icon={<UserCog size={20} />} label="Teachers" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/teachers')} onClick={() => handleNav('/teachers')} icon={<UserCog size={20} />} label="Teachers" collapsed={desktopCollapsed} />
 
-            <NavButton active={current === 'staff'} onClick={() => handleNav('staff')} icon={<StaffIcon size={20} />} label="Staff" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/staff')} onClick={() => handleNav('/staff')} icon={<StaffIcon size={20} />} label="Staff" collapsed={desktopCollapsed} />
 
-            <NavButton active={current === 'courses'} onClick={() => handleNav('courses')} icon={<BookOpen size={20} />} label="Groups" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label="Groups" collapsed={desktopCollapsed} />
 
             {/* Finance submenu */}
             {desktopCollapsed ? (
@@ -224,7 +209,7 @@ export function Layout({ current, onNavigate, onSearchNavigate, children }: Side
               </div>
             )}
 
-            <NavButton active={current === 'settings'} onClick={() => handleNav('settings')} icon={<SettingsIcon size={20} />} label="Settings" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label="Settings" collapsed={desktopCollapsed} />
           </nav>
 
           {/* Collapse button at bottom */}

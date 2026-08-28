@@ -1,32 +1,38 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '@/lib/supabase';
-import { logAction } from '@/lib/logger';
-import { useAuth } from '@/lib/auth';
+import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { staffApi } from '@/api/resources';
+import { useOffices, useStaff } from '@/queries/hooks';
+import { qk } from '@/queries/keys';
+import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle } from 'lucide-react';
-import type { Profile, Office } from '@/types/database';
+import type { Profile } from '@/types/database';
 
 interface StaffForm {
-  full_name: string;
+  fullName: string;
   position: string;
   role: 'admin' | 'member';
-  office_id: string;
+  officeId: string;
   phone: string;
 }
 
 const emptyForm: StaffForm = {
-  full_name: '',
+  fullName: '',
   position: '',
   role: 'member',
-  office_id: '',
+  officeId: '',
   phone: '',
 };
 
 export function Staff() {
-  const { organization } = useAuth();
-  const [staff, setStaff] = useState<Profile[]>([]);
-  const [offices, setOffices] = useState<Office[]>([]);
-  const [loading, setLoading] = useState(true);
+  const client = useQueryClient();
+  const { data: staffData, isLoading: loading } = useStaff({ pageSize: 100 });
+  const staff = staffData?.items ?? [];
+  const { data: officeData } = useOffices({ pageSize: 100 });
+  const offices = officeData?.items ?? [];
+  // Shown once after creating an account and never stored anywhere.
+  const [_tempPassword, setTempPassword] = useState<string | null>(null);
+  const refresh = () => client.invalidateQueries({ queryKey: qk.staff.all });
   const [search, setSearch] = useState('');
   const [officeFilter, setOfficeFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -36,31 +42,8 @@ export function Staff() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchStaff = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*, office:offices(*)')
-      .eq('organization_id', organization?.id)
-      .order('created_at', { ascending: false });
-    if (error) setError(error.message);
-    setStaff(data ?? []);
-    setLoading(false);
-  };
 
-  const fetchOffices = async () => {
-    const { data } = await supabase
-      .from('offices')
-      .select('*')
-      .eq('is_active', true)
-      .order('name');
-    setOffices(data ?? []);
-  };
 
-  useEffect(() => {
-    fetchStaff();
-    fetchOffices();
-  }, []);
 
   const openAdd = () => {
     setEditing(null);
@@ -72,10 +55,10 @@ export function Staff() {
   const openEdit = (s: Profile) => {
     setEditing(s);
     setForm({
-      full_name: s.full_name,
-      position: s.position,
+      fullName: s.fullName,
+      position: s.position ?? '',
       role: s.role,
-      office_id: s.office_id ?? '',
+      officeId: s.officeId ?? '',
       phone: s.phone ?? '',
     });
     setError(null);
@@ -88,67 +71,37 @@ export function Staff() {
     setError(null);
 
     const payload = {
-      full_name: form.full_name,
+      fullName: form.fullName,
       position: form.position,
       role: form.role,
-      office_id: form.office_id || null,
+      officeId: form.officeId || null,
       phone: form.phone || null,
     };
 
-    let updateError: string | null = null;
-
-    if (editing) {
-      const { error } = await supabase.from('profiles').update(payload).eq('id', editing.id);
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
+    try {
+      if (editing) {
+        await staffApi.update(editing.id, payload);
       } else {
-        await logAction({
-          entity_type: 'staff',
-          entity_id: editing.id,
-          entity_name: form.full_name,
-          action: 'updated',
-          description: `Staff profile updated for ${form.full_name}`,
-        });
+        // Creates a REAL account. The old screen inserted a profile row with no
+        // backing auth user, so everyone it "added" could never sign in.
+        const created = await staffApi.create(payload);
+        setTempPassword(created.tempPassword);
       }
-    } else {
-      const { data, error } = await supabase
-        .from('profiles')
-        .insert({ ...payload, organization_id: organization?.id })
-        .select()
-        .single();
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
-      } else {
-        await logAction({
-          entity_type: 'staff',
-          entity_id: data.id,
-          entity_name: form.full_name,
-          action: 'created',
-          description: `New staff member ${form.full_name} added`,
-        });
-      }
-    }
-
-    setSaving(false);
-    if (!updateError) {
       setModalOpen(false);
-      fetchStaff();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the staff member.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (s: Profile) => {
-    if (!confirm(`Remove ${s.full_name} from staff?`)) return;
-    await supabase.from('profiles').delete().eq('id', s.id);
-    await logAction({
-      entity_type: 'staff',
-      entity_id: s.id,
-      entity_name: s.full_name,
-      action: 'deleted',
-      description: `Staff member ${s.full_name} removed`,
-    });
-    fetchStaff();
+    if (!confirm(`Remove ${s.fullName} from staff?`)) return;
+    // Disables rather than deletes: a hard delete would cascade through
+    // action_logs and erase the audit trail of everything they did.
+    await staffApi.remove(s.id);
+    await refresh();
   };
 
   const getOfficeName = (officeId: string | null) =>
@@ -157,10 +110,10 @@ export function Staff() {
   const filtered = staff.filter((s) => {
     const matchesSearch =
       !search ||
-      s.full_name.toLowerCase().includes(search.toLowerCase()) ||
+      s.fullName.toLowerCase().includes(search.toLowerCase()) ||
       s.position?.toLowerCase().includes(search.toLowerCase()) ||
       s.phone?.toLowerCase().includes(search.toLowerCase());
-    const matchesOffice = officeFilter === 'all' || s.office_id === officeFilter;
+    const matchesOffice = officeFilter === 'all' || s.officeId === officeFilter;
     const matchesRole = roleFilter === 'all' || s.role === roleFilter;
     return matchesSearch && matchesOffice && matchesRole;
   });
@@ -237,21 +190,21 @@ export function Staff() {
                   <tr key={s.id} className="transition hover:bg-slate-50/50">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        {s.avatar_url ? (
-                          <img src={s.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" />
+                        {s.avatarUrl ? (
+                          <img src={s.avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover" />
                         ) : (
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-sm font-semibold text-violet-700">
-                            {s.full_name?.charAt(0) ?? '?'}
+                            {s.fullName?.charAt(0) ?? '?'}
                           </div>
                         )}
-                        <p className="font-medium text-slate-900">{s.full_name}</p>
+                        <p className="font-medium text-slate-900">{s.fullName}</p>
                       </div>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600">{s.position || '—'}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">
                       <span className="inline-flex items-center gap-1.5">
                         <Building2 size={14} className="text-slate-400" />
-                        {getOfficeName(s.office_id)}
+                        {getOfficeName(s.officeId)}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600">{s.phone || '—'}</td>
@@ -291,14 +244,14 @@ export function Staff() {
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Staff' : 'Add Staff'} size="lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="Full Name *" required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+            <Input label="Full Name *" required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             <Input label="Position *" required value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
             <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             <Select label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'admin' | 'member' })}>
               <option value="member">Member</option>
               <option value="admin">Admin</option>
             </Select>
-            <Select label="Office" value={form.office_id} onChange={(e) => setForm({ ...form, office_id: e.target.value })}>
+            <Select label="Office" value={form.officeId} onChange={(e) => setForm({ ...form, officeId: e.target.value })}>
               <option value="">Unassigned</option>
               {offices.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>

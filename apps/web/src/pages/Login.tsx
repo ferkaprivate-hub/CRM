@@ -1,18 +1,13 @@
 import { useState } from 'react';
 import { GraduationCap, Lock, ArrowRight } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
-import { phoneToEmail, normalizePhone } from '@/lib/phone';
+import { useAuth } from '@/lib/auth';
+import { ApiError } from '@/api/http';
 
-function isEmail(value: string): boolean {
-  return /.+@.+\..+/.test(value.trim());
-}
-
-interface LoginProps {
-  onRegister: () => void;
-}
-
-export function Login({ onRegister }: LoginProps) {
+export function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -23,12 +18,13 @@ export function Login({ onRegister }: LoginProps) {
     setError(null);
     setLoading(true);
 
-    const trimmed = loginId.trim();
-    const email = isEmail(trimmed) ? trimmed : phoneToEmail(normalizePhone(trimmed));
-
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      setError(error.message === 'Invalid login credentials' ? 'Invalid login or password.' : error.message);
+    try {
+      // The phone IS the username now — the server normalizes it, so the same
+      // person typing 901234567 or +998 90 123 45 67 lands on one identity.
+      const user = await login(loginId.trim(), password);
+      navigate(user.actorType === 'admin' ? '/admin' : '/dashboard', { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.');
       setLoading(false);
     }
   };
@@ -47,11 +43,11 @@ export function Login({ onRegister }: LoginProps) {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-5">
             <Input
-              label="Phone number or email"
+              label="Phone number"
               type="text"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
-              placeholder="+998901234567 or admin@educenter.app"
+              placeholder="+998 90 123 45 67"
               required
             />
             <Input
@@ -74,9 +70,9 @@ export function Login({ onRegister }: LoginProps) {
           <div className="mt-6 border-t border-slate-100 pt-6">
             <p className="text-center text-sm text-slate-500">
               Don't have an account?{' '}
-              <button onClick={onRegister} className="font-medium text-sky-600 hover:text-sky-700">
+              <Link to="/register" className="font-medium text-sky-600 hover:text-sky-700">
                 Register your organization
-              </button>
+              </Link>
             </p>
           </div>
         </div>

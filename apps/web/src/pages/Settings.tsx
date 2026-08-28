@@ -1,23 +1,43 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { discountsApi, officesApi, settingsApi } from '@/api/resources';
+import { useDiscounts, useOffices, useSettings } from '@/queries/hooks';
+import { qk } from '@/queries/keys';
+import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
-import { logAction } from '@/lib/logger';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
 import { Building2, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked } from 'lucide-react';
-import { useAuth } from '@/lib/auth';
-import type { Office, OfficeInsert, Settings as SettingsType, Discount, DiscountInsert } from '@/types/database';
+import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 
 export function Settings() {
-  const { organization } = useAuth();
-  const [settings, setSettings] = useState<SettingsType | null>(null);
-  const [offices, setOffices] = useState<Office[]>([]);
-  const [loading, setLoading] = useState(true);
+  const client = useQueryClient();
+  const { data: settings, isLoading: loading } = useSettings();
+  const { data: officeData } = useOffices({ pageSize: 100 });
+  const offices = officeData?.items ?? [];
+  const { data: discountData } = useDiscounts({ pageSize: 100 });
+  const discounts = discountData?.items ?? [];
+
+  const refreshOffices = () => client.invalidateQueries({ queryKey: qk.offices.all });
+  const refreshDiscounts = () => client.invalidateQueries({ queryKey: qk.discounts.all });
+  const refreshSettings = () => client.invalidateQueries({ queryKey: qk.settings });
+
+  /**
+   * One idempotent PATCH for whichever list changed.
+   *
+   * The old screen made six separate calls that each read an array, appended to
+   * it and wrote the whole thing back — so two people editing settings at the
+   * same time silently discarded one of their changes.
+   */
+  const saveSettings = async (patch: Record<string, string[]>) => {
+    await settingsApi.update(patch);
+    await refreshSettings();
+  };
   const [tab, setTab] = useState<'offices' | 'payment' | 'levels' | 'subjects' | 'discounts'>('offices');
 
   // Office modal
   const [officeModalOpen, setOfficeModalOpen] = useState(false);
   const [editingOffice, setEditingOffice] = useState<Office | null>(null);
-  const [officeForm, setOfficeForm] = useState<OfficeInsert>({ name: '', address: '', phone: '', is_active: true });
+  const [officeForm, setOfficeForm] = useState<OfficeInsert>({ name: '', address: '', phone: '', isActive: true });
   const [savingOffice, setSavingOffice] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,41 +54,24 @@ export function Settings() {
   const [savingSubjects, setSavingSubjects] = useState(false);
 
   // Discounts
-  const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const [editingDiscount, setEditingDiscount] = useState<Discount | null>(null);
-  const [discountForm, setDiscountForm] = useState<DiscountInsert>({ name: '', description: '', type: 'amount', value: 0, is_active: true });
+  const [discountForm, setDiscountForm] = useState<DiscountInsert>({ name: '', description: '', type: 'amount', value: 0, isActive: true });
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [discountError, setDiscountError] = useState<string | null>(null);
 
-  const fetchAll = async () => {
-    setLoading(true);
-    const [settingsRes, officesRes, discountsRes] = await Promise.all([
-      supabase.from('settings').select('*').eq('organization_id', organization?.id).maybeSingle(),
-      supabase.from('offices').select('*').eq('organization_id', organization?.id).order('created_at', { ascending: false }),
-      supabase.from('discounts').select('*').eq('organization_id', organization?.id).order('created_at', { ascending: false }),
-    ]);
-    setSettings(settingsRes.data as SettingsType | null);
-    setOffices(officesRes.data ?? []);
-    setDiscounts(discountsRes.data ?? []);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchAll();
-  }, []);
 
   // Office handlers
   const openAddOffice = () => {
     setEditingOffice(null);
-    setOfficeForm({ name: '', address: '', phone: '', is_active: true });
+    setOfficeForm({ name: '', address: '', phone: '', isActive: true });
     setError(null);
     setOfficeModalOpen(true);
   };
 
   const openEditOffice = (o: Office) => {
     setEditingOffice(o);
-    setOfficeForm({ name: o.name, address: o.address ?? '', phone: o.phone ?? '', is_active: o.is_active });
+    setOfficeForm({ name: o.name, address: o.address ?? '', phone: o.phone ?? '', isActive: o.isActive });
     setError(null);
     setOfficeModalOpen(true);
   };
@@ -77,45 +80,39 @@ export function Settings() {
     e.preventDefault();
     setSavingOffice(true);
     setError(null);
-    const payload = { ...officeForm, address: officeForm.address || null, phone: officeForm.phone || null, organization_id: organization?.id };
+    const payload = {
+      ...officeForm,
+      address: officeForm.address || null,
+      phone: officeForm.phone || null,
+    };
 
-    let updateError: string | null = null;
-
-    if (editingOffice) {
-      const { error } = await supabase.from('offices').update(payload).eq('id', editingOffice.id);
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
-      } else await logAction({ entity_type: 'office', entity_id: editingOffice.id, entity_name: officeForm.name, action: 'updated', description: `Office "${officeForm.name}" updated` });
-    } else {
-      const { error } = await supabase.from('offices').insert(payload);
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
-      } else await logAction({ entity_type: 'office', entity_id: null, entity_name: officeForm.name, action: 'created', description: `Office "${officeForm.name}" created` });
-    }
-
-    setSavingOffice(false);
-    if (!updateError) {
+    try {
+      if (editingOffice) {
+        await officesApi.update(editingOffice.id, payload);
+      } else {
+        await officesApi.create(payload);
+      }
       setOfficeModalOpen(false);
-      fetchAll();
+      await refreshOffices();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the office.');
+    } finally {
+      setSavingOffice(false);
     }
   };
 
   const handleOfficeDelete = async (o: Office) => {
     if (!confirm(`Delete office "${o.name}"? Students and groups in this office will lose their office assignment.`)) return;
-    await supabase.from('offices').delete().eq('id', o.id);
-    await logAction({ entity_type: 'office', entity_id: o.id, entity_name: o.name, action: 'deleted', description: `Office "${o.name}" deleted` });
-    fetchAll();
+    await officesApi.remove(o.id);
+    await refreshOffices();
   };
 
   // Payment methods handlers
   const addMethod = () => {
     if (!newMethod.trim() || !settings) return;
-    const methods = [...settings.payment_methods, newMethod.trim().toLowerCase()];
+    const methods = [...settings.paymentMethods, newMethod.trim().toLowerCase()];
     setSavingMethods(true);
-    supabase.from('settings').update({ payment_methods: methods, updated_at: new Date().toISOString() }).eq('organization_id', organization?.id).then(() => {
-      setSettings({ ...settings, payment_methods: methods });
+    void saveSettings({ paymentMethods: methods }).then(() => {
       setNewMethod('');
       setSavingMethods(false);
     });
@@ -123,19 +120,17 @@ export function Settings() {
 
   const removeMethod = (m: string) => {
     if (!settings) return;
-    const methods = settings.payment_methods.filter((x) => x !== m);
-    supabase.from('settings').update({ payment_methods: methods, updated_at: new Date().toISOString() }).eq('organization_id', organization?.id).then(() => {
-      setSettings({ ...settings, payment_methods: methods });
+    const methods = settings.paymentMethods.filter((x) => x !== m);
+    void saveSettings({ paymentMethods: methods }).then(() => {
     });
   };
 
   // Group levels handlers
   const addLevel = () => {
     if (!newLevel.trim() || !settings) return;
-    const levels = [...settings.group_levels, newLevel.trim().toLowerCase()];
+    const levels = [...settings.groupLevels, newLevel.trim().toLowerCase()];
     setSavingLevels(true);
-    supabase.from('settings').update({ group_levels: levels, updated_at: new Date().toISOString() }).eq('organization_id', organization?.id).then(() => {
-      setSettings({ ...settings, group_levels: levels });
+    void saveSettings({ groupLevels: levels }).then(() => {
       setNewLevel('');
       setSavingLevels(false);
     });
@@ -143,9 +138,8 @@ export function Settings() {
 
   const removeLevel = (l: string) => {
     if (!settings) return;
-    const levels = settings.group_levels.filter((x) => x !== l);
-    supabase.from('settings').update({ group_levels: levels, updated_at: new Date().toISOString() }).eq('organization_id', organization?.id).then(() => {
-      setSettings({ ...settings, group_levels: levels });
+    const levels = settings.groupLevels.filter((x) => x !== l);
+    void saveSettings({ groupLevels: levels }).then(() => {
     });
   };
 
@@ -154,8 +148,7 @@ export function Settings() {
     if (!newSubject.trim() || !settings) return;
     const subjects = [...settings.subjects, newSubject.trim()];
     setSavingSubjects(true);
-    supabase.from('settings').update({ subjects, updated_at: new Date().toISOString() }).eq('organization_id', organization?.id).then(() => {
-      setSettings({ ...settings, subjects });
+    void saveSettings({ subjects }).then(() => {
       setNewSubject('');
       setSavingSubjects(false);
     });
@@ -164,22 +157,20 @@ export function Settings() {
   const removeSubject = (s: string) => {
     if (!settings) return;
     const subjects = settings.subjects.filter((x) => x !== s);
-    supabase.from('settings').update({ subjects, updated_at: new Date().toISOString() }).eq('organization_id', organization?.id).then(() => {
-      setSettings({ ...settings, subjects });
-    });
+    void saveSettings({ subjects });
   };
 
   // Discount handlers
   const openAddDiscount = () => {
     setEditingDiscount(null);
-    setDiscountForm({ name: '', description: '', type: 'amount', value: 0, is_active: true });
+    setDiscountForm({ name: '', description: '', type: 'amount', value: 0, isActive: true });
     setDiscountError(null);
     setDiscountModalOpen(true);
   };
 
   const openEditDiscount = (d: Discount) => {
     setEditingDiscount(d);
-    setDiscountForm({ name: d.name, description: d.description ?? '', type: d.type, value: d.value, is_active: d.is_active });
+    setDiscountForm({ name: d.name, description: d.description ?? '', type: d.type, value: d.value, isActive: d.isActive });
     setDiscountError(null);
     setDiscountModalOpen(true);
   };
@@ -188,33 +179,31 @@ export function Settings() {
     e.preventDefault();
     setSavingDiscount(true);
     setDiscountError(null);
-    const payload = { ...discountForm, description: discountForm.description || null, organization_id: organization?.id };
-    let updateError: string | null = null;
-    if (editingDiscount) {
-      const { error } = await supabase.from('discounts').update(payload).eq('id', editingDiscount.id);
-      if (error) {
-        updateError = error.message;
-        setDiscountError(error.message);
-      } else await logAction({ entity_type: 'discount', entity_id: editingDiscount.id, entity_name: discountForm.name, action: 'updated', description: `Discount "${discountForm.name}" updated` });
-    } else {
-      const { error } = await supabase.from('discounts').insert(payload);
-      if (error) {
-        updateError = error.message;
-        setDiscountError(error.message);
-      } else await logAction({ entity_type: 'discount', entity_id: null, entity_name: discountForm.name, action: 'created', description: `Discount "${discountForm.name}" created` });
-    }
-    setSavingDiscount(false);
-    if (!updateError) {
+    const payload = { ...discountForm, description: discountForm.description || null };
+
+    try {
+      if (editingDiscount) {
+        await discountsApi.update(editingDiscount.id, payload);
+      } else {
+        await discountsApi.create(payload);
+      }
       setDiscountModalOpen(false);
-      fetchAll();
+      await refreshDiscounts();
+    } catch (err) {
+      // The server range-checks a percentage discount, so a 500% value comes
+      // back with a real message instead of being silently stored.
+      setDiscountError(
+        err instanceof ApiError ? err.message : 'Could not save the discount.',
+      );
+    } finally {
+      setSavingDiscount(false);
     }
   };
 
   const handleDiscountDelete = async (d: Discount) => {
     if (!confirm(`Delete discount "${d.name}"? This will remove it from all students it's applied to.`)) return;
-    await supabase.from('discounts').delete().eq('id', d.id);
-    await logAction({ entity_type: 'discount', entity_id: d.id, entity_name: d.name, action: 'deleted', description: `Discount "${d.name}" deleted` });
-    fetchAll();
+    await discountsApi.remove(d.id);
+    await refreshDiscounts();
   };
 
   if (loading) return <Spinner />;
@@ -268,7 +257,7 @@ export function Settings() {
                       </div>
                       <div>
                         <h3 className="font-semibold text-slate-900">{o.name}</h3>
-                        {o.is_active ? <Badge status="active" /> : <Badge status="inactive" />}
+                        {o.isActive ? <Badge status="active" /> : <Badge status="inactive" />}
                       </div>
                     </div>
                     <div className="flex gap-1">
@@ -296,7 +285,7 @@ export function Settings() {
           </div>
           <p className="mt-1 text-sm text-slate-500">These are the payment methods available when recording a student payment.</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {settings?.payment_methods.map((m) => (
+            {settings?.paymentMethods.map((m) => (
               <div key={m} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
                 <span className="text-sm font-medium capitalize text-slate-700">{m}</span>
                 <button onClick={() => removeMethod(m)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
@@ -319,7 +308,7 @@ export function Settings() {
           </div>
           <p className="mt-1 text-sm text-slate-500">These are the levels available when creating or editing a group.</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {settings?.group_levels.map((l) => (
+            {settings?.groupLevels.map((l) => (
               <div key={l} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
                 <span className="text-sm font-medium capitalize text-slate-700">{l}</span>
                 <button onClick={() => removeLevel(l)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
@@ -377,7 +366,7 @@ export function Settings() {
                       </div>
                       <div>
                         <h3 className="font-semibold text-slate-900">{d.name}</h3>
-                        {d.is_active ? <Badge status="active" /> : <Badge status="inactive" />}
+                        {d.isActive ? <Badge status="active" /> : <Badge status="inactive" />}
                       </div>
                     </div>
                     <div className="flex gap-1">
@@ -406,7 +395,7 @@ export function Settings() {
           <Input label="Address" value={officeForm.address ?? ''} onChange={(e) => setOfficeForm({ ...officeForm, address: e.target.value })} />
           <Input label="Phone" value={officeForm.phone ?? ''} onChange={(e) => setOfficeForm({ ...officeForm, phone: e.target.value })} />
           <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <input type="checkbox" checked={officeForm.is_active} onChange={(e) => setOfficeForm({ ...officeForm, is_active: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+            <input type="checkbox" checked={officeForm.isActive} onChange={(e) => setOfficeForm({ ...officeForm, isActive: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
             Office is active
           </label>
           {error && <p className="text-sm text-rose-600">{error}</p>}
@@ -431,7 +420,7 @@ export function Settings() {
           <Input label={discountForm.type === 'percent' ? 'Percentage Value (%) *' : 'Amount (so\'m) *'} type="number" step="1" min={0} required value={discountForm.value || ''} onChange={(e) => setDiscountForm({ ...discountForm, value: parseFloat(e.target.value) || 0 })} />
           <Input label="Description" value={discountForm.description ?? ''} onChange={(e) => setDiscountForm({ ...discountForm, description: e.target.value })} />
           <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <input type="checkbox" checked={discountForm.is_active} onChange={(e) => setDiscountForm({ ...discountForm, is_active: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+            <input type="checkbox" checked={discountForm.isActive} onChange={(e) => setDiscountForm({ ...discountForm, isActive: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
             Discount is active
           </label>
           {discountError && <p className="text-sm text-rose-600">{discountError}</p>}

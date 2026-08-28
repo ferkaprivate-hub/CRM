@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { GraduationCap, ShieldCheck, ArrowRight } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { useNavigate } from 'react-router-dom';
+import { authApi } from '@/api/auth';
+import { ApiError } from '@/api/http';
 import { Button, Input } from '@/components/ui';
-import { phoneToEmail, normalizePhone } from '@/lib/phone';
 
 export function Setup() {
+  const navigate = useNavigate();
+  const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [setupToken, setSetupToken] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -15,40 +19,22 @@ export function Setup() {
     setError(null);
     setLoading(true);
 
-    const { data: existing } = await supabase.from('platform_admins').select('id').limit(1);
-    if (existing && existing.length > 0) {
-      setError('Admin already exists. This setup page is disabled.');
+    try {
+      // One call. The endpoint creates the first platform admin, signs them in
+      // and then 404s forever after — there is no window where a second one
+      // can be created.
+      await authApi.setup({
+        phone,
+        fullName,
+        password,
+        setupToken: setupToken || undefined,
+      });
+      navigate('/admin', { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not complete setup.');
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const normalizedPhone = normalizePhone(phone);
-    const email = phoneToEmail(normalizedPhone);
-
-    const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({ email, password });
-    if (signUpErr || !signUpData.user) {
-      setError(signUpErr?.message ?? 'Failed to create account');
-      setLoading(false);
-      return;
-    }
-
-    const { error: adminErr } = await supabase.from('platform_admins').insert({
-      id: signUpData.user.id,
-      email,
-      phone: normalizedPhone,
-    });
-
-    if (adminErr) {
-      setError('Account created but failed to set admin role. Contact support.');
-      setLoading(false);
-      return;
-    }
-
-    const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
-    if (signInErr) {
-      setError('Admin account created. Please sign in on the login page.');
-    }
-    setLoading(false);
   };
 
   return (
@@ -70,11 +56,19 @@ export function Setup() {
 
           <form onSubmit={handleSetup} className="space-y-5">
             <Input
+              label="Full name"
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Platform Owner"
+              required
+            />
+            <Input
               label="Admin phone number"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+998901234567"
+              placeholder="+998 90 123 45 67"
               required
             />
             <Input
@@ -82,8 +76,17 @@ export function Setup() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="At least 10 characters"
               required
+            />
+            {/* A second factor for the one endpoint that can mint an
+                administrator. Set SETUP_TOKEN on the server to require it. */}
+            <Input
+              label="Setup token"
+              type="password"
+              value={setupToken}
+              onChange={(e) => setSetupToken(e.target.value)}
+              placeholder="From the server configuration"
             />
             {error && (
               <div className="rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>

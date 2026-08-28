@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import {
+  activityApi,
+  coursesApi,
+  enrollmentsApi,
+  financeApi,
+  paymentsApi,
+  settingsApi,
+  studentDiscountsApi,
+  studentsApi,
+} from '@/api/resources';
+import { useTimeline } from '@/queries/hooks';
+import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
-import { logAction } from '@/lib/logger';
-import { useAuth } from '@/lib/auth';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import { ArrowLeft, Wallet, BookOpen, History, UserPlus, Trash2, Pencil, User, Plus, CheckCircle, Calendar, ChevronDown } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType, StudentDiscount } from '@/types/database';
 
@@ -16,14 +24,13 @@ interface StudentDetailProps {
 }
 
 export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps) {
-  const { organization } = useAuth();
   const [student, setStudent] = useState<Student | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [logs, setLogs] = useState<ActionLog[]>([]);
   const [allCourses, setAllCourses] = useState<Course[]>([]);
   const [settings, setSettings] = useState<SettingsType | null>(null);
-  const [studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>([]);
+  const [_studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'groups' | 'payments' | 'months' | 'logs'>('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
@@ -33,14 +40,14 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   // Payment modal
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [payForm, setPayForm] = useState({
-    course_id: '',
+    courseId: '',
     amount: 0,
-    amount_paid: 0,
-    billing_month: '',
-    due_date: '',
+    amountPaid: 0,
+    billingMonth: '',
+    dueDate: '',
     status: 'pending' as PaymentStatus,
-    payment_type: 'monthly' as PaymentType,
-    payment_method: 'cash',
+    paymentType: 'monthly' as PaymentType,
+    paymentMethod: 'cash',
     notes: '',
   });
   const [payError, setPayError] = useState<string | null>(null);
@@ -53,24 +60,27 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   // Accordion state for Payment Months tab
   const [openAccordions, setOpenAccordions] = useState<Set<string>>(new Set());
 
+  // The billing engine runs on the server; this is its answer for this student.
+  const { data: timelines } = useTimeline({ studentId });
+
   const fetchAll = async () => {
     setLoading(true);
     const [studentRes, enrollmentsRes, paymentsRes, logsRes, coursesRes, settingsRes, discountsRes] = await Promise.all([
-      supabase.from('students').select('*, office:offices(*)').eq('organization_id', organization?.id).eq('id', studentId).maybeSingle(),
-      supabase.from('enrollments').select('*, course:courses(*)').eq('organization_id', organization?.id).eq('student_id', studentId).order('enrollment_date', { ascending: false }),
-      supabase.from('payments').select('*, course:courses(*)').eq('organization_id', organization?.id).eq('student_id', studentId).order('billing_month', { ascending: false }),
-      supabase.from('action_logs').select('*').eq('organization_id', organization?.id).eq('entity_type', 'student').eq('entity_id', studentId).order('created_at', { ascending: false }),
-      supabase.from('courses').select('*').eq('organization_id', organization?.id).eq('is_active', true),
-      supabase.from('settings').select('*').eq('organization_id', organization?.id).maybeSingle(),
-      supabase.from('student_discounts').select('*, discount:discounts(*)').eq('organization_id', organization?.id).eq('student_id', studentId),
+      studentsApi.get(studentId),
+      enrollmentsApi.list({ studentId, pageSize: 100 }),
+      paymentsApi.list({ studentId, pageSize: 200 }),
+      activityApi.list({ entityType: 'student', entityId: studentId }),
+      coursesApi.list({ pageSize: 100 }),
+      settingsApi.get(),
+      studentDiscountsApi.list({ studentId, pageSize: 100 }),
     ]);
-    setStudent(studentRes.data as Student | null);
-    setEnrollments((enrollmentsRes.data ?? []) as Enrollment[]);
-    setPayments((paymentsRes.data ?? []) as Payment[]);
-    setLogs((logsRes.data ?? []) as ActionLog[]);
-    setAllCourses((coursesRes.data ?? []) as Course[]);
-    setSettings(settingsRes.data as SettingsType | null);
-    setStudentDiscounts((discountsRes.data ?? []) as StudentDiscount[]);
+    setStudent(studentRes as unknown as Student);
+    setEnrollments(enrollmentsRes.items as unknown as Enrollment[]);
+    setPayments(paymentsRes.items as unknown as Payment[]);
+    setLogs(logsRes.items as unknown as ActionLog[]);
+    setAllCourses(coursesRes.items as unknown as Course[]);
+    setSettings(settingsRes as unknown as SettingsType);
+    setStudentDiscounts(discountsRes.items as unknown as StudentDiscount[]);
     setLoading(false);
   };
 
@@ -79,27 +89,21 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentId]);
 
-  const enrolledCourseIds = new Set(enrollments.map((e) => e.course_id));
+  const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
   const availableCourses = allCourses.filter((c) => !enrolledCourseIds.has(c.id));
 
   const handleEnroll = async () => {
     if (!selectedCourse || !student) return;
     setSaving(true);
-    const course = allCourses.find((c) => c.id === selectedCourse);
-    await supabase.from('enrollments').insert({
-      student_id: studentId,
-      course_id: selectedCourse,
-      enrollment_date: new Date().toISOString().slice(0, 10),
+    const _course = allCourses.find((c) => c.id === selectedCourse);
+    await enrollmentsApi.create({
+      studentId,
+      courseId: selectedCourse,
+      enrollmentDate: new Date().toISOString().slice(0, 10),
       status: 'active',
-      individual_monthly_fee: Number(course?.monthly_fee ?? 0),
-      organization_id: organization?.id,
-    });
-    await logAction({
-      entity_type: 'enrollment',
-      entity_id: studentId,
-      entity_name: `${student.first_name} ${student.last_name}`,
-      action: 'enrolled',
-      description: `${student.first_name} ${student.last_name} enrolled in "${course?.name ?? 'course'}"`,
+      // Null means "use the group fee", so a later fee change reaches this
+      // student. Copying the fee here would silently freeze it.
+      individualMonthlyFee: null,
     });
     setSaving(false);
     setSelectedCourse('');
@@ -109,16 +113,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
   const handleWithdraw = async (enrollment: Enrollment) => {
     if (!confirm('Remove this student from the group?')) return;
-    await supabase.from('enrollments').update({ status: 'withdrawn' }).eq('id', enrollment.id);
-    if (student) {
-      await logAction({
-        entity_type: 'enrollment',
-        entity_id: studentId,
-        entity_name: `${student.first_name} ${student.last_name}`,
-        action: 'withdrawn',
-        description: `${student.first_name} ${student.last_name} withdrawn from "${enrollment.course?.name ?? 'course'}"`,
-      });
-    }
+    await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     fetchAll();
   };
 
@@ -126,14 +121,14 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     const now = new Date();
     const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     setPayForm({
-      course_id: '',
+      courseId: '',
       amount: 0,
-      amount_paid: 0,
-      billing_month: monthKey,
-      due_date: '',
+      amountPaid: 0,
+      billingMonth: monthKey,
+      dueDate: '',
       status: 'pending',
-      payment_type: 'monthly',
-      payment_method: settings?.payment_methods[0] ?? 'cash',
+      paymentType: 'monthly',
+      paymentMethod: settings?.paymentMethods[0] ?? 'cash',
       notes: '',
     });
     setPayError(null);
@@ -142,74 +137,55 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
   const handleAddPayment = async () => {
     if (!student) return;
-    if (!payForm.course_id) {
+    if (!payForm.courseId) {
       setPayError('Please select a group.');
       return;
     }
     setSaving(true);
     setPayError(null);
     const payload = {
-      student_id: studentId,
-      course_id: payForm.course_id,
+      studentId: studentId,
+      courseId: payForm.courseId,
       amount: payForm.amount,
-      amount_paid: payForm.amount_paid,
-      billing_month: `${payForm.billing_month}-01`,
-      due_date: payForm.due_date || null,
+      amountPaid: payForm.amountPaid,
+      billingMonth: `${payForm.billingMonth}-01`,
+      dueDate: payForm.dueDate || null,
       status: payForm.status,
-      payment_type: payForm.payment_type,
-      payment_method: payForm.payment_method || null,
+      paymentType: payForm.paymentType,
+      paymentMethod: payForm.paymentMethod || null,
       notes: payForm.notes || null,
-      paid_at: payForm.status === 'paid' ? new Date().toISOString() : null,
-      organization_id: organization?.id,
+      paidAt: payForm.status === 'paid' ? new Date().toISOString() : null,
     };
-    const { data, error } = await supabase.from('payments').insert(payload).select().single();
-    if (error) {
-      setPayError(error.message);
+    try {
+      await paymentsApi.create(payload);
+      setPayModalOpen(false);
+      fetchAll();
+    } catch (err) {
+      setPayError(err instanceof ApiError ? err.message : 'Could not save the payment.');
+    } finally {
       setSaving(false);
-      return;
     }
-    const course = allCourses.find((c) => c.id === payForm.course_id);
-    await logAction({
-      entity_type: 'payment',
-      entity_id: data.id,
-      entity_name: `${student.first_name} ${student.last_name}`,
-      action: 'created',
-      description: `${payForm.payment_type === 'one_time' ? 'One-time' : 'Monthly'} payment of ${formatCurrency(payForm.amount)} added for ${student.first_name} ${student.last_name} (${course?.name})`,
-    });
-    setSaving(false);
-    setPayModalOpen(false);
-    fetchAll();
   };
 
   const openRecordPay = (p: Payment) => {
     setRecordPayModal(p);
-    setRecordAmount((Number(p.amount) - Number(p.amount_paid)).toString());
-    setRecordMethod(settings?.payment_methods[0] ?? 'cash');
+    setRecordAmount((Number(p.amount) - Number(p.amountPaid)).toString());
+    setRecordMethod(settings?.paymentMethods[0] ?? 'cash');
   };
 
   const handleRecordPay = async () => {
     if (!recordPayModal || !student) return;
     setSaving(true);
     const amount = parseFloat(recordAmount) || 0;
-    const newPaid = Number(recordPayModal.amount_paid) + amount;
-    const total = Number(recordPayModal.amount);
-    let status: PaymentStatus = 'pending';
-    if (newPaid >= total) status = 'paid';
-    else if (newPaid > 0) status = 'partial';
-
-    await supabase.from('payments').update({
-      amount_paid: newPaid,
-      status,
-      payment_method: recordMethod,
-      paid_at: status === 'paid' ? new Date().toISOString() : recordPayModal.paid_at,
-    }).eq('id', recordPayModal.id);
-
-    await logAction({
-      entity_type: 'payment',
-      entity_id: recordPayModal.id,
-      entity_name: `${student.first_name} ${student.last_name}`,
-      action: 'payment_recorded',
-      description: `Payment of ${formatCurrency(amount)} recorded for ${student.first_name} ${student.last_name} (${recordPayModal.course?.name})`,
+    // One call that adds to the existing month under a row lock. The client
+    // no longer computes the new total, which is what allowed two concurrent
+    // recordings to overwrite each other.
+    await financeApi.record({
+      studentId,
+      courseId: recordPayModal.courseId,
+      billingMonth: String(recordPayModal.billingMonth).slice(0, 7),
+      amount,
+      paymentMethod: recordMethod,
     });
 
     setSaving(false);
@@ -219,19 +195,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
   const handleMarkPaid = async (p: Payment) => {
     if (!student) return;
-    await supabase.from('payments').update({
-      amount_paid: Number(p.amount),
-      status: 'paid' as PaymentStatus,
-      paid_at: new Date().toISOString(),
-      payment_method: p.payment_method ?? 'cash',
-    }).eq('id', p.id);
-    await logAction({
-      entity_type: 'payment',
-      entity_id: p.id,
-      entity_name: `${student.first_name} ${student.last_name}`,
-      action: 'marked_paid',
-      description: `Payment marked as fully paid for ${student.first_name} ${student.last_name} (${p.course?.name})`,
-    });
+    await financeApi.markPaid(p.id, p.paymentMethod ?? 'cash');
     fetchAll();
   };
 
@@ -255,12 +219,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   if (!student) return <EmptyState icon={<User size={32} />} title="Student not found" description="This student may have been removed." />;
 
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
-  const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount_paid), 0);
+  const totalPaid = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
   const totalDue = payments.reduce((sum, p) => sum + Number(p.amount), 0);
   const outstanding = totalDue - totalPaid;
   const unpaidCount = payments.filter((p) => p.status !== 'paid').length;
 
-  const currentMonthKey = getMonthKey(new Date());
+  const _currentMonthKey = getMonthKey(new Date());
 
   const tabs = [
     { key: 'groups' as const, label: 'Groups', icon: <BookOpen size={16} />, count: activeEnrollments.length },
@@ -280,13 +244,13 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-4">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-100 text-xl font-bold text-sky-700">
-              {student.first_name[0]}{student.last_name[0]}
+              {student.firstName[0]}{student.lastName[0]}
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">{student.first_name} {student.last_name}</h1>
+              <h1 className="text-2xl font-bold text-slate-900">{student.firstName} {student.lastName}</h1>
               <div className="mt-1 flex items-center gap-2">
                 <Badge status={student.status} />
-                <span className="text-sm text-slate-400">Joined {formatDate(student.created_at)}</span>
+                <span className="text-sm text-slate-400">Joined {formatDate(student.createdAt)}</span>
               </div>
             </div>
           </div>
@@ -298,13 +262,13 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <InfoItem label="Email" value={student.email} />
           <InfoItem label="Phone" value={student.phone} />
-          <InfoItem label="Date of Birth" value={formatDate(student.date_of_birth)} />
+          <InfoItem label="Date of Birth" value={formatDate(student.dateOfBirth)} />
           <InfoItem label="Gender" value={student.gender ? student.gender.charAt(0).toUpperCase() + student.gender.slice(1) : null} />
-          <InfoItem label="Guardian" value={student.guardian_name} />
-          <InfoItem label="Guardian Phone" value={student.guardian_phone} />
+          <InfoItem label="Guardian" value={student.guardianName} />
+          <InfoItem label="Guardian Phone" value={student.guardianPhone} />
           <InfoItem label="Address" value={student.address} />
           <InfoItem label="Subjects" value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
-          <InfoItem label="Office" value={student.office?.name ?? null} />
+          <InfoItem label="Office" value={student.officeName ?? null} />
         </div>
 
         <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
@@ -366,10 +330,10 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 <tbody className="divide-y divide-slate-100">
                   {enrollments.map((e) => (
                     <tr key={e.id} className="transition hover:bg-slate-50/50">
-                      <td className="px-6 py-4 font-medium text-slate-900">{e.course?.name ?? '—'}</td>
-                      <td className="px-6 py-4">{e.course?.subject ? <Badge status="active" label={e.course.subject} /> : '—'}</td>
-                      <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(Number(e.individual_monthly_fee || e.course?.monthly_fee || 0))}</td>
-                      <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollment_date)}</td>
+                      <td className="px-6 py-4 font-medium text-slate-900">{e.courseName ?? '—'}</td>
+                      <td className="px-6 py-4">{'—'}</td>
+                      <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(Number(e.individualMonthlyFee ?? 0))}</td>
+                      <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                       <td className="px-6 py-4"><Badge status={e.status} /></td>
                       <td className="px-6 py-4 text-right">
                         {e.status === 'active' && (
@@ -420,22 +384,22 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {payments.map((p) => {
-                    const owed = Number(p.amount) - Number(p.amount_paid);
+                    const owed = Number(p.amount) - Number(p.amountPaid);
                     return (
                       <tr key={p.id} className={`transition hover:bg-slate-50/50 ${p.status === 'overdue' ? 'bg-rose-50/30' : ''}`}>
                         <td className="px-6 py-4 text-sm text-slate-700">
-                          {p.payment_type === 'monthly' ? formatMonth(p.billing_month.slice(0, 7)) : formatDate(p.billing_month)}
+                          {p.paymentType === 'monthly' ? formatMonth(p.billingMonth.slice(0, 7)) : formatDate(p.billingMonth)}
                         </td>
-                        <td className="px-6 py-4 text-sm text-slate-600">{p.course?.name ?? '—'}</td>
+                        <td className="px-6 py-4 text-sm text-slate-600">{p.courseName ?? '—'}</td>
                         <td className="px-6 py-4">
-                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${p.payment_type === 'one_time' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}`}>
-                            {p.payment_type === 'one_time' ? 'One-Time' : 'Monthly'}
+                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${p.paymentType === 'one_time' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}`}>
+                            {p.paymentType === 'one_time' ? 'One-Time' : 'Monthly'}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-sm font-medium text-slate-900">{formatCurrency(Number(p.amount))}</td>
-                        <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amount_paid))}</td>
+                        <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amountPaid))}</td>
                         <td className={`px-6 py-4 text-sm font-bold ${owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{formatCurrency(owed)}</td>
-                        <td className="px-6 py-4 text-sm capitalize text-slate-500">{p.payment_method ?? '—'}</td>
+                        <td className="px-6 py-4 text-sm capitalize text-slate-500">{p.paymentMethod ?? '—'}</td>
                         <td className="px-6 py-4"><Badge status={p.status} /></td>
                         <td className="px-6 py-4">
                           <div className="flex justify-end gap-1">
@@ -475,12 +439,15 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <EmptyState icon={<Calendar size={32} />} title="No active groups" description="Enroll this student in a group to see their month-by-month payment timeline." />
           ) : (
             <div className="space-y-3">
-              {/* enrollments are already ordered by enrollment_date desc — latest first */}
+              {/* enrollments are already ordered by enrollmentDate desc — latest first */}
               {activeEnrollments.map((e) => {
-                const course = e.course;
+                const course = allCourses.find((c) => c.id === e.courseId);
                 if (!course) return null;
-                const entries = buildPaymentTimeline(e, course, payments, currentMonthKey, studentDiscounts);
-                const hasEndDate = !!course.end_date;
+                // Entries come from GET /payments/timeline, which runs the same
+                // engine on the server against the same inputs.
+                const entries =
+                  (timelines ?? []).find((t) => t.enrollmentId === e.id)?.entries ?? [];
+                const hasEndDate = !!course.endDate;
                 const isOpen = openAccordions.has(e.id);
                 return (
                   <div key={e.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -495,9 +462,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                         <div>
                           <h3 className="text-base font-semibold text-slate-900">{course.name}</h3>
                           <p className="mt-0.5 text-sm text-slate-500">
-                            {formatCurrency(Number(e.individual_monthly_fee || course.monthly_fee))}/mo
-                            {course.start_date && ` — Started ${formatDate(course.start_date)}`}
-                            {course.end_date ? ` — Ends ${formatDate(course.end_date)}` : ' — No end date'}
+                            {formatCurrency(Number(e.individualMonthlyFee || course.monthlyFee))}/mo
+                            {course.startDate && ` — Started ${formatDate(course.startDate)}`}
+                            {course.endDate ? ` — Ends ${formatDate(course.endDate)}` : ' — No end date'}
                           </p>
                         </div>
                       </div>
@@ -514,7 +481,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                         {entries.length === 0 ? (
                           <p className="text-sm text-slate-400">No months to display yet.</p>
                         ) : (
-                          <PaymentTimeline entries={entries} courseName={course.name} courseFee={Number(e.individual_monthly_fee || course.monthly_fee)} hasEndDate={hasEndDate} />
+                          <PaymentTimeline entries={entries} courseName={course.name} courseFee={Number(e.individualMonthlyFee || course.monthlyFee)} hasEndDate={hasEndDate} />
                         )}
                       </div>
                     )}
@@ -540,7 +507,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                   </div>
                   <div className="flex-1">
                     <p className="text-sm text-slate-900">{log.description}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.created_at)}</p>
+                    <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.createdAt)}</p>
                   </div>
                   <Badge status="active" label={log.action} />
                 </div>
@@ -556,7 +523,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           <Select label="Select Group" value={selectedCourse} onChange={(e) => setSelectedCourse(e.target.value)}>
             <option value="">Choose a group...</option>
             {availableCourses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name} — {formatCurrency(Number(c.monthly_fee))}/mo</option>
+              <option key={c.id} value={c.id}>{c.name} — {formatCurrency(Number(c.monthlyFee))}/mo</option>
             ))}
           </Select>
           <div className="flex justify-end gap-3">
@@ -570,28 +537,28 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       <Modal open={payModalOpen} onClose={() => setPayModalOpen(false)} title="Add Payment" size="md">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <Select label="Payment Type" value={payForm.payment_type} onChange={(e) => setPayForm({ ...payForm, payment_type: e.target.value as PaymentType })}>
+            <Select label="Payment Type" value={payForm.paymentType} onChange={(e) => setPayForm({ ...payForm, paymentType: e.target.value as PaymentType })}>
               <option value="monthly">Monthly</option>
               <option value="one_time">One-Time</option>
             </Select>
-            <Select label="Group *" value={payForm.course_id} onChange={(e) => setPayForm({ ...payForm, course_id: e.target.value })}>
+            <Select label="Group *" value={payForm.courseId} onChange={(e) => setPayForm({ ...payForm, courseId: e.target.value })}>
               <option value="">Select a group...</option>
               {enrollments.filter((e) => e.status === 'active').map((e) => (
-                <option key={e.course_id} value={e.course_id}>{e.course?.name}</option>
+                <option key={e.courseId} value={e.courseId}>{e.courseName}</option>
               ))}
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Input label="Amount (so'm) *" type="number" step="1" min={0} value={payForm.amount || ''} onChange={(e) => setPayForm({ ...payForm, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Amount Paid (so'm)" type="number" step="1" min={0} value={payForm.amount_paid || ''} onChange={(e) => setPayForm({ ...payForm, amount_paid: parseFloat(e.target.value) || 0 })} />
+            <Input label="Amount Paid (so'm)" type="number" step="1" min={0} value={payForm.amountPaid || ''} onChange={(e) => setPayForm({ ...payForm, amountPaid: parseFloat(e.target.value) || 0 })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            {payForm.payment_type === 'monthly' ? (
-              <Input label="Billing Month *" type="month" value={payForm.billing_month} onChange={(e) => setPayForm({ ...payForm, billing_month: e.target.value })} />
+            {payForm.paymentType === 'monthly' ? (
+              <Input label="Billing Month *" type="month" value={payForm.billingMonth} onChange={(e) => setPayForm({ ...payForm, billingMonth: e.target.value })} />
             ) : (
-              <Input label="Date *" type="date" value={payForm.billing_month} onChange={(e) => setPayForm({ ...payForm, billing_month: e.target.value })} />
+              <Input label="Date *" type="date" value={payForm.billingMonth} onChange={(e) => setPayForm({ ...payForm, billingMonth: e.target.value })} />
             )}
-            <Input label="Due Date" type="date" value={payForm.due_date} onChange={(e) => setPayForm({ ...payForm, due_date: e.target.value })} />
+            <Input label="Due Date" type="date" value={payForm.dueDate} onChange={(e) => setPayForm({ ...payForm, dueDate: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Select label="Status" value={payForm.status} onChange={(e) => setPayForm({ ...payForm, status: e.target.value as PaymentStatus })}>
@@ -600,8 +567,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
               <option value="paid">Paid</option>
               <option value="overdue">Overdue</option>
             </Select>
-            <Select label="Payment Method" value={payForm.payment_method} onChange={(e) => setPayForm({ ...payForm, payment_method: e.target.value })}>
-              {settings?.payment_methods.map((m) => (
+            <Select label="Payment Method" value={payForm.paymentMethod} onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}>
+              {settings?.paymentMethods.map((m) => (
                 <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
               ))}
             </Select>
@@ -619,23 +586,23 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         {recordPayModal && (
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm text-slate-500">{recordPayModal.course?.name}</p>
+              <p className="text-sm text-slate-500">{recordPayModal.courseName}</p>
               <div className="mt-2 flex justify-between text-sm">
                 <span className="text-slate-500">Total Billed</span>
                 <span className="font-medium text-slate-900">{formatCurrency(Number(recordPayModal.amount))}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-slate-500">Already Paid</span>
-                <span className="font-medium text-emerald-600">{formatCurrency(Number(recordPayModal.amount_paid))}</span>
+                <span className="font-medium text-emerald-600">{formatCurrency(Number(recordPayModal.amountPaid))}</span>
               </div>
               <div className="mt-2 flex justify-between border-t border-slate-200 pt-2 text-sm">
                 <span className="text-slate-500">Remaining</span>
-                <span className="font-bold text-rose-600">{formatCurrency(Number(recordPayModal.amount) - Number(recordPayModal.amount_paid))}</span>
+                <span className="font-bold text-rose-600">{formatCurrency(Number(recordPayModal.amount) - Number(recordPayModal.amountPaid))}</span>
               </div>
             </div>
             <Input label="Payment Amount (so'm)" type="number" step="1" min={0} value={recordAmount} onChange={(e) => setRecordAmount(e.target.value)} />
             <Select label="Payment Method" value={recordMethod} onChange={(e) => setRecordMethod(e.target.value)}>
-              {settings?.payment_methods.map((m) => (
+              {settings?.paymentMethods.map((m) => (
                 <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
               ))}
             </Select>

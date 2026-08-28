@@ -1,32 +1,38 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { paymentsApi } from '@/api/resources';
+import { useCourses, useMarkPaid, usePayments, useSettings, useStudents } from '@/queries/hooks';
+import { qk } from '@/queries/keys';
+import { ApiError } from '@/api/http';
 import { formatCurrency, formatMonth, getMonthKey, getMonthLabel, formatDate } from '@/lib/format';
-import { logAction } from '@/lib/logger';
-import { useAuth } from '@/lib/auth';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { Wallet, Search, Plus, Trash2, ChevronLeft, ChevronRight, Pencil, CheckCircle } from 'lucide-react';
-import type { Payment, Student, Course, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
+import type { Payment, PaymentStatus, PaymentType } from '@/types/database';
 
 const emptyForm = {
-  student_id: '',
-  course_id: '',
+  studentId: '',
+  courseId: '',
   amount: 0,
-  amount_paid: 0,
-  billing_month: getMonthKey(new Date()),
-  due_date: '',
+  amountPaid: 0,
+  billingMonth: getMonthKey(new Date()),
+  dueDate: '',
   status: 'pending' as PaymentStatus,
-  payment_type: 'monthly' as PaymentType,
-  payment_method: '',
+  paymentType: 'monthly' as PaymentType,
+  paymentMethod: '',
   notes: '',
 };
 
 export function Payments() {
-  const { organization } = useAuth();
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [settings, setSettings] = useState<SettingsType | null>(null);
-  const [loading, setLoading] = useState(true);
+  const client = useQueryClient();
+  const { data: paymentData, isLoading: loading } = usePayments({ pageSize: 100 });
+  const payments = paymentData?.items ?? [];
+  const { data: studentData } = useStudents({ status: 'active', pageSize: 100 });
+  const students = studentData?.items ?? [];
+  const { data: courseData } = useCourses({ pageSize: 100 });
+  const courses = courseData?.items ?? [];
+  const { data: settings } = useSettings();
+  const markPaid = useMarkPaid();
+  const refresh = () => client.invalidateQueries({ queryKey: qk.payments.all });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -39,43 +45,26 @@ export function Payments() {
 
   const monthKey = getMonthKey(monthDate);
 
-  const fetchData = async () => {
-    setLoading(true);
-    const [paymentsRes, studentsRes, coursesRes, settingsRes] = await Promise.all([
-      supabase.from('payments').select('*, student:students(*), course:courses(*)').eq('organization_id', organization?.id).order('created_at', { ascending: false }),
-      supabase.from('students').select('*').eq('organization_id', organization?.id).eq('status', 'active'),
-      supabase.from('courses').select('*').eq('organization_id', organization?.id),
-      supabase.from('settings').select('*').eq('organization_id', organization?.id).maybeSingle(),
-    ]);
-    setPayments(paymentsRes.data ?? []);
-    setStudents(studentsRes.data ?? []);
-    setCourses(coursesRes.data ?? []);
-    setSettings(settingsRes.data as SettingsType | null);
-    setLoading(false);
-  };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
 
   // Monthly payments are filtered by the selected month; one-time payments show regardless of month
   const monthPayments = payments.filter((p) => {
-    if (p.payment_type === 'one_time') return true;
-    return p.billing_month.startsWith(monthKey);
+    if (p.paymentType === 'one_time') return true;
+    return p.billingMonth.startsWith(monthKey);
   });
 
   const filtered = monthPayments.filter((p) => {
-    const name = `${p.student?.first_name ?? ''} ${p.student?.last_name ?? ''}`;
-    const matchesSearch = !search || name.toLowerCase().includes(search.toLowerCase()) || p.course?.name.toLowerCase().includes(search.toLowerCase());
+    const name = `${p.studentName}`;
+    const matchesSearch = !search || name.toLowerCase().includes(search.toLowerCase()) || p.courseName.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === 'all' || p.status === statusFilter;
-    const matchesType = typeFilter === 'all' || p.payment_type === typeFilter;
+    const matchesType = typeFilter === 'all' || p.paymentType === typeFilter;
     return matchesSearch && matchesStatus && matchesType;
   });
 
   // Summary: only monthly payments counted against the selected month
-  const monthlyForMonth = payments.filter((p) => p.payment_type === 'monthly' && p.billing_month.startsWith(monthKey));
+  const monthlyForMonth = payments.filter((p) => p.paymentType === 'monthly' && p.billingMonth.startsWith(monthKey));
   const totalExpected = monthlyForMonth.reduce((sum, p) => sum + Number(p.amount), 0);
-  const totalCollected = monthlyForMonth.reduce((sum, p) => sum + Number(p.amount_paid), 0);
+  const totalCollected = monthlyForMonth.reduce((sum, p) => sum + Number(p.amountPaid), 0);
   const totalOutstanding = totalExpected - totalCollected;
 
   const changeMonth = (delta: number) => {
@@ -86,7 +75,7 @@ export function Payments() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...emptyForm, billing_month: monthKey, payment_method: settings?.payment_methods[0] ?? '' });
+    setForm({ ...emptyForm, billingMonth: monthKey, paymentMethod: settings?.paymentMethods[0] ?? '' });
     setError(null);
     setModalOpen(true);
   };
@@ -94,15 +83,15 @@ export function Payments() {
   const openEdit = (p: Payment) => {
     setEditing(p);
     setForm({
-      student_id: p.student_id,
-      course_id: p.course_id,
+      studentId: p.studentId,
+      courseId: p.courseId,
       amount: Number(p.amount),
-      amount_paid: Number(p.amount_paid),
-      billing_month: p.billing_month.slice(0, 7),
-      due_date: p.due_date ?? '',
+      amountPaid: Number(p.amountPaid),
+      billingMonth: p.billingMonth.slice(0, 7),
+      dueDate: p.dueDate ?? '',
       status: p.status,
-      payment_type: p.payment_type,
-      payment_method: p.payment_method ?? '',
+      paymentType: p.paymentType,
+      paymentMethod: p.paymentMethod ?? '',
       notes: p.notes ?? '',
     });
     setError(null);
@@ -114,69 +103,55 @@ export function Payments() {
     setSaving(true);
     setError(null);
 
-    if (!form.student_id || !form.course_id) {
+    if (!form.studentId || !form.courseId) {
       setError('Please select a student and a group.');
       setSaving(false);
       return;
     }
 
     const payload = {
-      student_id: form.student_id,
-      course_id: form.course_id,
+      studentId: form.studentId,
+      courseId: form.courseId,
       amount: form.amount,
-      amount_paid: form.amount_paid,
-      billing_month: `${form.billing_month}-01`,
-      due_date: form.due_date || null,
+      amountPaid: form.amountPaid,
+      billingMonth: `${form.billingMonth}-01`,
+      dueDate: form.dueDate || null,
       status: form.status,
-      payment_type: form.payment_type,
-      payment_method: form.payment_method || null,
+      paymentType: form.paymentType,
+      paymentMethod: form.paymentMethod || null,
       notes: form.notes || null,
-      paid_at: form.status === 'paid' ? (editing?.paid_at ?? new Date().toISOString()) : null,
-      organization_id: organization?.id,
+      paidAt: form.status === 'paid' ? (editing?.paidAt ?? new Date().toISOString()) : null,
     };
 
-    let updateError: string | null = null;
-
-    if (editing) {
-      const { error } = await supabase.from('payments').update(payload).eq('id', editing.id);
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
-      } else await logAction({ entity_type: 'payment', entity_id: editing.id, entity_name: `${editing.student?.first_name} ${editing.student?.last_name}`, action: 'updated', description: `Payment updated for ${editing.student?.first_name} ${editing.student?.last_name} (${editing.course?.name})` });
-    } else {
-      const { data, error } = await supabase.from('payments').insert(payload).select().single();
-      if (error) {
-        updateError = error.message;
-        setError(error.message);
+    try {
+      if (editing) {
+        await paymentsApi.update(editing.id, payload);
       } else {
-        const student = students.find((s) => s.id === form.student_id);
-        const course = courses.find((c) => c.id === form.course_id);
-        await logAction({ entity_type: 'payment', entity_id: data.id, entity_name: `${student?.first_name} ${student?.last_name}`, action: 'created', description: `${form.payment_type === 'one_time' ? 'One-time' : 'Monthly'} payment of ${formatCurrency(form.amount)} added for ${student?.first_name} ${student?.last_name} (${course?.name})` });
+        await paymentsApi.create(payload);
       }
-    }
-
-    setSaving(false);
-    if (!updateError) {
       setModalOpen(false);
-      fetchData();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the payment.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (p: Payment) => {
     if (!confirm('Delete this payment record?')) return;
-    await supabase.from('payments').delete().eq('id', p.id);
-    await logAction({ entity_type: 'payment', entity_id: p.id, entity_name: `${p.student?.first_name} ${p.student?.last_name}`, action: 'deleted', description: `Payment deleted for ${p.student?.first_name} ${p.student?.last_name} (${p.course?.name})` });
-    fetchData();
+    await paymentsApi.remove(p.id);
+    await refresh();
   };
 
   const handleMarkPaid = async (p: Payment) => {
-    const update = { amount_paid: Number(p.amount), status: 'paid' as PaymentStatus, paid_at: new Date().toISOString(), payment_method: p.payment_method ?? 'cash' };
-    await supabase.from('payments').update(update).eq('id', p.id);
-    await logAction({ entity_type: 'payment', entity_id: p.id, entity_name: `${p.student?.first_name} ${p.student?.last_name}`, action: 'marked_paid', description: `Payment marked as fully paid for ${p.student?.first_name} ${p.student?.last_name} (${p.course?.name})` });
-    fetchData();
+    const _update = { amountPaid: Number(p.amount), status: 'paid' as PaymentStatus, paidAt: new Date().toISOString(), paymentMethod: p.paymentMethod ?? 'cash' };
+    // One endpoint that settles the row, rather than the client computing
+    // the new status and writing it back.
+    await markPaid.mutateAsync({ id: p.id, paymentMethod: p.paymentMethod ?? undefined });
   };
 
-  const availableCourses = courses.filter((c) => c.is_active);
+  const availableCourses = courses.filter((c) => c.isActive);
 
   return (
     <div>
@@ -258,20 +233,20 @@ export function Payments() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((p) => (
                   <tr key={p.id} className="transition hover:bg-slate-50/50">
-                    <td className="px-6 py-4 font-medium text-slate-900">{p.student?.first_name} {p.student?.last_name}</td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{p.course?.name ?? '—'}</td>
+                    <td className="px-6 py-4 font-medium text-slate-900">{p.studentName}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{p.courseName ?? '—'}</td>
                     <td className="px-6 py-4">
-                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${p.payment_type === 'one_time' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}`}>
-                        {p.payment_type === 'one_time' ? 'One-Time' : 'Monthly'}
+                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${p.paymentType === 'one_time' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}`}>
+                        {p.paymentType === 'one_time' ? 'One-Time' : 'Monthly'}
                       </span>
-                      {p.payment_type === 'monthly' && (
-                        <span className="ml-1 text-xs text-slate-400">{formatMonth(p.billing_month.slice(0, 7))}</span>
+                      {p.paymentType === 'monthly' && (
+                        <span className="ml-1 text-xs text-slate-400">{formatMonth(p.billingMonth.slice(0, 7))}</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-sm font-medium text-slate-900">{formatCurrency(Number(p.amount))}</td>
-                    <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amount_paid))}</td>
-                    <td className="px-6 py-4 text-sm capitalize text-slate-500">{p.payment_method ?? '—'}</td>
-                    <td className="px-6 py-4 text-sm text-slate-500">{formatDate(p.due_date)}</td>
+                    <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amountPaid))}</td>
+                    <td className="px-6 py-4 text-sm capitalize text-slate-500">{p.paymentMethod ?? '—'}</td>
+                    <td className="px-6 py-4 text-sm text-slate-500">{formatDate(p.dueDate)}</td>
                     <td className="px-6 py-4"><Badge status={p.status} /></td>
                     <td className="px-6 py-4">
                       <div className="flex justify-end gap-1">
@@ -300,18 +275,18 @@ export function Payments() {
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Payment' : 'Add Payment'} size="md">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <Select label="Payment Type" value={form.payment_type} onChange={(e) => setForm({ ...form, payment_type: e.target.value as PaymentType })}>
+            <Select label="Payment Type" value={form.paymentType} onChange={(e) => setForm({ ...form, paymentType: e.target.value as PaymentType })}>
               <option value="monthly">Monthly</option>
               <option value="one_time">One-Time</option>
             </Select>
-            <Select label="Student *" value={form.student_id} onChange={(e) => setForm({ ...form, student_id: e.target.value })} required>
+            <Select label="Student *" value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} required>
               <option value="">Select a student...</option>
               {students.map((s) => (
-                <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
+                <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
               ))}
             </Select>
           </div>
-          <Select label="Group *" value={form.course_id} onChange={(e) => setForm({ ...form, course_id: e.target.value })} required>
+          <Select label="Group *" value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })} required>
             <option value="">Select a group...</option>
             {availableCourses.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
@@ -319,15 +294,15 @@ export function Payments() {
           </Select>
           <div className="grid grid-cols-2 gap-4">
             <Input label="Amount (so'm) *" type="number" step="1" min={0} required value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Amount Paid (so'm)" type="number" step="1" min={0} value={form.amount_paid || ''} onChange={(e) => setForm({ ...form, amount_paid: parseFloat(e.target.value) || 0 })} />
+            <Input label="Amount Paid (so'm)" type="number" step="1" min={0} value={form.amountPaid || ''} onChange={(e) => setForm({ ...form, amountPaid: parseFloat(e.target.value) || 0 })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            {form.payment_type === 'monthly' ? (
-              <Input label="Billing Month *" type="month" required value={form.billing_month} onChange={(e) => setForm({ ...form, billing_month: e.target.value })} />
+            {form.paymentType === 'monthly' ? (
+              <Input label="Billing Month *" type="month" required value={form.billingMonth} onChange={(e) => setForm({ ...form, billingMonth: e.target.value })} />
             ) : (
-              <Input label="Date *" type="date" required value={form.billing_month.length >= 7 ? form.billing_month.slice(0, 7) + (form.billing_month.length > 7 ? '' : '') : form.billing_month} onChange={(e) => setForm({ ...form, billing_month: e.target.value })} />
+              <Input label="Date *" type="date" required value={form.billingMonth.length >= 7 ? form.billingMonth.slice(0, 7) + (form.billingMonth.length > 7 ? '' : '') : form.billingMonth} onChange={(e) => setForm({ ...form, billingMonth: e.target.value })} />
             )}
-            <Input label="Due Date" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+            <Input label="Due Date" type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as PaymentStatus })}>
@@ -336,9 +311,9 @@ export function Payments() {
               <option value="paid">Paid</option>
               <option value="overdue">Overdue</option>
             </Select>
-            <Select label="Payment Method" value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })}>
+            <Select label="Payment Method" value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>
               <option value="">Not specified</option>
-              {settings?.payment_methods.map((m) => (
+              {settings?.paymentMethods.map((m) => (
                 <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
               ))}
             </Select>

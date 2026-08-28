@@ -6,8 +6,10 @@ export class DashboardController {
   constructor(private readonly service: DashboardService) {}
 
   @Get('summary')
-  summary() {
-    return this.service.summary();
+  summary(@Query('officeId') officeId?: string) {
+    // Empty string comes through as a query param when the UI shows
+    // "All Offices"; treat it as no filter rather than as an id.
+    return this.service.summary(officeId || undefined);
   }
 
   @Get('revenue-trend')

@@ -62,7 +62,7 @@ export interface UserDto {
   phone: string;
   email: string | null;
   fullName: string;
-  position: string;
+  position: string | null;
   role: UserRole;
   status: UserStatus;
   officeId: string | null;

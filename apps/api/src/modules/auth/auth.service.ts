@@ -287,7 +287,12 @@ export class AuthService {
     actorId: string,
   ): Promise<{
     auth: { id: string; actorType: ActorType; organizationId: string | null; tokenVersion: number };
-    profile: { fullName: string; phone: string; mustChangePassword: boolean };
+    profile: {
+      fullName: string;
+      phone: string;
+      mustChangePassword: boolean;
+      avatarImageId: string | null;
+    };
   } | null> {
     if (actorType === 'user') {
       const user = await this.adminDataSource.getRepository(User).findOne({ where: { id: actorId } });
@@ -303,6 +308,7 @@ export class AuthService {
           fullName: user.fullName,
           phone: user.phone,
           mustChangePassword: user.mustChangePassword,
+          avatarImageId: user.avatarImageId,
         },
       };
     }
@@ -311,7 +317,12 @@ export class AuthService {
     if (!admin || admin.status === 'disabled') return null;
     return {
       auth: { id: admin.id, actorType: 'admin', organizationId: null, tokenVersion: admin.tokenVersion },
-      profile: { fullName: admin.fullName, phone: admin.phone, mustChangePassword: false },
+      profile: {
+        fullName: admin.fullName,
+        phone: admin.phone,
+        mustChangePassword: false,
+        avatarImageId: admin.avatarImageId,
+      },
     };
   }
 

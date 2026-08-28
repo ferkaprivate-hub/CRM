@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
+import { mapPage, toExpenseDto } from '../../common/serializers';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import type { Expense } from '../../database/entities';
 import { CreateExpenseDto, UpdateExpenseDto } from './dto/expense.dto';
@@ -16,13 +17,13 @@ export class ExpensesController {
   constructor(private readonly service: ExpensesService) {}
 
   @Get()
-  list(@Query() query: PaginationQueryDto) {
-    return this.service.list(query);
+  async list(@Query() query: PaginationQueryDto) {
+    return mapPage(await this.service.list(query), toExpenseDto);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return toExpenseDto(await this.service.findOne(id));
   }
 
   @Post()

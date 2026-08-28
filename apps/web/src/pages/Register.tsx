@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import { GraduationCap, Building2, School, ArrowRight, ArrowLeft, CheckCircle2, Phone, User, Briefcase } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { Link } from 'react-router-dom';
+import { publicApi } from '@/api/resources';
+import { ApiError } from '@/api/http';
 import { Button, Input } from '@/components/ui';
 import type { OrgType } from '@/types/database';
 
-interface RegisterProps {
-  onLogin: () => void;
-}
-
-export function Register({ onLogin }: RegisterProps) {
+export function Register() {
   const [step, setStep] = useState<'type' | 'form' | 'done'>('type');
   const [orgType, setOrgType] = useState<OrgType | null>(null);
   const [fullName, setFullName] = useState('');
@@ -24,20 +22,26 @@ export function Register({ onLogin }: RegisterProps) {
     if (!orgType) return;
     setLoading(true);
 
-    const { error } = await supabase.from('registration_requests').insert({
-      org_type: orgType,
-      full_name: fullName,
-      phone,
-      position,
-      org_name: orgName,
-    });
-
-    setLoading(false);
-    if (error) {
-      setError('Something went wrong submitting your request. Please try again.');
-      return;
+    try {
+      await publicApi.register({
+        orgType,
+        fullName,
+        phone,
+        position: position || undefined,
+        orgName,
+      });
+      setStep('done');
+    } catch (err) {
+      // The server has a real message for a duplicate pending request and for
+      // an invalid phone; showing it beats a generic apology.
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Something went wrong submitting your request. Please try again.',
+      );
+    } finally {
+      setLoading(false);
     }
-    setStep('done');
   };
 
   return (
@@ -84,9 +88,9 @@ export function Register({ onLogin }: RegisterProps) {
             <div className="mt-6 border-t border-slate-100 pt-6">
               <p className="text-center text-sm text-slate-500">
                 Already have an account?{' '}
-                <button onClick={onLogin} className="font-medium text-sky-600 hover:text-sky-700">
+                <Link to="/login" className="font-medium text-sky-600 hover:text-sky-700">
                   Sign in
-                </button>
+                </Link>
               </p>
             </div>
           </div>
@@ -162,7 +166,7 @@ export function Register({ onLogin }: RegisterProps) {
               <div className="flex items-center gap-2"><User size={14} className="text-slate-400" /> Registered as {fullName}</div>
               <div className="flex items-center gap-2"><Briefcase size={14} className="text-slate-400" /> Position: {position}</div>
             </div>
-            <Button onClick={onLogin} className="mt-6 w-full">
+            <Button onClick={() => { window.location.href = '/login'; }} className="mt-6 w-full">
               Back to Login
               <ArrowRight size={18} />
             </Button>

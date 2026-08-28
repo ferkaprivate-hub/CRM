@@ -6,36 +6,40 @@ import {
   ChevronLeft, ChevronRight, Filter, X, Search,
   MessageCircle, Save,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { adminApi } from '@/api/resources';
+import { ApiError } from '@/api/http';
 import { useAuth } from '@/lib/auth';
 import { Button, Input, Modal, Badge, Spinner, Select } from '@/components/ui';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
-import { normalizePhone } from '@/lib/phone';
-import type { RegistrationRequest, Organization, PageVisit } from '@/types/database';
+import { normalizePhone } from '@edu/core';
+import type { RegistrationRequest, Organization } from '@/types/database';
 
 type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat';
 
 export function AdminDashboard() {
-  const { profile, signOut } = useAuth();
+  const { user: profile, signOut } = useAuth();
   const [tab, setTab] = useState<AdminTab>('overview');
   const [profileOpen, setProfileOpen] = useState(false);
   const [requests, setRequests] = useState<RegistrationRequest[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [visits, setVisits] = useState<PageVisit[]>([]);
+  type DailyVisits = { day: string; visits: number; uniqueVisitors: number };
+  const [visits, setVisits] = useState<DailyVisits[]>([]);
   const [loading, setLoading] = useState(true);
   const [approveModal, setApproveModal] = useState<RegistrationRequest | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
     const [reqRes, orgRes, visitRes] = await Promise.all([
-      supabase.from('registration_requests').select('*').order('created_at', { ascending: false }),
-      supabase.from('organizations').select('*').order('created_at', { ascending: false }),
-      supabase.from('page_visits').select('*').order('visited_at', { ascending: false }).limit(1000),
+      adminApi.registrations({ pageSize: 100 }),
+      adminApi.organizations({ pageSize: 100 }),
+      // Aggregated by the server. The old version pulled 1000 raw rows and
+      // grouped them here, which was both slow and wrong past 1000 visits.
+      adminApi.visits(30),
     ]);
-    setRequests(reqRes.data as RegistrationRequest[] ?? []);
-    setOrganizations(orgRes.data as Organization[] ?? []);
-    setVisits(visitRes.data as PageVisit[] ?? []);
+    setRequests(reqRes.items as RegistrationRequest[]);
+    setOrganizations(orgRes.items as unknown as Organization[]);
+    setVisits(visitRes);
     setLoading(false);
   };
 
@@ -46,7 +50,8 @@ export function AdminDashboard() {
   const courseCenters = organizations.filter(o => o.type === 'course_center');
   const privateSchools = organizations.filter(o => o.type === 'private_school');
 
-  const uniqueVisitors = new Set(visits.map(v => v.visitor_hash)).size;
+  const visitCount = visits.reduce((sum, v) => sum + v.visits, 0);
+  const uniqueVisitors = visits.reduce((sum, v) => sum + v.uniqueVisitors, 0);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -64,14 +69,14 @@ export function AdminDashboard() {
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100">
-              {profile?.avatar_url ? (
-                <img src={profile.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+              {profile?.avatarUrl ? (
+                <img src={profile.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
               ) : (
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-sm font-medium text-slate-600">
-                  {profile?.full_name?.charAt(0) ?? 'A'}
+                  {profile?.fullName?.charAt(0) ?? 'A'}
                 </div>
               )}
-              <span className="hidden text-sm font-medium text-slate-700 sm:block">{profile?.full_name ?? 'Admin'}</span>
+              <span className="hidden text-sm font-medium text-slate-700 sm:block">{profile?.fullName ?? 'Admin'}</span>
             </button>
             <Button variant="ghost" size="sm" onClick={signOut}>
               <LogOut size={16} /> Sign Out
@@ -99,7 +104,7 @@ export function AdminDashboard() {
                 orgCount={organizations.length}
                 courseCenterCount={courseCenters.length}
                 privateSchoolCount={privateSchools.length}
-                visitCount={visits.length}
+                visitCount={visitCount}
                 uniqueVisitorCount={uniqueVisitors}
                 recentRequests={requests.slice(0, 5)}
               />
@@ -136,7 +141,7 @@ export function AdminDashboard() {
 }
 
 async function handleReject(id: string) {
-  await supabase.from('registration_requests').update({ status: 'rejected', reviewed_at: new Date().toISOString() }).eq('id', id);
+  await adminApi.reject(id);
 }
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
@@ -195,12 +200,12 @@ function OverviewTab({ pendingCount, approvedCount, orgCount, courseCenterCount,
             {recentRequests.map((req) => (
               <div key={req.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
                 <div className="flex items-center gap-3">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${req.org_type === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                    {req.org_type === 'course_center' ? <Building2 size={20} /> : <School size={20} />}
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${req.orgType === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                    {req.orgType === 'course_center' ? <Building2 size={20} /> : <School size={20} />}
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-slate-900">{req.org_name}</p>
-                    <p className="text-xs text-slate-500">{req.full_name} · {req.position}</p>
+                    <p className="text-sm font-medium text-slate-900">{req.orgName}</p>
+                    <p className="text-xs text-slate-500">{req.fullName} · {req.position}</p>
                   </div>
                 </div>
                 <Badge status={req.status} />
@@ -234,21 +239,21 @@ function RequestsTab({ requests, onApprove, onReject }: {
         <div key={req.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
-              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${req.org_type === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                {req.org_type === 'course_center' ? <Building2 size={24} /> : <School size={24} />}
+              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${req.orgType === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                {req.orgType === 'course_center' ? <Building2 size={24} /> : <School size={24} />}
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-semibold text-slate-900">{req.org_name}</h3>
+                  <h3 className="font-semibold text-slate-900">{req.orgName}</h3>
                   <Badge status={req.status} />
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-                  <span className="flex items-center gap-1"><Users size={12} /> {req.full_name}</span>
+                  <span className="flex items-center gap-1"><Users size={12} /> {req.fullName}</span>
                   <span className="flex items-center gap-1"><Briefcase size={12} /> {req.position}</span>
                   <span className="flex items-center gap-1"><Phone size={12} /> {req.phone}</span>
                 </div>
                 <p className="mt-1 text-xs text-slate-400">
-                  {req.org_type === 'course_center' ? 'Course Center' : 'Private School'} · Submitted {new Date(req.created_at).toLocaleDateString()}
+                  {req.orgType === 'course_center' ? 'Course Center' : 'Private School'} · Submitted {new Date(req.createdAt).toLocaleDateString()}
                 </p>
               </div>
             </div>
@@ -263,10 +268,10 @@ function RequestsTab({ requests, onApprove, onReject }: {
                   </Button>
                 </>
               )}
-              {req.status === 'approved' && req.email && (
+              {req.status === 'approved' && req.phone && (
                 <div className="flex items-center gap-2 text-sm text-emerald-600">
                   <CheckCircle2 size={16} />
-                  Approved · {req.email}
+                  Approved · {req.phone}
                 </div>
               )}
               {req.status === 'rejected' && (
@@ -304,21 +309,14 @@ function OrganizationsTab() {
   useEffect(() => {
     const fetchOrgs = async () => {
       setLoading(true);
-      let query = supabase.from('organizations').select('*', { count: 'exact' });
-      if (typeFilter !== 'all') query = query.eq('type', typeFilter);
-      if (debouncedSearch) query = query.ilike('name', `%${debouncedSearch}%`);
-      if (fromDate) {
-        const start = new Date(fromDate + 'T00:00:00').toISOString();
-        query = query.gte('created_at', start);
-      }
-      if (toDate) {
-        const end = new Date(toDate + 'T23:59:59').toISOString();
-        query = query.lte('created_at', end);
-      }
-      query = query.order('created_at', { ascending: false }).range(page * perPage, (page + 1) * perPage - 1);
-      const { data, count } = await query;
-      setOrgs(data as Organization[] ?? []);
-      setTotal(count ?? 0);
+      const res = await adminApi.organizations({
+        type: typeFilter === 'all' ? undefined : typeFilter,
+        search: debouncedSearch || undefined,
+        page: page + 1,
+        pageSize: perPage,
+      });
+      setOrgs(res.items as unknown as Organization[]);
+      setTotal(res.total);
       setLoading(false);
     };
     fetchOrgs();
@@ -435,7 +433,7 @@ function OrganizationsTab() {
                 {org.type === 'course_center' ? 'Course Center' : 'Private School'}
               </p>
               {org.phone && <p className="mt-2 flex items-center gap-1 text-xs text-slate-400"><Phone size={12} /> {org.phone}</p>}
-              <p className="mt-2 text-xs text-slate-400">Created {new Date(org.created_at).toLocaleDateString()}</p>
+              <p className="mt-2 text-xs text-slate-400">Created {new Date(org.createdAt).toLocaleDateString()}</p>
             </div>
           ))}
         </div>
@@ -468,29 +466,23 @@ function OrganizationsTab() {
 }
 
 function AnalyticsTab({ visits, uniqueVisitors, totalRegistrations }: {
-  visits: PageVisit[];
+  visits: { day: string; visits: number; uniqueVisitors: number }[];
   uniqueVisitors: number;
   totalRegistrations: number;
 }) {
-  const today = new Date();
-  const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(d.getDate() - (6 - i));
-    return d;
-  });
-
-  const dailyVisits = last7Days.map(d => {
-    const dayStr = d.toDateString();
-    return visits.filter(v => new Date(v.visited_at).toDateString() === dayStr).length;
-  });
+  // Already grouped by day on the server; just take the tail for the chart.
+  const recent = visits.slice(-7);
+  const dailyVisits = recent.map((v) => v.visits);
   const maxDaily = Math.max(...dailyVisits, 1);
+  const totalVisits = visits.reduce((sum, v) => sum + v.visits, 0);
 
-  const conversionRate = visits.length > 0 ? ((totalRegistrations / visits.length) * 100).toFixed(1) : '0';
+  const conversionRate =
+    totalVisits > 0 ? ((totalRegistrations / totalVisits) * 100).toFixed(1) : '0';
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard icon={<Eye size={24} className="text-sky-600" />} label="Total Page Visits" value={visits.length} color="bg-sky-50" />
+        <StatCard icon={<Eye size={24} className="text-sky-600" />} label="Total Page Visits" value={totalVisits} color="bg-sky-50" />
         <StatCard icon={<Users size={24} className="text-violet-600" />} label="Unique Visitors" value={uniqueVisitors} color="bg-violet-50" />
         <StatCard icon={<UserPlus size={24} className="text-emerald-600" />} label="Registrations" value={totalRegistrations} color="bg-emerald-50" />
       </div>
@@ -508,7 +500,7 @@ function AnalyticsTab({ visits, uniqueVisitors, totalRegistrations }: {
                 />
               </div>
               <span className="text-xs text-slate-400">
-                {last7Days[i].toLocaleDateString('en', { weekday: 'short' })}
+                {new Date(`${recent[i].day}T00:00:00`).toLocaleDateString('en', { weekday: 'short' })}
               </span>
             </div>
           ))}
@@ -522,7 +514,7 @@ function AnalyticsTab({ visits, uniqueVisitors, totalRegistrations }: {
             <span className="text-xl font-bold">{conversionRate}%</span>
           </div>
           <p className="text-sm text-slate-500">
-            {totalRegistrations} registrations from {visits.length} visits
+            {totalRegistrations} registrations from {totalVisits} visits
           </p>
         </div>
       </div>
@@ -535,7 +527,9 @@ function ApproveModal({ request, onClose, onApproved }: {
   onClose: () => void;
   onApproved: () => void;
 }) {
-  const [password, setPassword] = useState(generatePassword());
+  // The server generates the password and returns it once; the client no
+  // longer invents one, and it is never stored anywhere.
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -548,37 +542,20 @@ function ApproveModal({ request, onClose, onApproved }: {
     setLoading(true);
     setError(null);
 
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      setError('Not authenticated');
+    try {
+      // One transactional call. The old flow made four separate requests with
+      // compensating deletes, and its "already approved?" check sat outside any
+      // lock, so two quick clicks could create two organizations.
+      const result = await adminApi.approve(request.id);
+      setPassword(result.tempPassword);
+      setSmsStatus(result.sms.status);
+      setSuccess(true);
+      onApproved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not approve this request.');
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/approve-registration`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({ requestId: request.id, phone: loginPhone, tempPassword: password }),
-    });
-
-    const result = await res.json();
-    setLoading(false);
-
-    if (!res.ok) {
-      setError(result.error || 'Failed to approve request');
-      return;
-    }
-
-    setSuccess(true);
-    if (result.smsSent) {
-      setSmsStatus('SMS sent successfully to ' + loginPhone);
-    } else {
-      setSmsStatus('SMS not sent (provider not configured). Copy credentials to share manually.');
-    }
-    setTimeout(onApproved, 2000);
   };
 
   const copyCreds = () => {
@@ -588,7 +565,7 @@ function ApproveModal({ request, onClose, onApproved }: {
   };
 
   return (
-    <Modal open onClose={onClose} title={`Approve ${request.org_name}`} size="sm">
+    <Modal open onClose={onClose} title={`Approve ${request.orgName}`} size="sm">
       {success ? (
         <div className="text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
@@ -610,12 +587,12 @@ function ApproveModal({ request, onClose, onApproved }: {
         <div className="space-y-4">
           <div className="rounded-lg bg-slate-50 p-4">
             <div className="flex items-center gap-3">
-              <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${request.org_type === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                {request.org_type === 'course_center' ? <Building2 size={20} /> : <School size={20} />}
+              <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${request.orgType === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                {request.orgType === 'course_center' ? <Building2 size={20} /> : <School size={20} />}
               </div>
               <div>
-                <p className="font-medium text-slate-900">{request.org_name}</p>
-                <p className="text-xs text-slate-500">{request.full_name} · {request.position} · {request.phone}</p>
+                <p className="font-medium text-slate-900">{request.orgName}</p>
+                <p className="text-xs text-slate-500">{request.fullName} · {request.position} · {request.phone}</p>
               </div>
             </div>
           </div>
@@ -649,7 +626,7 @@ function ApproveModal({ request, onClose, onApproved }: {
   );
 }
 
-function generatePassword(): string {
+function _generatePassword(): string {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKMNPQRSTUVWXYZ';
   let pass = '';
   for (let i = 0; i < 10; i++) pass += chars[Math.floor(Math.random() * chars.length)];
@@ -663,18 +640,15 @@ function LiveChatTab() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [threads, setThreads] = useState<Array<{ id: string; visitor_name: string | null; visitor_phone: string | null; status: string; last_message_at: string }>>([]);
+  const [threads, setThreads] = useState<Array<{ id: string; visitorName: string | null; visitorPhone: string | null; status: string; lastMessageAt: string }>>([]);
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from('telegram_settings').select('*').eq('id', 1).maybeSingle();
-      if (data) {
-        setBotToken(data.bot_token ?? '');
-        setGroupChatId(data.group_chat_id ?? '');
-        setWebhookSecret(data.webhook_secret ?? '');
-      }
-      const { data: t } = await supabase.from('chat_threads').select('id, visitor_name, visitor_phone, status, last_message_at').order('last_message_at', { ascending: false }).limit(20);
-      if (t) setThreads(t);
+      // Only status comes back. The bot token is encrypted at rest and is
+      // never serialized to a browser — the field below is write-only.
+      const status = await adminApi.telegram();
+      setGroupChatId((status.groupChatId as string) ?? '');
+      setThreads([]);
       setLoading(false);
     })();
   }, []);
@@ -682,21 +656,28 @@ function LiveChatTab() {
   const handleSave = async () => {
     setSaving(true);
     setMsg(null);
-    const { error } = await supabase.from('telegram_settings').update({
-      bot_token: botToken || null,
-      group_chat_id: groupChatId || null,
-      webhook_secret: webhookSecret || null,
-      updated_at: new Date().toISOString(),
-    }).eq('id', 1);
-    setSaving(false);
-    if (error) {
-      setMsg({ type: 'err', text: error.message });
-    } else {
+    try {
+      await adminApi.updateTelegram({
+        // Empty means "leave it alone" rather than "clear it", so reopening the
+        // screen and saving does not wipe a token you cannot see.
+        botToken: botToken || undefined,
+        groupChatId: groupChatId || undefined,
+        webhookSecret: webhookSecret || undefined,
+      });
+      setBotToken('');
+      setWebhookSecret('');
       setMsg({ type: 'ok', text: 'Telegram settings saved.' });
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not save Telegram settings.',
+      });
+    } finally {
+      setSaving(false);
     }
   };
 
-  const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/telegram-chat`;
+  const webhookUrl = `${window.location.origin}/api/integrations/telegram/webhook`;
 
   if (loading) return <Spinner />;
 
@@ -797,8 +778,8 @@ function LiveChatTab() {
             {threads.map(t => (
               <div key={t.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3">
                 <div>
-                  <p className="text-sm font-medium text-slate-700">{t.visitor_name || 'Anonymous'}</p>
-                  <p className="text-xs text-slate-400">{t.visitor_phone || 'No phone'} · {new Date(t.last_message_at).toLocaleString()}</p>
+                  <p className="text-sm font-medium text-slate-700">{t.visitorName || 'Anonymous'}</p>
+                  <p className="text-xs text-slate-400">{t.visitorPhone || 'No phone'} · {new Date(t.lastMessageAt).toLocaleString()}</p>
                 </div>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${t.status === 'open' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
                   {t.status}

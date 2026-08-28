@@ -1,17 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useState, type FormEvent } from 'react';
+import { expensesApi } from '@/api/resources';
+import { useExpenses } from '@/queries/hooks';
+import { useQueryClient } from '@tanstack/react-query';
+import { qk } from '@/queries/keys';
+import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, getMonthKey, getMonthLabel } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, EmptyState, Spinner } from '@/components/ui';
 import { Receipt, Plus, Trash2, ChevronLeft, ChevronRight, TrendingDown } from 'lucide-react';
-import { logAction } from '@/lib/logger';
-import { useAuth } from '@/lib/auth';
 import type { Expense, ExpenseInsert, ExpenseCategory } from '@/types/database';
 
 const emptyForm: ExpenseInsert = {
   category: 'other',
   description: '',
   amount: 0,
-  expense_date: new Date().toISOString().slice(0, 10),
+  expenseDate: new Date().toISOString().slice(0, 10),
   vendor: '',
 };
 
@@ -34,9 +36,11 @@ const categoryColors: Record<string, string> = {
 };
 
 export function Expenses() {
-  const { organization } = useAuth();
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [loading, setLoading] = useState(true);
+  const client = useQueryClient();
+  // One query instead of a manual fetch + useState pair; the list refreshes
+  // itself after every mutation through key invalidation.
+  const { data, isLoading: loading } = useExpenses({ pageSize: 100 });
+  const expenses = (data?.items ?? []) as Expense[];
   const [monthDate, setMonthDate] = useState(new Date());
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<ExpenseInsert>(emptyForm);
@@ -45,17 +49,7 @@ export function Expenses() {
 
   const monthKey = getMonthKey(monthDate);
 
-  const fetchExpenses = async () => {
-    setLoading(true);
-    const { data, error } = await supabase.from('expenses').select('*').eq('organization_id', organization?.id).order('expense_date', { ascending: false });
-    if (error) setError(error.message);
-    setExpenses(data ?? []);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchExpenses();
-  }, []);
+  const refresh = () => client.invalidateQueries({ queryKey: qk.expenses.all });
 
   const changeMonth = (delta: number) => {
     const d = new Date(monthDate);
@@ -67,39 +61,27 @@ export function Expenses() {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const payload = { ...form, vendor: form.vendor || null, organization_id: organization?.id };
-    const { error } = await supabase.from('expenses').insert(payload);
-    setSaving(false);
-    if (error) {
-      setError(error.message);
-    } else {
-      await logAction({
-        entity_type: 'expense',
-        entity_id: null,
-        entity_name: form.description,
-        action: 'created',
-        description: `Expense "${form.description}" (${formatCurrency(form.amount)}) added`,
-      });
+    try {
+      // No organizationId in the body — it comes from the caller's token — and
+      // no logAction call, because the server records the audit row itself.
+      await expensesApi.create({ ...form, vendor: form.vendor || null });
       setModalOpen(false);
       setForm(emptyForm);
-      fetchExpenses();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the expense.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (e: Expense) => {
     if (!confirm('Delete this expense record?')) return;
-    await supabase.from('expenses').delete().eq('id', e.id);
-    await logAction({
-      entity_type: 'expense',
-      entity_id: e.id,
-      entity_name: e.description,
-      action: 'deleted',
-      description: `Expense "${e.description}" (${formatCurrency(Number(e.amount))}) deleted`,
-    });
-    fetchExpenses();
+    await expensesApi.remove(e.id);
+    await refresh();
   };
 
-  const monthExpenses = expenses.filter((e) => e.expense_date.startsWith(monthKey));
+  const monthExpenses = expenses.filter((e) => e.expenseDate.startsWith(monthKey));
   const total = monthExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
 
   const byCategory = (Object.keys(categoryLabels) as ExpenseCategory[]).map((cat) => ({
@@ -184,7 +166,7 @@ export function Expenses() {
               <tbody className="divide-y divide-slate-100">
                 {monthExpenses.map((e) => (
                   <tr key={e.id} className="transition hover:bg-slate-50/50">
-                    <td className="px-6 py-4 text-sm text-slate-600">{formatDate(e.expense_date)}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{formatDate(e.expenseDate)}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${categoryColors[e.category]}`}>
                         {categoryLabels[e.category]}
@@ -232,7 +214,7 @@ export function Expenses() {
           <Input label="Description *" required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           <div className="grid grid-cols-2 gap-4">
             <Input label="Amount ($) *" type="number" step="0.01" min={0} required value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Date *" type="date" required value={form.expense_date} onChange={(e) => setForm({ ...form, expense_date: e.target.value })} />
+            <Input label="Date *" type="date" required value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} />
           </div>
           <Input label="Vendor" value={form.vendor ?? ''} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
           {error && <p className="text-sm text-rose-600">{error}</p>}

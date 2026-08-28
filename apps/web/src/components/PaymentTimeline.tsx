@@ -1,5 +1,5 @@
 import { formatCurrency, formatDate } from '@/lib/format';
-import { shortMonthLabel, summarizeTimeline, type MonthEntry, type MonthStatus } from '@/lib/paymentTimeline';
+import { monthLabel, shortMonthLabel, summarizeTimeline, type MonthEntry, type MonthStatus } from '@/lib/paymentTimeline';
 import { CheckCircle, XCircle, AlertCircle, Clock, MinusCircle, Calendar } from 'lucide-react';
 
 const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React.ReactNode; label: string }> = {
@@ -82,7 +82,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
               <div
                 key={entry.monthKey}
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${cfg.bg} ${cfg.color}`}
-                title={`${entry.monthLabel}: ${cfg.label} — ${formatCurrency(entry.owed)} owed`}
+                title={`${monthLabel(entry.monthKey)}: ${cfg.label} — ${formatCurrency(entry.owed)} owed`}
               >
                 {cfg.icon}
                 <span>{shortMonthLabel(entry.monthKey)}</span>
@@ -111,7 +111,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                 const cfg = statusConfig[entry.status];
                 return (
                   <tr key={entry.monthKey} className="transition hover:bg-slate-50/50">
-                    <td className="px-3 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{entry.monthLabel}</td>
+                    <td className="px-3 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{monthLabel(entry.monthKey)}</td>
                     <td className="px-3 py-3">
                       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color} whitespace-nowrap`}>
                         {cfg.icon}

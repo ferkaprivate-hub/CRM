@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Send, Loader2, Headphones } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { chatApi } from '@/api/resources';
+import { useSocket } from '@/lib/socket';
 import { useAuth } from '@/lib/auth';
 
 interface ChatMessage {
   id: string;
   sender: 'visitor' | 'staff' | 'bot';
   text: string;
-  created_at: string;
+  createdAt: string;
 }
 
 const THREAD_KEY = 'support_thread_id';
@@ -27,7 +28,7 @@ interface ChatWidgetProps {
 }
 
 export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetProps) {
-  const { profile, organization } = useAuth();
+  const { user: profile, organization } = useAuth();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = (v: boolean) => {
@@ -44,10 +45,10 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
   const context: ChatContext = {
     userId: profile?.id ?? '',
-    userName: profile?.full_name ?? 'Admin',
+    userName: profile?.fullName ?? 'Admin',
     orgName: organization?.name ?? 'Platform Admin',
     orgType: organization?.type ?? 'platform_admin',
-    role: profile?.role ?? 'admin',
+    role: profile?.actorType === 'admin' ? 'Platform admin' : 'Organization user',
   };
 
   useEffect(() => {
@@ -58,32 +59,26 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     }
   }, []);
 
-  useEffect(() => {
-    if (!threadId) return;
-    const channel = supabase
-      .channel(`chat:${threadId}`)
-      .on('postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `thread_id=eq.${threadId}` },
-        (payload) => {
-          const msg = payload.new as ChatMessage;
-          setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
-          if (msg.sender === 'staff' && !open) {
-            setUnreadCount(c => c + 1);
-          }
-        },
-      )
-      .on('postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'chat_threads', filter: `id=eq.${threadId}` },
-        (payload) => {
-          if (payload.new.status === 'closed') {
-            setMessages(prev => [...prev, { id: 'closed', sender: 'bot', text: 'This chat has been closed by support.', created_at: new Date().toISOString() }]);
-          }
-        },
-      )
-      .subscribe();
+  const { socket, subscribeThread, unsubscribeThread } = useSocket();
 
-    return () => { supabase.removeChannel(channel); };
-  }, [threadId]);
+  useEffect(() => {
+    if (!threadId || !socket) return;
+    // Joining is server-checked: the gateway verifies the caller owns the
+    // thread before adding them to the room.
+    subscribeThread(threadId);
+
+    const onMessage = (msg: ChatMessage & { threadId?: string }) => {
+      if (msg.threadId && msg.threadId !== threadId) return;
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      if (msg.sender === 'staff' && !open) setUnreadCount((c) => c + 1);
+    };
+
+    socket.on('chat:message', onMessage);
+    return () => {
+      socket.off('chat:message', onMessage);
+      unsubscribeThread(threadId);
+    };
+  }, [threadId, socket, open, subscribeThread, unsubscribeThread]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -91,18 +86,13 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
   const loadMessages = async (tId: string) => {
     setLoading(true);
-    const { data } = await supabase
-      .from('chat_messages')
-      .select('id, sender, text, created_at')
-      .eq('thread_id', tId)
-      .order('created_at', { ascending: true });
-    if (data) setMessages(data);
+    const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
+    setMessages(data);
 
     const lastRead = localStorage.getItem(LAST_READ_KEY);
-    if (data) {
-      const count = data.filter(m => m.sender === 'staff' && (!lastRead || m.created_at > lastRead)).length;
-      setUnreadCount(count);
-    }
+    setUnreadCount(
+      data.filter((m) => m.sender === 'staff' && (!lastRead || m.createdAt > lastRead)).length,
+    );
     setLoading(false);
   };
 
@@ -113,35 +103,20 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     setInput('');
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/telegram-chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'create_thread',
-          visitorId: context.userId,
-          visitorName: context.userName,
-          orgName: context.orgName,
-          orgType: context.orgType,
-          userRole: context.role,
-        }),
+      const thread = await chatApi.openThread({
+        visitorId: context.userId,
+        visitorName: context.userName,
+        userRole: context.role,
       });
-      const data = await res.json();
-      if (!res.ok || !data.thread?.id) throw new Error('Failed to start chat');
-
-      const newThreadId = data.thread.id as string;
+      const newThreadId = thread.id as string;
       setThreadId(newThreadId);
       localStorage.setItem(THREAD_KEY, newThreadId);
-      setMessages([{ id: `temp-${Date.now()}`, sender: 'visitor', text, created_at: new Date().toISOString() }]);
+      setMessages([{ id: `temp-${Date.now()}`, sender: 'visitor', text, createdAt: new Date().toISOString() }]);
 
-      const messageRes = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/telegram-chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'send_message', threadId: newThreadId, text }),
-      });
-      if (!messageRes.ok) throw new Error('Failed to send message');
+      await chatApi.send(newThreadId, text);
     } catch {
       setInput(text);
-      setMessages([{ id: 'err', sender: 'bot', text: 'Failed to send. Please try again.', created_at: new Date().toISOString() }]);
+      setMessages([{ id: 'err', sender: 'bot', text: 'Failed to send. Please try again.', createdAt: new Date().toISOString() }]);
     }
     setLoading(false);
   };
@@ -152,17 +127,13 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     setInput('');
     setSending(true);
 
-    const tempMsg: ChatMessage = { id: `temp-${Date.now()}`, sender: 'visitor', text, created_at: new Date().toISOString() };
+    const tempMsg: ChatMessage = { id: `temp-${Date.now()}`, sender: 'visitor', text, createdAt: new Date().toISOString() };
     setMessages(prev => [...prev, tempMsg]);
 
     try {
-      await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/telegram-chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'send_message', threadId, text }),
-      });
+      await chatApi.send(threadId, text);
     } catch {
-      setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: 'Failed to send. Please try again.', created_at: new Date().toISOString() }]);
+      setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: 'Failed to send. Please try again.', createdAt: new Date().toISOString() }]);
     }
     setSending(false);
   };

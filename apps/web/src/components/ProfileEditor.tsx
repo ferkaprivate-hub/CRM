@@ -1,21 +1,25 @@
 import { useRef, useState } from 'react';
 import { Camera, Loader2, Eye, EyeOff } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { Modal, Button, Input } from '@/components/ui';
-import { emailToPhone } from '@/lib/phone';
+import { authApi } from '@/api/auth';
+import { filesApi } from '@/api/resources';
+import { ApiError } from '@/api/http';
 
 export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { profile, session, refresh } = useAuth();
+  const { user: profile, refresh, signOut } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [fullName, setFullName] = useState(profile?.full_name ?? '');
-  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url ?? '');
-  const displayPhone = profile?.phone ?? emailToPhone(session?.user.email ?? '');
+  const [fullName, setFullName] = useState(profile?.fullName ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl ?? '');
+  // The phone IS the login now, so it is shown as-is rather than decoded out of
+  // a synthetic email address.
+  const displayPhone = profile?.phone ?? '';
   const [uploading, setUploading] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNew, setShowNew] = useState(false);
@@ -25,18 +29,18 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
   if (!open) return null;
 
   const handleUpload = async (file: File) => {
-    if (!session?.user.id) return;
     setUploading(true);
     setProfileMsg(null);
     try {
-      const ext = file.name.split('.').pop();
-      const path = `${session.user.id}/avatar.${ext}`;
-      const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
-      if (upErr) throw upErr;
-      const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
-      setAvatarUrl(pub.publicUrl);
-    } catch {
-      setProfileMsg({ type: 'err', text: 'Failed to upload photo. Please try again.' });
+      // The server validates the type and size and picks the storage key; the
+      // browser's filename is never used for anything.
+      const stored = await filesApi.upload(file, 'image', 'avatars');
+      setAvatarUrl(stored.url);
+    } catch (err) {
+      setProfileMsg({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Failed to upload photo. Please try again.',
+      });
     } finally {
       setUploading(false);
     }
@@ -46,20 +50,24 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
     if (!profile) return;
     setSavingProfile(true);
     setProfileMsg(null);
-    const { error } = await supabase.from('profiles').update({ full_name: fullName, avatar_url: avatarUrl }).eq('id', profile.id);
-    setSavingProfile(false);
-    if (error) {
-      setProfileMsg({ type: 'err', text: error.message });
-    } else {
+    try {
+      await authApi.updateMe({ fullName, avatarUrl: avatarUrl || null });
       setProfileMsg({ type: 'ok', text: 'Profile updated successfully.' });
-      refresh();
+      await refresh();
+    } catch (err) {
+      setProfileMsg({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not save your profile.',
+      });
+    } finally {
+      setSavingProfile(false);
     }
   };
 
   const handleChangePassword = async () => {
     setPasswordMsg(null);
-    if (newPassword.length < 6) {
-      setPasswordMsg({ type: 'err', text: 'New password must be at least 6 characters.' });
+    if (newPassword.length < 10) {
+      setPasswordMsg({ type: 'err', text: 'New password must be at least 10 characters.' });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -67,18 +75,30 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
       return;
     }
     setSavingPassword(true);
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    setSavingPassword(false);
-    if (error) {
-      setPasswordMsg({ type: 'err', text: error.message });
-    } else {
-      setPasswordMsg({ type: 'ok', text: 'Password changed successfully.' });
+    try {
+      // The current password is required now. Without it, an unattended session
+      // was enough to take an account over permanently.
+      await authApi.changePassword(currentPassword, newPassword);
+      setPasswordMsg({
+        type: 'ok',
+        text: 'Password changed. Signing you out of every device…',
+      });
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      // Changing the password revokes every session, including this one.
+      setTimeout(() => void signOut(), 1500);
+    } catch (err) {
+      setPasswordMsg({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Could not change your password.',
+      });
+    } finally {
+      setSavingPassword(false);
     }
   };
 
-  const initials = (profile?.full_name ?? '?').charAt(0).toUpperCase();
+  const initials = (profile?.fullName ?? '?').charAt(0).toUpperCase();
 
   return (
     <Modal open={open} onClose={onClose} title="My Profile" size="md">
@@ -120,7 +140,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
 
           <div className="space-y-4">
             <Input label="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-            <Input label="Position" value={profile?.position ?? ''} disabled />
+            <Input label="Phone number" value={displayPhone} disabled />
             {profileMsg && (
               <p className={`text-sm ${profileMsg.type === 'ok' ? 'text-emerald-600' : 'text-rose-600'}`}>{profileMsg.text}</p>
             )}
@@ -137,13 +157,25 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
           <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Change Password</h3>
           <div className="space-y-4">
             <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Current Password
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Your current password"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+              />
+            </div>
+            <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">New Password</label>
               <div className="relative">
                 <input
                   type={showNew ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 10 characters"
                   className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                 />
                 <button

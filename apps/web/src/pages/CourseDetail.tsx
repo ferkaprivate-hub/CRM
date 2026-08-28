@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import {
+  activityApi,
+  coursesApi,
+  discountsApi,
+  enrollmentsApi,
+  paymentsApi,
+  studentDiscountsApi,
+  studentsApi,
+} from '@/api/resources';
+import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
-import { logAction } from '@/lib/logger';
-import { useAuth } from '@/lib/auth';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
@@ -16,7 +23,6 @@ interface CourseDetailProps {
 }
 
 export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
-  const { organization } = useAuth();
   const [course, setCourse] = useState<Course | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -41,9 +47,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // Discount modal
   const [discountModalEnrollment, setDiscountModalEnrollment] = useState<Enrollment | null>(null);
   const [discountForm, setDiscountForm] = useState({
-    discount_id: '',
-    apply_to: 'all_months' as DiscountApplyTo,
-    target_month: '',
+    discountId: '',
+    applyTo: 'all_months' as DiscountApplyTo,
+    targetMonth: '',
   });
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [discountError, setDiscountError] = useState<string | null>(null);
@@ -54,21 +60,21 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const fetchAll = async () => {
     setLoading(true);
     const [courseRes, enrollmentsRes, paymentsRes, logsRes, studentsRes, discountsRes, studentDiscountsRes] = await Promise.all([
-      supabase.from('courses').select('*, office:offices(*), teacher:teachers(*)').eq('organization_id', organization?.id).eq('id', courseId).maybeSingle(),
-      supabase.from('enrollments').select('*, student:students(*)').eq('organization_id', organization?.id).eq('course_id', courseId).order('enrollment_date', { ascending: false }),
-      supabase.from('payments').select('*, student:students(*)').eq('organization_id', organization?.id).eq('course_id', courseId).order('billing_month', { ascending: false }),
-      supabase.from('action_logs').select('*').eq('organization_id', organization?.id).eq('entity_type', 'course').eq('entity_id', courseId).order('created_at', { ascending: false }),
-      supabase.from('students').select('*').eq('organization_id', organization?.id).eq('status', 'active'),
-      supabase.from('discounts').select('*').eq('organization_id', organization?.id).eq('is_active', true).order('name'),
-      supabase.from('student_discounts').select('*, discount:discounts(*)').eq('organization_id', organization?.id).eq('course_id', courseId),
+      coursesApi.get(courseId),
+      enrollmentsApi.list({ courseId, pageSize: 200 }),
+      paymentsApi.list({ courseId, pageSize: 200 }),
+      activityApi.list({ entityType: 'course', entityId: courseId }),
+      studentsApi.list({ status: 'active', pageSize: 200 }),
+      discountsApi.list({ pageSize: 100 }),
+      studentDiscountsApi.list({ courseId, pageSize: 200 }),
     ]);
-    setCourse(courseRes.data as Course | null);
-    setEnrollments((enrollmentsRes.data ?? []) as Enrollment[]);
-    setPayments((paymentsRes.data ?? []) as Payment[]);
-    setLogs((logsRes.data ?? []) as ActionLog[]);
-    setAllStudents((studentsRes.data ?? []) as Student[]);
-    setDiscounts(discountsRes.data ?? []);
-    setStudentDiscounts((studentDiscountsRes.data ?? []) as StudentDiscount[]);
+    setCourse(courseRes as unknown as Course);
+    setEnrollments(enrollmentsRes.items as unknown as Enrollment[]);
+    setPayments(paymentsRes.items as unknown as Payment[]);
+    setLogs(logsRes.items as unknown as ActionLog[]);
+    setAllStudents(studentsRes.items as unknown as Student[]);
+    setDiscounts(discountsRes.items as unknown as Discount[]);
+    setStudentDiscounts(studentDiscountsRes.items as unknown as StudentDiscount[]);
     setLoading(false);
   };
 
@@ -77,30 +83,22 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId]);
 
-  const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.student_id));
+  const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
   const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
-  const activeDiscounts = discounts.filter((d) => d.is_active);
+  const activeDiscounts = discounts.filter((d) => d.isActive);
 
   const handleEnroll = async () => {
     if (!selectedStudent || !course) return;
     setSaving(true);
-    const student = allStudents.find((s) => s.id === selectedStudent);
-    // Auto-set individual_monthly_fee from course fee
-    await supabase.from('enrollments').insert({
-      student_id: selectedStudent,
-      course_id: courseId,
-      enrollment_date: new Date().toISOString().slice(0, 10),
+    const _student = allStudents.find((s) => s.id === selectedStudent);
+    // Auto-set individualMonthlyFee from course fee
+    await enrollmentsApi.create({
+      studentId: selectedStudent,
+      courseId,
+      enrollmentDate: new Date().toISOString().slice(0, 10),
       status: 'active',
-      individual_monthly_fee: Number(course.monthly_fee),
-      organization_id: organization?.id,
-    });
-    await logAction({
-      entity_type: 'enrollment',
-      entity_id: courseId,
-      entity_name: course.name,
-      action: 'enrolled',
-      description: `${student?.first_name ?? ''} ${student?.last_name ?? ''} added to "${course.name}" (fee: ${formatCurrency(Number(course.monthly_fee))}/mo)`,
+      individualMonthlyFee: null,
     });
     setSaving(false);
     setSelectedStudent('');
@@ -110,22 +108,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
   const handleRemove = async (enrollment: Enrollment) => {
     if (!confirm('Remove this student from the group?')) return;
-    await supabase.from('enrollments').update({ status: 'withdrawn' }).eq('id', enrollment.id);
-    if (course) {
-      await logAction({
-        entity_type: 'enrollment',
-        entity_id: courseId,
-        entity_name: course.name,
-        action: 'withdrawn',
-        description: `${enrollment.student?.first_name ?? ''} ${enrollment.student?.last_name ?? ''} removed from "${course.name}"`,
-      });
-    }
+    await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     fetchAll();
   };
 
   const openChangeFee = (e: Enrollment) => {
     setFeeModalEnrollment(e);
-    setFeeValue(String(Number(e.individual_monthly_fee)));
+    setFeeValue(String(Number(e.individualMonthlyFee)));
     setMenuOpenFor(null);
   };
 
@@ -133,14 +122,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     if (!feeModalEnrollment || !course) return;
     setSavingFee(true);
     const newFee = parseFloat(feeValue) || 0;
-    await supabase.from('enrollments').update({ individual_monthly_fee: newFee }).eq('id', feeModalEnrollment.id);
-    await logAction({
-      entity_type: 'enrollment',
-      entity_id: courseId,
-      entity_name: course.name,
-      action: 'fee_changed',
-      description: `Monthly fee for ${feeModalEnrollment.student?.first_name} ${feeModalEnrollment.student?.last_name} changed to ${formatCurrency(newFee)}`,
-    });
+    await enrollmentsApi.update(feeModalEnrollment.id, { individualMonthlyFee: newFee });
     setSavingFee(false);
     setFeeModalEnrollment(null);
     fetchAll();
@@ -148,41 +130,38 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
   const openGiveDiscount = (e: Enrollment) => {
     setDiscountModalEnrollment(e);
-    setDiscountForm({ discount_id: '', apply_to: 'all_months', target_month: '' });
+    setDiscountForm({ discountId: '', applyTo: 'all_months', targetMonth: '' });
     setDiscountError(null);
     setMenuOpenFor(null);
   };
 
   const handleSaveDiscount = async () => {
     if (!discountModalEnrollment || !course) return;
-    if (!discountForm.discount_id) {
+    if (!discountForm.discountId) {
       setDiscountError('Please select a discount.');
       return;
     }
     setSavingDiscount(true);
     setDiscountError(null);
     const payload = {
-      student_id: discountModalEnrollment.student_id,
-      course_id: courseId,
-      discount_id: discountForm.discount_id,
-      apply_to: discountForm.apply_to,
-      target_month: discountForm.apply_to === 'specific_month' ? `${discountForm.target_month}-01` : null,
-      organization_id: organization?.id,
+      studentId: discountModalEnrollment.studentId,
+      courseId: courseId,
+      discountId: discountForm.discountId,
+      applyTo: discountForm.applyTo,
+      targetMonth: discountForm.applyTo === 'specific_month' ? `${discountForm.targetMonth}-01` : null,
     };
-    const { error } = await supabase.from('student_discounts').insert(payload);
+    let error: unknown = null;
+    try {
+      await studentDiscountsApi.create(payload);
+    } catch (e) {
+      error = e;
+    }
     if (error) {
-      setDiscountError(error.message);
+      setDiscountError((error instanceof ApiError ? error.message : 'Could not save.'));
       setSavingDiscount(false);
       return;
     }
-    const discount = activeDiscounts.find((d) => d.id === discountForm.discount_id);
-    await logAction({
-      entity_type: 'discount',
-      entity_id: courseId,
-      entity_name: course.name,
-      action: 'discount_applied',
-      description: `Discount "${discount?.name}" applied to ${discountModalEnrollment.student?.first_name} ${discountModalEnrollment.student?.last_name} (${discountForm.apply_to === 'all_months' ? 'all months' : discountForm.target_month})`,
-    });
+    const _discount = activeDiscounts.find((d) => d.id === discountForm.discountId);
     setSavingDiscount(false);
     setDiscountModalEnrollment(null);
     fetchAll();
@@ -190,16 +169,16 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
   const handleRemoveDiscount = async (sd: StudentDiscount) => {
     if (!confirm('Remove this discount from the student?')) return;
-    await supabase.from('student_discounts').delete().eq('id', sd.id);
+    await studentDiscountsApi.remove(sd.id);
     fetchAll();
   };
 
-  const getStudentDiscounts = (studentId: string) => studentDiscounts.filter((sd) => sd.student_id === studentId);
+  const getStudentDiscounts = (studentId: string) => studentDiscounts.filter((sd) => sd.studentId === studentId);
 
   const currentMonthKey = getMonthKey(new Date());
 
   const isPaidThisMonth = (studentId: string): boolean => {
-    const studentPayments = payments.filter((p) => p.student_id === studentId && p.payment_type === 'monthly' && p.billing_month.slice(0, 7) === currentMonthKey);
+    const studentPayments = payments.filter((p) => p.studentId === studentId && p.paymentType === 'monthly' && p.billingMonth.slice(0, 7) === currentMonthKey);
     if (studentPayments.length === 0) return false;
     return studentPayments.every((p) => p.status === 'paid');
   };
@@ -208,7 +187,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   if (!course) return <EmptyState icon={<BookOpen size={32} />} title="Group not found" description="This group may have been removed." />;
 
   const totalExpected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-  const totalCollected = payments.reduce((sum, p) => sum + Number(p.amount_paid), 0);
+  const totalCollected = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
   const isFull = course.capacity !== null && activeEnrollments.length >= course.capacity;
 
   const tabs = [
@@ -230,7 +209,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold text-slate-900">{course.name}</h1>
               {course.subject && <Badge status="active" label={course.subject} />}
-              {!course.is_active && <Badge status="inactive" label="inactive" />}
+              {!course.isActive && <Badge status="inactive" label="inactive" />}
             </div>
             {course.description && <p className="mt-2 max-w-2xl text-sm text-slate-500">{course.description}</p>}
           </div>
@@ -240,12 +219,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <InfoItem label="Teacher" value={course.teacher ? `${course.teacher.first_name} ${course.teacher.last_name}` : course.teacher_name} />
+          <InfoItem label="Teacher" value={course.teacherName} />
           <InfoItem label="Subject" value={course.subject} />
           <InfoItem label="Schedule" value={course.schedule} />
-          <InfoItem label="Default Monthly Fee" value={formatCurrency(Number(course.monthly_fee))} />
-          <InfoItem label="Duration" value={course.start_date ? `${formatDate(course.start_date)} — ${formatDate(course.end_date)}` : null} />
-          <InfoItem label="Office" value={course.office?.name ?? null} />
+          <InfoItem label="Default Monthly Fee" value={formatCurrency(Number(course.monthlyFee))} />
+          <InfoItem label="Duration" value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
+          <InfoItem label="Office" value={course.officeName ?? null} />
         </div>
 
         <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
@@ -316,21 +295,21 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {enrollments.map((e) => {
-                    const sDiscounts = getStudentDiscounts(e.student_id);
-                    const feeDiffers = Number(e.individual_monthly_fee) !== Number(course.monthly_fee);
+                    const sDiscounts = getStudentDiscounts(e.studentId);
+                    const feeDiffers = Number(e.individualMonthlyFee) !== Number(course.monthlyFee);
                     return (
                       <tr key={e.id} className="transition hover:bg-slate-50/50">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">
-                              {e.student?.first_name?.[0]}{e.student?.last_name?.[0]}
+                              {e.studentName?.[0]}
                             </div>
-                            <span className="font-medium text-slate-900">{e.student?.first_name} {e.student?.last_name}</span>
+                            <span className="font-medium text-slate-900">{e.studentName}</span>
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-sm text-slate-600">{e.student?.phone || '—'}</td>
+                        <td className="px-6 py-4 text-sm text-slate-600">{''}</td>
                         <td className="px-6 py-4">
-                          <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(Number(e.individual_monthly_fee))}</span>
+                          <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(Number(e.individualMonthlyFee))}</span>
                           {feeDiffers && <span className="ml-1 text-xs text-slate-400">(custom)</span>}
                         </td>
                         <td className="px-6 py-4">
@@ -341,8 +320,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                               {sDiscounts.map((sd) => (
                                 <span key={sd.id} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                                   <Gift size={10} />
-                                  {sd.discount?.name}
-                                  {sd.apply_to === 'specific_month' && sd.target_month && ` (${sd.target_month.slice(0, 7)})`}
+                                  {sd.discountName}
+                                  {sd.applyTo === 'specific_month' && sd.targetMonth && ` (${sd.targetMonth.slice(0, 7)})`}
                                   <button onClick={() => handleRemoveDiscount(sd)} className="ml-0.5 text-amber-400 hover:text-rose-500"><X size={10} /></button>
                                 </span>
                               ))}
@@ -351,7 +330,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                         </td>
                         <td className="px-6 py-4">
                           {e.status === 'active' ? (
-                            isPaidThisMonth(e.student_id) ? (
+                            isPaidThisMonth(e.studentId) ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                                 <CheckCircle size={12} /> Paid
                               </span>
@@ -364,7 +343,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollment_date)}</td>
+                        <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                         <td className="px-6 py-4"><Badge status={e.status} /></td>
                         <td className="px-6 py-4">
                           <div className="flex items-center justify-end gap-1">
@@ -436,10 +415,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                 <tbody className="divide-y divide-slate-100">
                   {payments.map((p) => (
                     <tr key={p.id} className="transition hover:bg-slate-50/50">
-                      <td className="px-6 py-4 text-sm text-slate-700">{formatMonth(p.billing_month.slice(0, 7))}</td>
-                      <td className="px-6 py-4 text-sm font-medium text-slate-900">{p.student?.first_name} {p.student?.last_name}</td>
+                      <td className="px-6 py-4 text-sm text-slate-700">{formatMonth(p.billingMonth.slice(0, 7))}</td>
+                      <td className="px-6 py-4 text-sm font-medium text-slate-900">{p.studentName}</td>
                       <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(Number(p.amount))}</td>
-                      <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amount_paid))}</td>
+                      <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amountPaid))}</td>
                       <td className="px-6 py-4"><Badge status={p.status} /></td>
                     </tr>
                   ))}
@@ -464,7 +443,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                   </div>
                   <div className="flex-1">
                     <p className="text-sm text-slate-900">{log.description}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.created_at)}</p>
+                    <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.createdAt)}</p>
                   </div>
                   <Badge status="active" label={log.action} />
                 </div>
@@ -477,22 +456,22 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {/* Payment timeline modal */}
       <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title="Payment Timeline" size="xl">
         {timelineEnrollment && course && (() => {
-          const studentPayments = payments.filter((p) => p.student_id === timelineEnrollment.student_id);
-          const sDiscounts = studentDiscounts.filter((sd) => sd.student_id === timelineEnrollment.student_id && sd.course_id === courseId);
+          const studentPayments = payments.filter((p) => p.studentId === timelineEnrollment.studentId);
+          const sDiscounts = studentDiscounts.filter((sd) => sd.studentId === timelineEnrollment.studentId && sd.courseId === courseId);
           const entries = buildPaymentTimeline(timelineEnrollment, course, studentPayments, currentMonthKey, sDiscounts);
-          const hasEndDate = !!course.end_date;
+          const hasEndDate = !!course.endDate;
           return (
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 text-sm font-bold text-sky-700">
-                  {timelineEnrollment.student?.first_name?.[0]}{timelineEnrollment.student?.last_name?.[0]}
+                  {timelineEnrollment.studentName?.[0]}
                 </div>
                 <div>
-                  <p className="font-semibold text-slate-900">{timelineEnrollment.student?.first_name} {timelineEnrollment.student?.last_name}</p>
-                  <p className="text-sm text-slate-500">{course.name} — {formatCurrency(Number(timelineEnrollment.individual_monthly_fee || course.monthly_fee))}/mo</p>
+                  <p className="font-semibold text-slate-900">{timelineEnrollment.studentName}</p>
+                  <p className="text-sm text-slate-500">{course.name} — {formatCurrency(Number(timelineEnrollment.individualMonthlyFee || course.monthlyFee))}/mo</p>
                 </div>
               </div>
-              <PaymentTimeline entries={entries} courseName={course.name} courseFee={Number(timelineEnrollment.individual_monthly_fee || course.monthly_fee)} hasEndDate={hasEndDate} />
+              <PaymentTimeline entries={entries} courseName={course.name} courseFee={Number(timelineEnrollment.individualMonthlyFee || course.monthlyFee)} hasEndDate={hasEndDate} />
             </div>
           );
         })()}
@@ -504,12 +483,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           <Select label="Select Student" value={selectedStudent} onChange={(e) => setSelectedStudent(e.target.value)}>
             <option value="">Choose a student...</option>
             {availableStudents.map((s) => (
-              <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
+              <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
             ))}
           </Select>
           {course && (
             <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-700">
-              The monthly fee will be automatically set to {formatCurrency(Number(course.monthly_fee))} (the group's default). You can change it later per student.
+              The monthly fee will be automatically set to {formatCurrency(Number(course.monthlyFee))} (the group's default). You can change it later per student.
             </div>
           )}
           <div className="flex justify-end gap-3">
@@ -525,11 +504,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-4">
               <p className="text-sm text-slate-500">Student</p>
-              <p className="font-semibold text-slate-900">{feeModalEnrollment.student?.first_name} {feeModalEnrollment.student?.last_name}</p>
+              <p className="font-semibold text-slate-900">{feeModalEnrollment.studentName}</p>
               <p className="mt-2 text-sm text-slate-500">Current Fee</p>
-              <p className="font-medium text-slate-900">{formatCurrency(Number(feeModalEnrollment.individual_monthly_fee))}</p>
-              {course && Number(feeModalEnrollment.individual_monthly_fee) !== Number(course.monthly_fee) && (
-                <p className="mt-2 text-xs text-sky-600">Group default: {formatCurrency(Number(course.monthly_fee))}</p>
+              <p className="font-medium text-slate-900">{formatCurrency(Number(feeModalEnrollment.individualMonthlyFee))}</p>
+              {course && Number(feeModalEnrollment.individualMonthlyFee) !== Number(course.monthlyFee) && (
+                <p className="mt-2 text-xs text-sky-600">Group default: {formatCurrency(Number(course.monthlyFee))}</p>
               )}
             </div>
             <Input label="New Monthly Fee (so'm)" type="number" step="1" min={0} value={feeValue} onChange={(e) => setFeeValue(e.target.value)} />
@@ -548,14 +527,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-4">
               <p className="text-sm text-slate-500">Student</p>
-              <p className="font-semibold text-slate-900">{discountModalEnrollment.student?.first_name} {discountModalEnrollment.student?.last_name}</p>
-              <p className="mt-1 text-sm text-slate-500">Monthly Fee: {formatCurrency(Number(discountModalEnrollment.individual_monthly_fee))}</p>
+              <p className="font-semibold text-slate-900">{discountModalEnrollment.studentName}</p>
+              <p className="mt-1 text-sm text-slate-500">Monthly Fee: {formatCurrency(Number(discountModalEnrollment.individualMonthlyFee))}</p>
             </div>
             {activeDiscounts.length === 0 ? (
               <p className="text-sm text-rose-600">No discounts available. Add discounts in Settings &gt; Discounts first.</p>
             ) : (
               <>
-                <Select label="Discount *" value={discountForm.discount_id} onChange={(e) => setDiscountForm({ ...discountForm, discount_id: e.target.value })}>
+                <Select label="Discount *" value={discountForm.discountId} onChange={(e) => setDiscountForm({ ...discountForm, discountId: e.target.value })}>
                   <option value="">Select a discount...</option>
                   {activeDiscounts.map((d) => (
                     <option key={d.id} value={d.id}>{d.name} — {d.type === 'percent' ? `${d.value}%` : formatCurrency(d.value)}</option>
@@ -564,12 +543,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">Apply To</label>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, apply_to: 'all_months' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.apply_to === 'all_months' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>Every Month</button>
-                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, apply_to: 'specific_month' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.apply_to === 'specific_month' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>Specific Month</button>
+                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, applyTo: 'all_months' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.applyTo === 'all_months' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>Every Month</button>
+                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, applyTo: 'specific_month' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.applyTo === 'specific_month' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>Specific Month</button>
                   </div>
                 </div>
-                {discountForm.apply_to === 'specific_month' && (
-                  <Input label="Target Month *" type="month" value={discountForm.target_month} onChange={(e) => setDiscountForm({ ...discountForm, target_month: e.target.value })} />
+                {discountForm.applyTo === 'specific_month' && (
+                  <Input label="Target Month *" type="month" value={discountForm.targetMonth} onChange={(e) => setDiscountForm({ ...discountForm, targetMonth: e.target.value })} />
                 )}
                 {discountError && <p className="text-sm text-rose-600">{discountError}</p>}
               </>

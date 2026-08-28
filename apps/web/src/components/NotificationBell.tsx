@@ -88,7 +88,7 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
                   <button
                     key={n.id}
                     onClick={() => handleNotificationClick(n.id, n.link)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${!n.is_read ? 'bg-sky-50/50' : ''}`}
+                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${n.readAt === null ? 'bg-sky-50/50' : ''}`}
                   >
                     <div className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${n.type === 'chat_reply' ? 'bg-sky-100' : 'bg-slate-100'}`}>
                       <MessageSquare size={14} className={n.type === 'chat_reply' ? 'text-sky-600' : 'text-slate-500'} />
@@ -96,9 +96,9 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-slate-900">{n.title}</p>
                       {n.body && <p className="mt-0.5 truncate text-xs text-slate-500">{n.body}</p>}
-                      <p className="mt-1 text-[11px] text-slate-400">{formatTime(n.created_at)}</p>
+                      <p className="mt-1 text-[11px] text-slate-400">{formatTime(n.createdAt)}</p>
                     </div>
-                    {!n.is_read && <div className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-sky-500" />}
+                    {n.readAt === null && <div className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-sky-500" />}
                   </button>
                 ))}
               </div>

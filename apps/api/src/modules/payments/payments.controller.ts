@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
+import { mapPage, toPaymentDto } from '../../common/serializers';
 import type { Payment } from '../../database/entities';
 import { CreatePaymentDto, UpdatePaymentDto } from './dto/payment.dto';
 import { PaymentListQueryDto, TimelineQueryDto } from './dto/payment-query.dto';
@@ -20,8 +21,8 @@ export class PaymentsController {
   constructor(private readonly service: PaymentsService) {}
 
   @Get()
-  list(@Query() query: PaymentListQueryDto) {
-    return this.service.list(query);
+  async list(@Query() query: PaymentListQueryDto) {
+    return mapPage(await this.service.list(query), toPaymentDto);
   }
 
   @Get('timeline')
@@ -30,8 +31,8 @@ export class PaymentsController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+  async findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return toPaymentDto(await this.service.findOne(id));
   }
 
   /**
