@@ -12,6 +12,10 @@ import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { AuditInterceptor } from './common/audit/audit.interceptor';
 import { AdminModule } from './modules/admin/admin.module';
+import { ChatModule } from './modules/chat/chat.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
+import { StorageModule } from './modules/integrations/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { SmsModule } from './modules/integrations/sms/sms.module';
 import { VisitsModule } from './modules/visits/visits.module';
@@ -40,6 +44,9 @@ const isProduction = process.env.NODE_ENV === 'production';
     DatabaseModule,
     AuthModule,
     SmsModule,
+    RealtimeModule,
+    NotificationsModule,
+    StorageModule,
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule,
@@ -58,6 +65,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     SearchModule,
     AdminModule,
     VisitsModule,
+    ChatModule,
     ...(isProduction ? [] : [ProbeModule]),
   ],
   providers: [

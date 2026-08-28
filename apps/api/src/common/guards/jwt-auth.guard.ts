@@ -34,16 +34,26 @@ export class JwtAuthGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<Request & { principal?: unknown }>();
     const token = request.cookies?.[ACCESS_COOKIE];
-    if (!token) throw new UnauthorizedException('You are not signed in.');
+
+    // A public route still identifies its caller when a valid cookie is
+    // present — it just does not require one. Returning early here instead
+    // left `principal` undefined on every public route, so anything that then
+    // compared "the caller" against "the owner" was comparing null to null and
+    // finding them equal.
+    if (!token) {
+      if (isPublic) return true;
+      throw new UnauthorizedException('You are not signed in.');
+    }
 
     let payload;
     try {
       payload = this.auth.verifyAccessToken(token);
     } catch {
+      // A stale cookie on a public route is simply an anonymous visitor.
+      if (isPublic) return true;
       throw new UnauthorizedException('Your session has expired.');
     }
 
@@ -51,6 +61,7 @@ export class JwtAuthGuard implements CanActivate {
     // only way a suspension or password change takes effect before it expires.
     const principal = await this.auth.loadPrincipal(payload.actor, payload.sub);
     if (!principal || principal.auth.tokenVersion !== payload.ver) {
+      if (isPublic) return true;
       throw new UnauthorizedException('Your session is no longer valid.');
     }
 
