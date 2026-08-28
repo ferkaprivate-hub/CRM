@@ -20,7 +20,10 @@ COPY apps/api apps/api
 # corrupts the output layout.
 RUN pnpm --filter @edu/contracts --filter @edu/core --filter @edu/finance build \
  && pnpm --filter @edu/api build \
- && pnpm deploy --filter @edu/api --prod /app
+ # --legacy because the workspace does not use injected dependencies; without
+ # it pnpm 10+ refuses to deploy. The result is the same pruned production
+ # install, with the @edu/* packages copied in rather than symlinked.
+ && pnpm deploy --legacy --filter @edu/api --prod /app
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS runtime
