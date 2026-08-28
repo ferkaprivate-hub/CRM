@@ -5,6 +5,7 @@ import 'reflect-metadata';
 
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { config as loadDotenv } from 'dotenv';
 import helmet from 'helmet';
@@ -18,7 +19,15 @@ async function bootstrap(): Promise<void> {
   // readable list rather than a provider-instantiation stack trace.
   const env = loadEnv();
 
-  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
+
+  // Behind Caddy (and Cloudflare in front of it), so the client's real address
+  // and scheme arrive in X-Forwarded-* headers. Without this, `req.ip` is the
+  // proxy for every request — which would make the login throttle global rather
+  // than per-caller — and Express would consider the connection insecure.
+  // Trust exactly one hop: the local reverse proxy. Trusting the whole chain
+  // would let a caller spoof X-Forwarded-For and evade the rate limit.
+  app.set('trust proxy', 1);
 
   app.setGlobalPrefix('api');
   app.use(helmet({ contentSecurityPolicy: false }));

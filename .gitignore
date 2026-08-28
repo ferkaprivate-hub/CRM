@@ -28,7 +28,8 @@ build
 *.sln
 *.sw?
 
-# Secrets — .env at any depth. .env.example is committed.
+# Secrets — .env at any depth, including .env.production. Only the example
+# is committed.
 .env
 .env.*
 !.env.example

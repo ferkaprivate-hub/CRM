@@ -5,65 +5,138 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm run dev        # Vite dev server
-npm run build      # production build
-npm run preview    # serve the production build
-npm run lint       # ESLint over the repo
-npm run typecheck  # tsc --noEmit -p tsconfig.app.json
+pnpm install                 # workspace install (pnpm 11 — npm/yarn will not work)
+pnpm dev                     # every package in watch mode via turbo
+pnpm build | lint | typecheck
+pnpm db:up | db:down | db:reset | db:psql
+
+pnpm --filter @edu/api dev              # API alone, on :3000
+pnpm --filter @edu/api migration:run    # apply migrations
+pnpm --filter @edu/api migration:revert # roll back one
+pnpm --filter @edu/api migration:generate src/database/migrations/<Name>
+pnpm --filter @edu/api seed             # TWO organizations — see below
+pnpm --filter @edu/web dev              # SPA on :5173, proxying /api to :3000
 ```
 
-There is no test runner configured. Before finishing a change, run `npm run typecheck` and `npm run lint`.
+There is no test runner. Before finishing a change run `pnpm turbo run build lint typecheck`;
+all 15 tasks must pass. Postgres must be up (`pnpm db:up`) for anything touching the API.
 
-Supabase migrations in `supabase/migrations/` and edge functions in `supabase/functions/` are applied against a hosted Supabase project (no local Supabase stack / `config.toml`). Migrations are written to be **idempotent and re-runnable** (guarded `CREATE TABLE IF NOT EXISTS`, `DO $$ ... information_schema` column checks, `DROP POLICY IF EXISTS` before `CREATE POLICY`). Follow that style for any new migration.
+## Layout
 
-## Environment
+pnpm workspaces + Turborepo.
 
-`.env` (gitignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Edge functions read `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optional `SMS_*` / Telegram vars from the Supabase function environment.
+| Package | What it is |
+|---|---|
+| `apps/api` | NestJS + TypeORM. Owns all data access and business logic. |
+| `apps/web` | React 18 + Vite SPA. Talks only to `/api`. |
+| `packages/contracts` | `@edu/contracts` — wire types, enums, error codes. Zero runtime deps. |
+| `packages/core` | `@edu/core` — phone + month helpers shared by both sides. |
+| `packages/finance` | `@edu/finance` — the pure billing engine. |
+| `packages/tsconfig`, `packages/eslint-config` | shared config |
 
-## Architecture
+The three code packages build with **tsup** to `dist`. That is not optional: NestJS
+compiles with `tsc`, and consuming raw workspace TypeScript pulls those files under
+`rootDir` and corrupts the output layout.
 
-Single-page React 18 + TypeScript + Vite + Tailwind app. No router — navigation is state in [src/App.tsx](src/App.tsx) (`page` + detail-id state) and [src/components/Layout.tsx](src/components/Layout.tsx). Icons are `lucide-react` only. Import with the `@/` alias (maps to `src/`); do not use deep relative paths. Bolt project (`.bolt/prompt` has the original design brief).
+## The rules that matter
 
-### Multi-tenant model
+**Never inject a raw repository in a service.** Services take `TenantRepositoryFactory`
+and call `.forEntity(X)`. The tenant repository injects `organization_id` into every
+filter and stamps it on every write. `@InjectRepository` outside `src/database` is a
+mistake — the point is that forgetting the filter is not possible, rather than merely
+discouraged.
 
-The app is a registerable platform with three actor kinds, branched in `AppContent` in [src/App.tsx](src/App.tsx):
+**Four layers enforce tenant isolation**, and all four are load-bearing:
+1. `TenantRepository` — scopes reads and writes; its query builder asserts in
+   non-production that the WHERE clause still mentions `organization_id`.
+2. `OrgScopeSubscriber` — refuses any insert/update/delete naming another tenant.
+3. **RLS** — the API connects as `crm_app`, which has neither superuser nor
+   `BYPASSRLS`. A query with no `app.org_id` set returns zero rows.
+4. Composite `(id, organization_id)` foreign keys — cross-tenant row stitching is
+   rejected by the database even as superuser.
 
-1. **Platform admin** (`platform_admins` row) → [src/pages/AdminDashboard.tsx](src/pages/AdminDashboard.tsx). Reviews `registration_requests` and approves them via the `approve-registration` edge function, which creates the `organizations` row, the auth user, the `profiles` row (role `admin`), and default `settings`.
-2. **Organization user** (`profiles` row with `organization_id`) → the CRM. `organization.type === 'private_school'` currently renders a placeholder ([src/pages/PrivateSchool.tsx](src/pages/PrivateSchool.tsx)); `course_center` gets the full CRM (`Dashboard`, `Students`, `Teachers`, `Staff`, `Courses`/"Groups", `Payments`, `Debtors`, `Expenses`, `Settings`).
-3. **Unauthenticated** → `Setup` (only when zero platform admins exist), `Login`, or `Register`.
+**Tenant context is `AsyncLocalStorage`, never `Scope.REQUEST`.** A request-scoped
+provider poisons its whole injection subtree and is unusable from the socket gateway,
+cron jobs and the TypeORM subscriber — which are exactly the places that need it.
 
-**Data isolation is enforced two ways and you must maintain both:**
-- **RLS** on every domain table via `current_user_org_id()` / `is_platform_admin()` SECURITY DEFINER helpers (see [supabase/migrations/20260810195847_add_multi_tenant_platform.sql](supabase/migrations/20260810195847_add_multi_tenant_platform.sql)).
-- **Client-side**: every query filters `.eq('organization_id', organization?.id)` and every insert sets `organization_id: organization?.id`. `organization` comes from `useAuth()`.
+**`TransactionInterceptor` opens one transaction per mutating request** and sets
+`app.org_id` on that connection. Anything that escapes to a pooled connection has no
+`app.org_id` and RLS will return nothing, so tenant-scoped work must use the manager in
+context.
 
-### Auth
+**Pre-tenant lookups use the `admin` DataSource.** `users` is RLS-scoped, but login has
+to find someone by phone before their organization is known. `AuthService`,
+`RefreshTokenService`, chat and the admin module all connect as `crm_admin`.
 
-[src/lib/auth.tsx](src/lib/auth.tsx) — `AuthProvider` / `useAuth()` expose `{ session, profile, organization, isAdmin, loading, signOut, refresh }`. On session change it loads the profile joined to `organizations` and checks `platform_admins` in parallel.
+**Never write an audit row by hand.** Put `@AuditLog({...})` on the handler. The
+interceptor stages it in a per-request buffer that the transaction interceptor flushes
+just before COMMIT, so a rolled-back change cannot leave a log claiming it happened.
 
-Login is **phone-first**: users have no real email. [src/lib/phone.ts](src/lib/phone.ts) `phoneToEmail()` turns digits into `<digits>@educenter.app`, which is the actual Supabase auth email. [src/pages/Login.tsx](src/pages/Login.tsx) accepts either a phone or a literal email. The same `phoneToEmail` logic is duplicated in `approve-registration/index.ts` — keep them in sync.
+## Identity
 
-### Data access patterns
+Phone is the username, normalized by `normalizePhone` from `@edu/core` — client and
+server must produce byte-identical output, which is why it lives in a shared package.
+`901234567`, `998901234567` and `+998 90 123 45 67` all resolve to `+998901234567`.
 
-- No global data layer. Each page component holds its own `useState` + `fetchX` async functions calling `supabase.from(...)`, called from a `useEffect(() => { ... }, [])` on mount and re-called after mutations. [src/hooks/useSupabaseQuery.ts](src/hooks/useSupabaseQuery.ts) is a lightweight alternative used in some places.
-- **Action log**: after create/update/delete of a domain entity, call `logAction({...})` from [src/lib/logger.ts](src/lib/logger.ts) (writes to `action_logs`). Existing call sites pass `entity_type` / `entity_id` / `entity_name` / `action` / `description` — match their phrasing. Note current call sites do not pass `organization_id`; follow the surrounding code.
-- `window.confirm` is used for delete confirmations.
+Org users (`users`) and platform admins (`admins`) are **separate tables**, each owning
+its own credentials. Anything referencing "who" carries an `(actorType, actorId)` pair.
+An admin token has `orgId: null` and does **not** satisfy org routes.
 
-### Payment timeline
+Access + refresh JWTs live in httpOnly cookies. Refresh rotation is persisted with reuse
+detection and a 10-second grace window; the client's single-flight refresh in
+`apps/web/src/api/http.ts` is the other half, and both are required — without them a
+burst of parallel 401s looks like a stolen-token replay and logs the user out.
+`tokenVersion` is the only way to kill a live access token before it expires.
 
-[src/lib/paymentTimeline.ts](src/lib/paymentTimeline.ts) is the core finance logic — pure functions, no I/O. `buildPaymentTimeline()` expands an enrollment into a month-by-month array of `MonthEntry` (paid / partial / unpaid / overdue / upcoming / not_enrolled), applying `student_discounts` (percent or fixed amount, all-months or a specific month) against `individual_monthly_fee` (falls back to `course.monthly_fee`). `summarizeTimeline()` aggregates. `Payments`, `Debtors`, and `StudentDetail` build on this. Month keys are `YYYY-MM` strings; use `getMonthKey` from [src/lib/format.ts](src/lib/format.ts).
+## Money
 
-### Formatting
+`@edu/finance` is pure: no clock, no I/O, no locale. "Now" arrives as `currentMonthKey`
+from `ClockService`, which derives it from `APP_TIMEZONE` — a UTC server and a Tashkent
+browser otherwise disagree about the month for five hours around midnight on the 1st.
 
-[src/lib/format.ts](src/lib/format.ts) — `formatCurrency` renders Uzbek so'm (`uz-UZ`, no decimals, `so'm` suffix). Use these helpers rather than inline `Intl` / `toLocaleDateString`.
+Month arithmetic in `@edu/core` is **string math with no `Date` objects**. The
+pre-rewrite `lastDayOfMonth` built a local-midnight `Date` and called `toISOString()`,
+which rolls back a day east of UTC — every due date was one day early.
 
-### Live chat / notifications
+- `individualMonthlyFee` is **nullable**; `null` means "use the course fee" and `0` is a
+  real full scholarship. Resolve with `??`, never `||`.
+- Every `numeric` column uses `NumericTransformer`. Transformers do **not** apply to
+  `getRawOne`/`getRawMany`, so wrap every aggregate in `toNumber`.
+- `POST /payments/record` decides insert-vs-update itself and takes a row lock
+  (`SELECT … FOR UPDATE`). Recording a payment is a read-modify-write; without the lock
+  concurrent calls silently discard each other's money while returning 201.
+- `payment_method` is validated against the org's `settings.paymentMethods`, not a DB
+  CHECK — the vocabulary is per-organization data.
 
-[src/components/ChatWidget.tsx](src/components/ChatWidget.tsx) talks to the `telegram-chat` edge function, which bridges `chat_threads` / `chat_messages` to a Telegram group (staff reply in Telegram → written back via webhook). [src/hooks/useNotifications.ts](src/hooks/useNotifications.ts) subscribes to `notifications` via Supabase Realtime (`postgres_changes` filtered by `user_id`); rendered by [src/components/NotificationBell.tsx](src/components/NotificationBell.tsx).
+## Seeds and verification
 
-### Shared UI
+`pnpm --filter @edu/api seed` creates **two** organizations on purpose. A single-tenant
+fixture cannot reveal a missing `organization_id` filter, because every row belongs to
+the only tenant. Sign in as one org and walk the pages; anything belonging to the other
+is a bug. Password for every seeded account: `seed-password-123`.
 
-[src/components/ui.tsx](src/components/ui.tsx) exports `Modal`, `Button`, `Badge`, `Input`, `Select`, `Textarea`, `EmptyState`, `Spinner`, `PageHeader`. Use these for any new screen. Design tone (from `.bolt/prompt`): production-quality, not cookie-cutter; sky-blue accent, slate neutrals.
+## Frontend
 
-### Terminology
+React Router, TanStack Query, Socket.io. No token is ever in JavaScript — the cookies are
+httpOnly, and "am I signed in" is whether `GET /auth/me` succeeds.
 
-The UI says "Groups" but the table/type/route is `courses` / `Course`. "Staff" = `profiles` rows (org members); "Teachers" = the separate `teachers` table.
+Query keys live in `src/queries/keys.ts` with the **filter object always last**, so a
+prefix invalidation catches every page and `keepPreviousData` gives flicker-free
+pagination.
+
+The wire format is camelCase, and relations are flattened (`studentName`, `courseName`)
+rather than nested. `CreateXDto` is deliberately not assignable from a response DTO, so
+spreading a row back into an update is a compile error rather than a runtime 400.
+
+## Deployment
+
+`eduway.uz`, on a shared host that also serves other projects — **do not touch them**.
+Caddy (not nginx) fronts everything; the CRM appends one site block and runs its own
+Postgres and API in containers bound to `127.0.0.1`.
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Terminology: the UI says "Groups" but the table/type/route is `courses`/`Course`.
+"Staff" are `users` rows; "Teachers" are the separate `teachers` table.
