@@ -1,0 +1,496 @@
+import type { DateOnly, MonthKey, Timestamp } from './common';
+import type {
+  ActorType,
+  DiscountApplyTo,
+  DiscountType,
+  EnrollmentStatus,
+  ExpenseCategory,
+  Gender,
+  OrgStatus,
+  OrgType,
+  PaymentStatus,
+  PaymentType,
+  RegistrationStatus,
+  StudentStatus,
+  TeacherStatus,
+  UserRole,
+  UserStatus,
+} from './enums';
+
+/**
+ * Wire shapes for the CRM resources.
+ *
+ * Two rules hold throughout this file, and both are load-bearing:
+ *
+ *  1. **camelCase.** The database is snake_case; the API translates. Nothing
+ *     here mirrors a column name.
+ *
+ *  2. **`XDto` and `CreateXDto`/`UpdateXDto` are separate types, and no `XDto`
+ *     is ever assignable to a create/update body.** A response carries `id`,
+ *     `createdAt` and expanded relations; a request body carries none of those.
+ *     The API rejects unknown properties, so `PATCH(/courses/:id, {...course})`
+ *     would 400 at runtime — keeping the types disjoint turns that into a
+ *     compile error instead.
+ *
+ * `organizationId` never appears in a request body either: it comes from the
+ * caller's token, and accepting it from the client would be the tenant boundary
+ * asking to be bypassed.
+ */
+
+// ── Organization ────────────────────────────────────────────────────────────
+
+export interface OrganizationDto {
+  id: string;
+  name: string;
+  type: OrgType;
+  phone: string | null;
+  status: OrgStatus;
+  createdAt: Timestamp;
+}
+
+export interface UpdateOrganizationDto {
+  name?: string;
+  phone?: string | null;
+  status?: OrgStatus;
+}
+
+// ── Identity ────────────────────────────────────────────────────────────────
+
+/** An organization-side user. Was `auth.users` + `profiles`, now one table. */
+export interface UserDto {
+  id: string;
+  phone: string;
+  email: string | null;
+  fullName: string;
+  position: string;
+  role: UserRole;
+  status: UserStatus;
+  officeId: string | null;
+  officeName: string | null;
+  avatarUrl: string | null;
+  mustChangePassword: boolean;
+  lastLoginAt: Timestamp | null;
+  createdAt: Timestamp;
+}
+
+export interface CreateUserDto {
+  phone: string;
+  fullName: string;
+  position: string;
+  role: UserRole;
+  officeId?: string | null;
+  email?: string | null;
+  /** Omit to have the server generate one and return it once. */
+  password?: string;
+}
+
+export interface UpdateUserDto {
+  fullName?: string;
+  position?: string;
+  role?: UserRole;
+  officeId?: string | null;
+  email?: string | null;
+  status?: UserStatus;
+}
+
+/** A platform admin. Separate table, separate credentials, no organization. */
+export interface AdminDto {
+  id: string;
+  phone: string;
+  email: string | null;
+  fullName: string;
+  avatarUrl: string | null;
+  lastLoginAt: Timestamp | null;
+  createdAt: Timestamp;
+}
+
+// ── Office / settings ───────────────────────────────────────────────────────
+
+export interface OfficeDto {
+  id: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: Timestamp;
+}
+
+export interface CreateOfficeDto {
+  name: string;
+  address?: string | null;
+  phone?: string | null;
+  isActive?: boolean;
+}
+
+export type UpdateOfficeDto = Partial<CreateOfficeDto>;
+
+export interface SettingsDto {
+  id: string;
+  paymentMethods: string[];
+  groupLevels: string[];
+  subjects: string[];
+  updatedAt: Timestamp;
+}
+
+/** Idempotent whole-list replacement — one call, not one per array element. */
+export interface UpdateSettingsDto {
+  paymentMethods?: string[];
+  groupLevels?: string[];
+  subjects?: string[];
+}
+
+// ── Student ─────────────────────────────────────────────────────────────────
+
+export interface StudentDto {
+  id: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  dateOfBirth: DateOnly | null;
+  gender: Gender | null;
+  address: string | null;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  status: StudentStatus;
+  notes: string | null;
+  officeId: string | null;
+  officeName: string | null;
+  subjects: string[];
+  createdAt: Timestamp;
+}
+
+export interface CreateStudentDto {
+  firstName: string;
+  lastName: string;
+  email?: string | null;
+  phone?: string | null;
+  dateOfBirth?: DateOnly | null;
+  gender?: Gender | null;
+  address?: string | null;
+  guardianName?: string | null;
+  guardianPhone?: string | null;
+  status?: StudentStatus;
+  notes?: string | null;
+  officeId?: string | null;
+  subjects?: string[];
+}
+
+export type UpdateStudentDto = Partial<CreateStudentDto>;
+
+// ── Teacher ─────────────────────────────────────────────────────────────────
+
+export interface TeacherDto {
+  id: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  subjects: string[];
+  status: TeacherStatus;
+  notes: string | null;
+  createdAt: Timestamp;
+}
+
+export interface CreateTeacherDto {
+  firstName: string;
+  lastName: string;
+  email?: string | null;
+  phone?: string | null;
+  subjects?: string[];
+  status?: TeacherStatus;
+  notes?: string | null;
+}
+
+export type UpdateTeacherDto = Partial<CreateTeacherDto>;
+
+// ── Course (the UI calls these "Groups") ────────────────────────────────────
+
+export interface CourseDto {
+  id: string;
+  name: string;
+  description: string | null;
+  level: string | null;
+  subject: string | null;
+  /** Derived from the teacher relation — never a denormalized column. */
+  teacherId: string | null;
+  teacherName: string | null;
+  schedule: string | null;
+  capacity: number | null;
+  monthlyFee: number;
+  startDate: DateOnly | null;
+  endDate: DateOnly | null;
+  isActive: boolean;
+  officeId: string | null;
+  officeName: string | null;
+  enrolledCount: number;
+  createdAt: Timestamp;
+}
+
+export interface CreateCourseDto {
+  name: string;
+  description?: string | null;
+  level?: string | null;
+  subject?: string | null;
+  teacherId?: string | null;
+  schedule?: string | null;
+  capacity?: number | null;
+  monthlyFee: number;
+  startDate?: DateOnly | null;
+  endDate?: DateOnly | null;
+  isActive?: boolean;
+  officeId?: string | null;
+}
+
+export type UpdateCourseDto = Partial<CreateCourseDto>;
+
+// ── Enrollment ──────────────────────────────────────────────────────────────
+
+export interface EnrollmentDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  courseId: string;
+  courseName: string;
+  enrollmentDate: DateOnly;
+  status: EnrollmentStatus;
+  /**
+   * Null means "use the course fee". It is nullable rather than 0-as-absent so
+   * a genuine zero — a full scholarship — is expressible and stays zero.
+   */
+  individualMonthlyFee: number | null;
+  createdAt: Timestamp;
+}
+
+export interface CreateEnrollmentDto {
+  studentId: string;
+  courseId: string;
+  enrollmentDate: DateOnly;
+  status?: EnrollmentStatus;
+  individualMonthlyFee?: number | null;
+}
+
+export type UpdateEnrollmentDto = Partial<Omit<CreateEnrollmentDto, 'studentId' | 'courseId'>>;
+
+// ── Payment ─────────────────────────────────────────────────────────────────
+
+export interface PaymentDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  courseId: string;
+  courseName: string;
+  amount: number;
+  amountPaid: number;
+  billingMonth: MonthKey;
+  dueDate: DateOnly | null;
+  status: PaymentStatus;
+  paymentType: PaymentType;
+  /** Validated against this organization's configured methods, not a DB enum. */
+  paymentMethod: string | null;
+  paidAt: Timestamp | null;
+  notes: string | null;
+  createdAt: Timestamp;
+}
+
+export interface CreatePaymentDto {
+  studentId: string;
+  courseId: string;
+  amount: number;
+  amountPaid?: number;
+  billingMonth: MonthKey;
+  dueDate?: DateOnly | null;
+  paymentType?: PaymentType;
+  paymentMethod?: string | null;
+  notes?: string | null;
+}
+
+export type UpdatePaymentDto = Partial<Omit<CreatePaymentDto, 'studentId' | 'courseId'>>;
+
+// ── Expense ─────────────────────────────────────────────────────────────────
+
+export interface ExpenseDto {
+  id: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  expenseDate: DateOnly;
+  vendor: string | null;
+  createdAt: Timestamp;
+}
+
+export interface CreateExpenseDto {
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  expenseDate: DateOnly;
+  vendor?: string | null;
+}
+
+export type UpdateExpenseDto = Partial<CreateExpenseDto>;
+
+// ── Discounts ───────────────────────────────────────────────────────────────
+
+export interface DiscountDto {
+  id: string;
+  name: string;
+  description: string | null;
+  type: DiscountType;
+  /** Percent discounts are constrained to 0–100 by the database. */
+  value: number;
+  isActive: boolean;
+  createdAt: Timestamp;
+}
+
+export interface CreateDiscountDto {
+  name: string;
+  description?: string | null;
+  type: DiscountType;
+  value: number;
+  isActive?: boolean;
+}
+
+export type UpdateDiscountDto = Partial<CreateDiscountDto>;
+
+export interface StudentDiscountDto {
+  id: string;
+  studentId: string;
+  courseId: string;
+  discountId: string;
+  discountName: string;
+  discountType: DiscountType;
+  discountValue: number;
+  applyTo: DiscountApplyTo;
+  /** Set when and only when `applyTo === 'specific_month'`. */
+  targetMonth: MonthKey | null;
+  createdAt: Timestamp;
+}
+
+export interface CreateStudentDiscountDto {
+  studentId: string;
+  courseId: string;
+  discountId: string;
+  applyTo: DiscountApplyTo;
+  targetMonth?: MonthKey | null;
+}
+
+// ── Audit log ───────────────────────────────────────────────────────────────
+
+export interface ActionLogDto {
+  id: string;
+  entityType: string;
+  entityId: string | null;
+  entityName: string | null;
+  action: string;
+  description: string;
+  actorType: ActorType | null;
+  actorId: string | null;
+  actorName: string | null;
+  createdAt: Timestamp;
+}
+
+// ── Registration ────────────────────────────────────────────────────────────
+
+export interface RegistrationRequestDto {
+  id: string;
+  orgType: OrgType;
+  orgName: string;
+  fullName: string;
+  phone: string;
+  position: string;
+  status: RegistrationStatus;
+  organizationId: string | null;
+  rejectionReason: string | null;
+  smsStatus: string | null;
+  reviewedAt: Timestamp | null;
+  createdAt: Timestamp;
+}
+
+export interface CreateRegistrationRequestDto {
+  orgType: OrgType;
+  orgName: string;
+  fullName: string;
+  phone: string;
+  position: string;
+}
+
+/**
+ * The approval response is the ONLY place the generated password ever appears.
+ * It is not stored — the old `registration_requests.temp_password` column is
+ * gone — so if the admin loses this response it must be reset, not looked up.
+ */
+export interface ApproveRegistrationResultDto {
+  organization: OrganizationDto;
+  user: UserDto;
+  tempPassword: string;
+  smsDelivered: boolean;
+}
+
+export interface RejectRegistrationDto {
+  reason?: string;
+}
+
+// ── Notifications & chat ────────────────────────────────────────────────────
+
+export interface NotificationDto {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: Timestamp | null;
+  createdAt: Timestamp;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  threadId: string;
+  sender: 'visitor' | 'staff';
+  text: string;
+  createdAt: Timestamp;
+}
+
+export interface ChatThreadDto {
+  id: string;
+  status: 'open' | 'closed';
+  userName: string | null;
+  orgName: string | null;
+  lastMessageAt: Timestamp;
+  createdAt: Timestamp;
+}
+
+// ── Integrations ────────────────────────────────────────────────────────────
+
+/**
+ * What the browser is allowed to know about the Telegram integration.
+ *
+ * The bot token and webhook secret are encrypted at rest and never serialized:
+ * there is deliberately no field for them here, in either direction of reading.
+ * They can only be written.
+ */
+export interface TelegramSettingsDto {
+  configured: boolean;
+  groupChatId: string | null;
+  webhookUrl: string | null;
+}
+
+export interface UpdateTelegramSettingsDto {
+  /** Write-only. Omit to leave the stored token untouched. */
+  botToken?: string;
+  groupChatId?: string;
+}
+
+// ── Search ──────────────────────────────────────────────────────────────────
+
+export interface SearchHitDto {
+  type: 'student' | 'teacher' | 'course' | 'staff';
+  id: string;
+  title: string;
+  subtitle: string | null;
+}
+
+export interface SearchResultsDto {
+  hits: SearchHitDto[];
+}

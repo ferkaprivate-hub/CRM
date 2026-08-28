@@ -1,0 +1,9 @@
+{
+  "extends": "@edu/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true
+  },
+  "include": ["src", "tsup.config.ts"]
+}

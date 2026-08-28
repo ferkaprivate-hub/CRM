@@ -9,7 +9,14 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+build
 *.local
+
+# Turborepo
+.turbo
+
+# TypeScript incremental build info
+*.tsbuildinfo
 
 .vscode/*
 !.vscode/extensions.json
@@ -20,4 +27,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets — .env at any depth. .env.example is committed.
 .env
+.env.*
+!.env.example

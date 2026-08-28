@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "Repo root",
+  "extends": "@edu/tsconfig/base.json"
+}

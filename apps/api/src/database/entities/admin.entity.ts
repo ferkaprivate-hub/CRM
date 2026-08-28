@@ -1,0 +1,39 @@
+import { Column, Entity, Index } from 'typeorm';
+import type { UserStatus } from '@edu/contracts';
+import { TimestampedEntity } from './base.entity';
+
+/**
+ * A platform administrator.
+ *
+ * Deliberately not an `OrgOwnedEntity`: an admin belongs to no organization,
+ * and their JWT carries `orgId: null`. That is what stops an admin token from
+ * implicitly satisfying an org-scoped route, where every tenant filter would
+ * otherwise quietly degrade to `organization_id IS NULL`.
+ */
+@Entity('admins')
+export class Admin extends TimestampedEntity {
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 20 })
+  phone: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  email: string | null;
+
+  @Column({ type: 'text', select: false })
+  passwordHash: string;
+
+  @Column({ type: 'varchar', length: 200 })
+  fullName: string;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  avatarImageId: string | null;
+
+  @Column({ type: 'varchar', length: 20, default: 'active' })
+  status: UserStatus;
+
+  @Column({ type: 'integer', default: 0 })
+  tokenVersion: number;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lastLoginAt: Date | null;
+}
