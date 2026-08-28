@@ -11,7 +11,10 @@ import { RequestContextMiddleware } from './common/middleware/request-context.mi
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { AuditInterceptor } from './common/audit/audit.interceptor';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { SmsModule } from './modules/integrations/sms/sms.module';
+import { VisitsModule } from './modules/visits/visits.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DebtorsModule } from './modules/debtors/debtors.module';
@@ -36,6 +39,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     CommonModule,
     DatabaseModule,
     AuthModule,
+    SmsModule,
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule,
@@ -52,6 +56,8 @@ const isProduction = process.env.NODE_ENV === 'production';
     DebtorsModule,
     DashboardModule,
     SearchModule,
+    AdminModule,
+    VisitsModule,
     ...(isProduction ? [] : [ProbeModule]),
   ],
   providers: [
