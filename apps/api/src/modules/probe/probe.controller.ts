@@ -7,6 +7,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { Public } from '../../common/decorators/public.decorator';
 import { DataSource } from 'typeorm';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { TenantContext } from '../../common/tenant/tenant-context';
@@ -19,6 +20,7 @@ import { Student } from '../../database/entities';
  * Registered only when NODE_ENV is not production, and deleted once the real
  * modules and their two-organization seed exist.
  */
+@Public()
 @Controller('probe')
 export class ProbeController {
   constructor(

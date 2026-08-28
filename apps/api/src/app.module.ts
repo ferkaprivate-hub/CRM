@@ -1,14 +1,16 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { CommonModule } from './common/common.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { CsrfGuard } from './common/guards/csrf.guard';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { TransactionInterceptor } from './common/interceptors/transaction.interceptor';
 import { RequestContextMiddleware } from './common/middleware/request-context.middleware';
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProbeModule } from './modules/probe/probe.module';
 
@@ -19,18 +21,23 @@ const isProduction = process.env.NODE_ENV === 'production';
     ConfigModule,
     CommonModule,
     DatabaseModule,
+    AuthModule,
     EventEmitterModule.forRoot(),
-    // Defaults; per-route limits (login 5/min, registration 3/h) are declared
-    // on their handlers.
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule,
     ...(isProduction ? [] : [ProbeModule]),
   ],
   providers: [
+    // Guard order is significant, and this is the order they run in:
+    //  1. Throttler  — cheapest rejection first; brute force never reaches the
+    //                  password hasher, which is deliberately expensive.
+    //  2. JwtAuthGuard — establishes the principal AND binds the tenant, which
+    //                  the transaction interceptor then reads to set app.org_id.
+    //  3. CsrfGuard  — only meaningful once we know there is a session to abuse.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    // Wraps every mutating request in one transaction and pins app.org_id to
-    // it. Ordered after the guards, which are what put the tenant in context.
     { provide: APP_INTERCEPTOR, useClass: TransactionInterceptor },
   ],
 })
