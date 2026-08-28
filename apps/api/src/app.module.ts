@@ -10,7 +10,16 @@ import { TransactionInterceptor } from './common/interceptors/transaction.interc
 import { RequestContextMiddleware } from './common/middleware/request-context.middleware';
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
+import { AuditInterceptor } from './common/audit/audit.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
+import { CoursesModule } from './modules/courses/courses.module';
+import { EnrollmentsModule } from './modules/enrollments/enrollments.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { OfficesModule } from './modules/offices/offices.module';
+import { SettingsModule } from './modules/settings/settings.module';
+import { StaffModule } from './modules/staff/staff.module';
+import { StudentsModule } from './modules/students/students.module';
+import { TeachersModule } from './modules/teachers/teachers.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProbeModule } from './modules/probe/probe.module';
 
@@ -25,6 +34,14 @@ const isProduction = process.env.NODE_ENV === 'production';
     EventEmitterModule.forRoot(),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule,
+    SettingsModule,
+    OfficesModule,
+    TeachersModule,
+    StudentsModule,
+    CoursesModule,
+    EnrollmentsModule,
+    ExpensesModule,
+    StaffModule,
     ...(isProduction ? [] : [ProbeModule]),
   ],
   providers: [
@@ -38,7 +55,11 @@ const isProduction = process.env.NODE_ENV === 'production';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    // Order matters: TransactionInterceptor is outermost, so it opens the
+    // transaction before AuditInterceptor stages anything and commits after the
+    // buffer is flushed. Registered first = outermost in Nest.
     { provide: APP_INTERCEPTOR, useClass: TransactionInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })
 export class AppModule implements NestModule {

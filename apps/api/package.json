@@ -14,7 +14,8 @@
     "migration:run": "pnpm typeorm migration:run",
     "migration:revert": "pnpm typeorm migration:revert",
     "migration:show": "pnpm typeorm migration:show",
-    "migration:generate": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:generate"
+    "migration:generate": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:generate",
+    "seed": "node -r ts-node/register/transpile-only src/database/seeds/seed.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1119.0",

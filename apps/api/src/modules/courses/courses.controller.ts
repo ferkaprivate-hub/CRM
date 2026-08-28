@@ -1,0 +1,45 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { AuditLog } from '../../common/audit/audit.decorator';
+import { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import type { Course } from '../../database/entities';
+import { CoursesService } from './courses.service';
+import { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+
+const describe = (verb: string) => (c: Course) => ({
+  entityId: c.id,
+  entityName: c.name,
+  description: `${verb} group "${c.name}"`,
+});
+
+@Controller('courses')
+export class CoursesController {
+  constructor(private readonly service: CoursesService) {}
+
+  @Get()
+  list(@Query() query: PaginationQueryDto) {
+    return this.service.list(query);
+  }
+
+  @Get(':id')
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.findOne(id);
+  }
+
+  @Post()
+  @AuditLog({ entityType: 'course', action: 'create', describe: describe('Created') })
+  create(@Body() dto: CreateCourseDto) {
+    return this.service.create(dto);
+  }
+
+  @Patch(':id')
+  @AuditLog({ entityType: 'course', action: 'update', describe: describe('Updated') })
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCourseDto) {
+    return this.service.update(id, dto);
+  }
+
+  @Delete(':id')
+  @AuditLog({ entityType: 'course', action: 'delete', describe: describe('Deleted') })
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.remove(id);
+  }
+}
