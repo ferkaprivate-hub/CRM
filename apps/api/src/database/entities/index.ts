@@ -1,0 +1,99 @@
+/**
+ * The entity registry.
+ *
+ * Listed explicitly rather than discovered by glob: globs resolve differently
+ * under ts-node (`.ts`) and the compiled build (`.js`), and pnpm's isolated
+ * node_modules makes that difference easy to get wrong. An explicit array is
+ * the one form that behaves identically for the Nest app, the TypeORM CLI and
+ * the migration runner.
+ */
+import { ActionLog } from './action-log.entity';
+import { Admin } from './admin.entity';
+import { ChatMessage } from './chat-message.entity';
+import { ChatThread } from './chat-thread.entity';
+import { Course } from './course.entity';
+import { Discount } from './discount.entity';
+import { Enrollment } from './enrollment.entity';
+import { Expense } from './expense.entity';
+import { Notification } from './notification.entity';
+import { Office } from './office.entity';
+import { Organization } from './organization.entity';
+import { PageVisit } from './page-visit.entity';
+import { Payment } from './payment.entity';
+import { RefreshToken } from './refresh-token.entity';
+import { RegistrationRequest } from './registration-request.entity';
+import { Settings } from './settings.entity';
+import { Student } from './student.entity';
+import { StudentDiscount } from './student-discount.entity';
+import { Teacher } from './teacher.entity';
+import { TelegramSettings } from './telegram-settings.entity';
+import { User } from './user.entity';
+
+export * from './base.entity';
+export {
+  ActionLog,
+  Admin,
+  ChatMessage,
+  ChatThread,
+  Course,
+  Discount,
+  Enrollment,
+  Expense,
+  Notification,
+  Office,
+  Organization,
+  PageVisit,
+  Payment,
+  RefreshToken,
+  RegistrationRequest,
+  Settings,
+  Student,
+  StudentDiscount,
+  Teacher,
+  TelegramSettings,
+  User,
+};
+
+export const entities = [
+  ActionLog,
+  Admin,
+  ChatMessage,
+  ChatThread,
+  Course,
+  Discount,
+  Enrollment,
+  Expense,
+  Notification,
+  Office,
+  Organization,
+  PageVisit,
+  Payment,
+  RefreshToken,
+  RegistrationRequest,
+  Settings,
+  Student,
+  StudentDiscount,
+  Teacher,
+  TelegramSettings,
+  User,
+];
+
+/**
+ * Tables that carry `organization_id` and are therefore subject to tenant
+ * scoping, RLS and the composite foreign keys. Kept next to the registry so
+ * the migrations and the runtime guard iterate the same list.
+ */
+export const ORG_OWNED_TABLES = [
+  'action_logs',
+  'courses',
+  'discounts',
+  'enrollments',
+  'expenses',
+  'offices',
+  'payments',
+  'settings',
+  'student_discounts',
+  'students',
+  'teachers',
+  'users',
+] as const;

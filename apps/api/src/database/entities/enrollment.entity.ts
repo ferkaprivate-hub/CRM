@@ -1,0 +1,57 @@
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import type { EnrollmentStatus } from '@edu/contracts';
+import { TimestampedOrgOwnedEntity } from './base.entity';
+import { NumericTransformer } from '../transformers';
+import { Course } from './course.entity';
+import { Student } from './student.entity';
+
+/**
+ * Links a student to a course.
+ *
+ * The old table had NO `organization_id` at all, while the frontend filtered on
+ * one — so its RLS policy could not scope anything and the table was readable
+ * across every tenant. The column is now mandatory, and the composite foreign
+ * keys added in the constraints migration point at `(id, organization_id)` on
+ * both parents, which makes enrolling org A's student into org B's course
+ * impossible at the database level rather than merely discouraged.
+ */
+@Entity('enrollments')
+export class Enrollment extends TimestampedOrgOwnedEntity {
+  @Column({ type: 'uuid' })
+  studentId: string;
+
+  @ManyToOne(() => Student, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'student_id' })
+  student: Student;
+
+  @Column({ type: 'uuid' })
+  courseId: string;
+
+  @ManyToOne(() => Course, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'course_id' })
+  course: Course;
+
+  @Column({ type: 'date' })
+  enrollmentDate: string;
+
+  @Index()
+  @Column({ type: 'varchar', length: 20, default: 'active' })
+  status: EnrollmentStatus;
+
+  /**
+   * Per-student override of `course.monthlyFee`. NULLABLE on purpose.
+   *
+   * The old column was NOT NULL defaulting to 0, and the engine resolved it
+   * with `Number(fee) || course.monthly_fee` — so a legitimate fee of zero (a
+   * full scholarship) was treated as "not set" and the student was billed the
+   * full course fee anyway. Nullable + `??` makes zero expressible.
+   */
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+    transformer: NumericTransformer,
+  })
+  individualMonthlyFee: number | null;
+}

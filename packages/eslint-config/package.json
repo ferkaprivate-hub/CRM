@@ -1,0 +1,23 @@
+{
+  "name": "@edu/eslint-config",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "files": ["base.js", "react.js", "node.js"],
+  "exports": {
+    "./base": "./base.js",
+    "./react": "./react.js",
+    "./node": "./node.js"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.9.1",
+    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
+    "eslint-plugin-react-refresh": "^0.4.11",
+    "globals": "^15.9.0",
+    "typescript-eslint": "^8.3.0"
+  },
+  "peerDependencies": {
+    "eslint": "^9.9.1"
+  }
+}

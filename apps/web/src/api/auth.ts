@@ -1,0 +1,49 @@
+import { http } from './http';
+
+export interface Me {
+  id: string;
+  actorType: 'user' | 'admin';
+  organizationId: string | null;
+  fullName: string;
+  phone: string;
+  mustChangePassword: boolean;
+  avatarUrl: string | null;
+  /** Null for a platform admin, who belongs to no organization. */
+  organization: OrganizationSummary | null;
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  type: 'course_center' | 'private_school';
+  phone: string | null;
+  status: 'active' | 'suspended';
+}
+
+export const authApi = {
+  /**
+   * One request where the old client made two in parallel — the profile joined
+   * to its organization, plus a separate platform-admin lookup.
+   */
+  me: () => http.get<Me>('/auth/me'),
+
+  login: (phone: string, password: string) =>
+    http.post<{ user: Me; csrfToken: string }>('/auth/login', { phone, password }),
+
+  updateMe: (body: { fullName?: string; avatarUrl?: string | null }) =>
+    http.patch<Me>('/auth/me', body),
+
+  logout: () => http.post<void>('/auth/logout'),
+  logoutAll: () => http.post<void>('/auth/logout-all'),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    http.post<void>('/auth/me/password', { currentPassword, newPassword }),
+
+  setup: (body: {
+    phone: string;
+    fullName: string;
+    email?: string;
+    password: string;
+    setupToken?: string;
+  }) => http.post<{ user: Me; csrfToken: string }>('/auth/setup', body),
+};

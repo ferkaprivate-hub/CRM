@@ -1,0 +1,142 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```bash
+pnpm install                 # workspace install (pnpm 11 — npm/yarn will not work)
+pnpm dev                     # every package in watch mode via turbo
+pnpm build | lint | typecheck
+pnpm db:up | db:down | db:reset | db:psql
+
+pnpm --filter @edu/api dev              # API alone, on :3000
+pnpm --filter @edu/api migration:run    # apply migrations
+pnpm --filter @edu/api migration:revert # roll back one
+pnpm --filter @edu/api migration:generate src/database/migrations/<Name>
+pnpm --filter @edu/api seed             # TWO organizations — see below
+pnpm --filter @edu/web dev              # SPA on :5173, proxying /api to :3000
+```
+
+There is no test runner. Before finishing a change run `pnpm turbo run build lint typecheck`;
+all 15 tasks must pass. Postgres must be up (`pnpm db:up`) for anything touching the API.
+
+## Layout
+
+pnpm workspaces + Turborepo.
+
+| Package | What it is |
+|---|---|
+| `apps/api` | NestJS + TypeORM. Owns all data access and business logic. |
+| `apps/web` | React 18 + Vite SPA. Talks only to `/api`. |
+| `packages/contracts` | `@edu/contracts` — wire types, enums, error codes. Zero runtime deps. |
+| `packages/core` | `@edu/core` — phone + month helpers shared by both sides. |
+| `packages/finance` | `@edu/finance` — the pure billing engine. |
+| `packages/tsconfig`, `packages/eslint-config` | shared config |
+
+The three code packages build with **tsup** to `dist`. That is not optional: NestJS
+compiles with `tsc`, and consuming raw workspace TypeScript pulls those files under
+`rootDir` and corrupts the output layout.
+
+## The rules that matter
+
+**Never inject a raw repository in a service.** Services take `TenantRepositoryFactory`
+and call `.forEntity(X)`. The tenant repository injects `organization_id` into every
+filter and stamps it on every write. `@InjectRepository` outside `src/database` is a
+mistake — the point is that forgetting the filter is not possible, rather than merely
+discouraged.
+
+**Four layers enforce tenant isolation**, and all four are load-bearing:
+1. `TenantRepository` — scopes reads and writes; its query builder asserts in
+   non-production that the WHERE clause still mentions `organization_id`.
+2. `OrgScopeSubscriber` — refuses any insert/update/delete naming another tenant.
+3. **RLS** — the API connects as `crm_app`, which has neither superuser nor
+   `BYPASSRLS`. A query with no `app.org_id` set returns zero rows.
+4. Composite `(id, organization_id)` foreign keys — cross-tenant row stitching is
+   rejected by the database even as superuser.
+
+**Tenant context is `AsyncLocalStorage`, never `Scope.REQUEST`.** A request-scoped
+provider poisons its whole injection subtree and is unusable from the socket gateway,
+cron jobs and the TypeORM subscriber — which are exactly the places that need it.
+
+**`TransactionInterceptor` opens one transaction per mutating request** and sets
+`app.org_id` on that connection. Anything that escapes to a pooled connection has no
+`app.org_id` and RLS will return nothing, so tenant-scoped work must use the manager in
+context.
+
+**Pre-tenant lookups use the `admin` DataSource.** `users` is RLS-scoped, but login has
+to find someone by phone before their organization is known. `AuthService`,
+`RefreshTokenService`, chat and the admin module all connect as `crm_admin`.
+
+**Never write an audit row by hand.** Put `@AuditLog({...})` on the handler. The
+interceptor stages it in a per-request buffer that the transaction interceptor flushes
+just before COMMIT, so a rolled-back change cannot leave a log claiming it happened.
+
+## Identity
+
+Phone is the username, normalized by `normalizePhone` from `@edu/core` — client and
+server must produce byte-identical output, which is why it lives in a shared package.
+`901234567`, `998901234567` and `+998 90 123 45 67` all resolve to `+998901234567`.
+
+Org users (`users`) and platform admins (`admins`) are **separate tables**, each owning
+its own credentials. Anything referencing "who" carries an `(actorType, actorId)` pair.
+An admin token has `orgId: null` and does **not** satisfy org routes.
+
+Access + refresh JWTs live in httpOnly cookies. Refresh rotation is persisted with reuse
+detection and a 10-second grace window; the client's single-flight refresh in
+`apps/web/src/api/http.ts` is the other half, and both are required — without them a
+burst of parallel 401s looks like a stolen-token replay and logs the user out.
+`tokenVersion` is the only way to kill a live access token before it expires.
+
+## Money
+
+`@edu/finance` is pure: no clock, no I/O, no locale. "Now" arrives as `currentMonthKey`
+from `ClockService`, which derives it from `APP_TIMEZONE` — a UTC server and a Tashkent
+browser otherwise disagree about the month for five hours around midnight on the 1st.
+
+Month arithmetic in `@edu/core` is **string math with no `Date` objects**. The
+pre-rewrite `lastDayOfMonth` built a local-midnight `Date` and called `toISOString()`,
+which rolls back a day east of UTC — every due date was one day early.
+
+- `individualMonthlyFee` is **nullable**; `null` means "use the course fee" and `0` is a
+  real full scholarship. Resolve with `??`, never `||`.
+- Every `numeric` column uses `NumericTransformer`. Transformers do **not** apply to
+  `getRawOne`/`getRawMany`, so wrap every aggregate in `toNumber`.
+- `POST /payments/record` decides insert-vs-update itself and takes a row lock
+  (`SELECT … FOR UPDATE`). Recording a payment is a read-modify-write; without the lock
+  concurrent calls silently discard each other's money while returning 201.
+- `payment_method` is validated against the org's `settings.paymentMethods`, not a DB
+  CHECK — the vocabulary is per-organization data.
+
+## Seeds and verification
+
+`pnpm --filter @edu/api seed` creates **two** organizations on purpose. A single-tenant
+fixture cannot reveal a missing `organization_id` filter, because every row belongs to
+the only tenant. Sign in as one org and walk the pages; anything belonging to the other
+is a bug. Password for every seeded account: `seed-password-123`.
+
+## Frontend
+
+React Router, TanStack Query, Socket.io. No token is ever in JavaScript — the cookies are
+httpOnly, and "am I signed in" is whether `GET /auth/me` succeeds.
+
+Query keys live in `src/queries/keys.ts` with the **filter object always last**, so a
+prefix invalidation catches every page and `keepPreviousData` gives flicker-free
+pagination.
+
+The wire format is camelCase, and relations are flattened (`studentName`, `courseName`)
+rather than nested. `CreateXDto` is deliberately not assignable from a response DTO, so
+spreading a row back into an update is a compile error rather than a runtime 400.
+
+## Deployment
+
+`eduway.uz`, on a shared host that also serves other projects — **do not touch them**.
+Caddy (not nginx) fronts everything; the CRM appends one site block and runs its own
+Postgres and API in containers bound to `127.0.0.1`.
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Terminology: the UI says "Groups" but the table/type/route is `courses`/`Course`.
+"Staff" are `users` rows; "Teachers" are the separate `teachers` table.

@@ -1,0 +1,25 @@
+import type { ActorType } from '@edu/contracts';
+
+/**
+ * Access token claims.
+ *
+ * `orgId` is null for platform admins, and the admin guard checks `actor`
+ * rather than trusting a route prefix. An admin token must never implicitly
+ * satisfy an org route: every tenant filter would silently degrade to
+ * `organization_id IS NULL` and quietly return nothing (or worse, the wrong
+ * rows) instead of failing.
+ */
+export interface AccessTokenPayload {
+  sub: string;
+  actor: ActorType;
+  orgId: string | null;
+  /** Must equal the principal's stored tokenVersion, or the token is dead. */
+  ver: number;
+}
+
+export interface AuthenticatedPrincipal {
+  id: string;
+  actorType: ActorType;
+  organizationId: string | null;
+  tokenVersion: number;
+}

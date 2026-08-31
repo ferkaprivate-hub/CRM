@@ -1,0 +1,244 @@
+import type {
+  CourseDto,
+  DebtorRowDto,
+  DiscountDto,
+  EnrollmentDto,
+  EnrollmentTimelineDto,
+  ExpenseDto,
+  NotificationDto,
+  OfficeDto,
+  OrganizationDto,
+  PaymentDto,
+  RegistrationRequestDto,
+  SettingsDto,
+  StudentDiscountDto,
+  StudentDto,
+  TeacherDto,
+  UserDto,
+} from '@edu/contracts';
+import { http, qs } from './http';
+
+/**
+ * One thin function per endpoint.
+ *
+ * Plain async functions with no React in them, so they can be called from an
+ * event handler, a loader or a test. The hooks in `queries/` wrap these.
+ */
+
+export interface Paginated<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ListParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+  [key: string]: unknown;
+}
+
+type Row = Record<string, unknown>;
+
+/**
+ * The CRUD shape shared by the collection resources.
+ *
+ * Typed with the response DTO so pages get real field names, while request
+ * bodies stay `unknown` — the create/update shapes are deliberately NOT
+ * assignable from a response, which is what stops a whole row being spread back
+ * into an update.
+ */
+function crud<T>(resource: string) {
+  return {
+    list: (params: ListParams = {}) => http.get<Paginated<T>>(`/${resource}${qs(params)}`),
+    get: (id: string) => http.get<T>(`/${resource}/${id}`),
+    create: (body: unknown) => http.post<T>(`/${resource}`, body),
+    update: (id: string, body: unknown) => http.patch<T>(`/${resource}/${id}`, body),
+    remove: (id: string) => http.delete<T>(`/${resource}/${id}`),
+  };
+}
+
+export const studentsApi = crud<StudentDto>('students');
+export const teachersApi = crud<TeacherDto>('teachers');
+export const coursesApi = crud<CourseDto>('courses');
+export const officesApi = crud<OfficeDto>('offices');
+export const expensesApi = crud<ExpenseDto>('expenses');
+export const enrollmentsApi = crud<EnrollmentDto>('enrollments');
+export const paymentsApi = crud<PaymentDto>('payments');
+export const discountsApi = crud<DiscountDto>('discounts');
+export const studentDiscountsApi = crud<StudentDiscountDto>('student-discounts');
+
+export const staffApi = {
+  ...crud<UserDto>('staff'),
+  /**
+   * Creating a staff member returns the generated password ONCE. It is never
+   * stored: the old schema kept it in plaintext in the database indefinitely.
+   */
+  create: (body: unknown) =>
+    http.post<{ user: UserDto; tempPassword: string }>('/staff', body),
+  resetPassword: (id: string) =>
+    http.post<{ user: UserDto; tempPassword: string }>(`/staff/${id}/reset-password`),
+};
+
+export const settingsApi = {
+  get: () => http.get<SettingsDto>('/settings'),
+  update: (body: unknown) => http.patch<SettingsDto>('/settings', body),
+};
+
+/** The dashboard aggregate. */
+export interface DashboardSummary {
+  monthKey: string;
+  students: { total: number; active: number };
+  enrollments: { active: number };
+  payments: { overdue: number; pending: number };
+  teachers: { active: number };
+  courses: { total: number; active: number };
+  finance: {
+    billedThisMonth: number;
+    collectedThisMonth: number;
+    expensesThisMonth: number;
+    netThisMonth: number;
+    outstanding: number;
+    debtorCount: number;
+  };
+}
+
+/** An organization row in the platform-admin list, with its counts. */
+export interface AdminOrganizationRow extends OrganizationDto {
+  userCount: number;
+  studentCount: number;
+  courseCount: number;
+}
+
+export interface DebtorsResponse {
+  summary: { students: number; entries: number; totalOwed: number };
+  items: DebtorRowDto[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  truncated: boolean;
+}
+
+export const financeApi = {
+  /**
+   * The endpoint that replaced the client's insert-vs-update branching. The
+   * caller names the student, group and month; the server decides whether a row
+   * exists and what the month is worth after discounts.
+   */
+  record: (body: {
+    studentId: string;
+    courseId: string;
+    billingMonth: string;
+    amount: number;
+    paymentMethod?: string;
+    paymentType?: 'monthly' | 'one_time';
+    notes?: string;
+  }) => http.post<PaymentDto>('/payments/record', body),
+
+  markPaid: (id: string, paymentMethod?: string) =>
+    http.post<PaymentDto>(`/payments/${id}/mark-paid`, { paymentMethod }),
+
+  timeline: (params: { studentId?: string; courseId?: string }) =>
+    http.get<EnrollmentTimelineDto[]>(`/payments/timeline${qs(params)}`),
+
+  debtors: (params: {
+    month?: string;
+    all?: boolean;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  } = {}) => http.get<DebtorsResponse>(`/debtors${qs(params)}`),
+
+  dashboard: (officeId?: string) =>
+    http.get<DashboardSummary>(`/dashboard/summary${qs({ officeId })}`),
+  revenueTrend: (months = 6) =>
+    http.get<{ monthKey: string; collected: number; billed: number }[]>(
+      `/dashboard/revenue-trend${qs({ months })}`,
+    ),
+};
+
+export const activityApi = {
+  list: (params: { entityType?: string; entityId?: string; pageSize?: number } = {}) =>
+    http.get<Paginated<Row>>(`/activity${qs(params)}`),
+};
+
+export const searchApi = {
+  query: (q: string) =>
+    http.get<{ kind: string; id: string; title: string; subtitle: string | null }[]>(
+      `/search${qs({ q })}`,
+    ),
+};
+
+export const notificationsApi = {
+  list: (params: ListParams = {}) =>
+    http.get<Paginated<NotificationDto> & { unread: number }>(`/notifications${qs(params)}`),
+  markRead: (id: string) => http.post<void>(`/notifications/${id}/read`),
+  markAllRead: () => http.post<{ updated: number }>('/notifications/read-all'),
+};
+
+export const chatApi = {
+  openThread: (body: {
+    visitorId?: string;
+    visitorName?: string;
+    visitorPhone?: string;
+    userRole?: string;
+  }) => http.post<Row>('/chat/threads', body),
+  messages: (threadId: string) => http.get<Row[]>(`/chat/threads/${threadId}/messages`),
+  send: (threadId: string, text: string) =>
+    http.post<Row>(`/chat/threads/${threadId}/messages`, { text }),
+};
+
+export const adminApi = {
+  stats: () => http.get<Row>('/admin/stats'),
+  visits: (days = 7) =>
+    http.get<{ day: string; visits: number; uniqueVisitors: number }[]>(
+      `/admin/analytics/visits${qs({ days })}`,
+    ),
+  registrations: (params: ListParams = {}) =>
+    http.get<Paginated<RegistrationRequestDto>>(`/admin/registrations${qs(params)}`),
+  approve: (id: string) =>
+    http.post<{
+      organization: OrganizationDto;
+      user: UserDto;
+      tempPassword: string;
+      sms: { status: string };
+    }>(`/admin/registrations/${id}/approve`),
+  reject: (id: string, reason?: string) =>
+    http.post<RegistrationRequestDto>(`/admin/registrations/${id}/reject`, { reason }),
+  organizations: (params: ListParams = {}) =>
+    http.get<Paginated<AdminOrganizationRow>>(`/admin/organizations${qs(params)}`),
+  updateOrganization: (id: string, body: unknown) =>
+    http.patch<OrganizationDto>(`/admin/organizations/${id}`, body),
+  telegram: () => http.get<Row>('/integrations/telegram'),
+  updateTelegram: (body: unknown) => http.patch<Row>('/integrations/telegram', body),
+};
+
+export const publicApi = {
+  bootstrap: () => http.get<{ needsSetup: boolean }>('/auth/bootstrap'),
+  register: (body: {
+    orgType: string;
+    fullName: string;
+    phone: string;
+    position?: string;
+    orgName: string;
+  }) => http.post<Row>('/registrations', body),
+  recordVisit: (path: string, visitorHash?: string) =>
+    http.post<void>('/visits', { path, visitorHash }),
+};
+
+export const filesApi = {
+  upload: (file: File, kind: 'image' | 'document' = 'image', folder = 'uploads') => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return http.upload<{ key: string; url: string; size: number; contentType: string }>(
+      `/files/upload${qs({ kind, folder })}`,
+      fd,
+    );
+  },
+  remove: (key: string) => http.delete<{ deleted: boolean }>(`/files${qs({ key })}`),
+};
