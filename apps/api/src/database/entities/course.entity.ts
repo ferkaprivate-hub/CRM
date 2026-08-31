@@ -1,0 +1,66 @@
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { TimestampedOrgOwnedEntity } from './base.entity';
+import { NumericTransformer } from '../transformers';
+import { Office } from './office.entity';
+import { Teacher } from './teacher.entity';
+
+/**
+ * A course — labelled "Group" throughout the UI.
+ *
+ * The old table also stored a denormalized `teacher_name` alongside
+ * `teacher_id`; renaming a teacher left it stale. It is gone: the name is
+ * derived from the relation when the DTO is built.
+ */
+@Entity('courses')
+export class Course extends TimestampedOrgOwnedEntity {
+  @Column({ type: 'varchar', length: 200 })
+  name: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  level: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  subject: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  teacherId: string | null;
+
+  @ManyToOne(() => Teacher, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'teacher_id' })
+  teacher: Teacher | null;
+
+  @Column({ type: 'text', nullable: true })
+  schedule: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  capacity: number | null;
+
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 0,
+    transformer: NumericTransformer,
+  })
+  monthlyFee: number;
+
+  @Column({ type: 'date', nullable: true })
+  startDate: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  endDate: string | null;
+
+  @Index()
+  @Column({ type: 'boolean', default: true })
+  isActive: boolean;
+
+  @Column({ type: 'uuid', nullable: true })
+  officeId: string | null;
+
+  @ManyToOne(() => Office, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'office_id' })
+  office: Office | null;
+}

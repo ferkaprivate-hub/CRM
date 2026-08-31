@@ -1,0 +1,42 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider } from 'react-router-dom';
+import { AuthProvider } from '@/lib/auth';
+import { SocketProvider } from '@/lib/socket';
+import { ApiError } from '@/api/http';
+import { router } from '@/router/routes';
+
+/**
+ * Query defaults.
+ *
+ * `refetchOnWindowFocus` is off deliberately. This is an internal CRM that
+ * people leave open all day, and the pre-rewrite app never refetched at all —
+ * turning every tab switch into a burst of requests would read as a regression,
+ * not an improvement. Freshness comes from the socket and from explicit
+ * invalidation after mutations instead.
+ */
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      // Never retry an auth or validation failure: the answer will not change,
+      // and retrying only delays the error the user needs to see.
+      retry: (count, error) => {
+        if (error instanceof ApiError && error.status < 500) return false;
+        return count < 2;
+      },
+    },
+  },
+});
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <SocketProvider>
+          <RouterProvider router={router} />
+        </SocketProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}

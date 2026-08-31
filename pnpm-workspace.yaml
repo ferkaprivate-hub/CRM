@@ -1,0 +1,10 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Dependency postinstall scripts are blocked by default. Neither of these needs
+# to run: esbuild's only verifies a platform binary pnpm already installs, and
+# @nestjs/core's only prints a funding message.
+allowBuilds:
+  esbuild: false
+  "@nestjs/core": false

@@ -1,0 +1,12 @@
+{
+  "name": "@edu/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "files": ["base.json", "vite.json", "nest.json"],
+  "exports": {
+    "./base.json": "./base.json",
+    "./vite.json": "./vite.json",
+    "./nest.json": "./nest.json"
+  }
+}
