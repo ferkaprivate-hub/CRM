@@ -201,10 +201,8 @@ pnpm turbo run build lint typecheck        # 15 ta task
 docker build -f apps/api/Dockerfile -t eduway-api:local .
 docker build -f apps/web/Dockerfile -t eduway-web:local .
 
-# Konteyner ichidagi Caddy konfigi (Git Bash'da MSYS_NO_PATHCONV=1 shart,
-# aks holda /etc/... yo'li Windows yo'liga aylanib buziladi)
-MSYS_NO_PATHCONV=1 docker run --rm --entrypoint caddy eduway-web:local \
-  validate --config /etc/caddy/Caddyfile --adapter caddyfile
+# Konteyner ichidagi nginx konfigi
+docker run --rm eduway-web:local nginx -t
 
 docker run --rm -d -p 8080:80 --name eduway-smoke eduway-web:local
 BASE_URL=http://localhost:8080 bash deploy/smoke-test.sh

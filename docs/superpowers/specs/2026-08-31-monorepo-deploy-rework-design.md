@@ -1,15 +1,21 @@
 # Monorepo deploy'ini qayta qurish — dizayn
 
 **Sana:** 2026-08-31
-**Holat:** amalga oshirildi (2026-09-01), **17-bo'limdagi o'zgartirish bilan**
+**Holat:** amalga oshirildi (2026-09-01), **17–19-bo'limlardagi o'zgartirishlar bilan**
 **Namuna:** `ielts-mock` loyihasidagi `.gitlab-ci.yml` + `deploy/` naqshi
 **Bekor qiladi:** `docs/superpowers/specs/2026-08-17-gitlab-ci-caddy-deploy-design.md`
 
-> ⚠️ **8- va 13-bo'limlar eskirgan.** Ular `APP_*` → `.env` render mexanizmini
-> tasvirlaydi; u hech qachon ishga tushmadi. Sirlar serverda qo'lda boshqariladi —
-> **17-bo'limga qarang**. Shuningdek 5-bo'limning 4-bandi (`APP_TIMEZONE`
-> to'qnashuvi) endi faqat tarixiy sabab: `APP_*` renderi yo'q, lekin
-> `APP_TIMEZONE` hamon compose'da qoladi.
+> ⚠️ **Eskirgan bo'limlar — oxiridagi o'zgartirishlarni o'qing:**
+>
+> - **8 va 13** — `APP_*` → `.env` render mexanizmi. U hech qachon ishga
+>   tushmadi; sirlar serverda qo'lda boshqariladi → **17-bo'lim**.
+> - **10**, va 6-bo'limning `Caddyfile.web` qatori — web konteyneri endi
+>   nginx'da → **18-bo'lim**.
+> - **5-bo'limning 4-bandi** (`APP_TIMEZONE` to'qnashuvi) endi faqat tarixiy
+>   sabab: `APP_*` renderi yo'q, lekin `APP_TIMEZONE` hamon compose'da qoladi.
+>
+> 19-bo'lim — shu ish davomida topilgan, deploy'ga tegishli bo'lmagan
+> `nest build` nuqsoni.
 
 ## 1. Nima uchun qayta ko'rilmoqda
 
@@ -611,3 +617,88 @@ Bu ataylab qabul qilingan almashuv, lekin yozib qo'yilishi kerak:
 
 Buning o'rniga olinadigan foyda: sirlar GitLab'da (va uning audit logi, MR
 diff'lari, o'zgaruvchi eksporti) umuman turmaydi.
+
+---
+
+## 18. O'zgartirish — 2026-09-01: web konteyneri nginx'ga o'tdi
+
+**Holat:** amalga oshirildi. 10-bo'lim va 6-bo'limning `Caddyfile.web` haqidagi
+qatori **eskirgan**.
+
+Foydalanuvchi qarori: statik bundle'ni nginx bersin.
+
+| Avval (10-bo'lim) | Endi |
+|---|---|
+| `FROM caddy:2-alpine AS runtime` | `FROM nginx:alpine AS runtime` |
+| `deploy/Caddyfile.web` → `/etc/caddy/Caddyfile` | `apps/web/nginx.conf` → `/etc/nginx/conf.d/default.conf` |
+| bundle `/srv` da | bundle `/usr/share/nginx/html` da |
+| `deploy/Caddyfile.web` mavjud | **o'chirildi** |
+
+Konfig `deploy/` dan `apps/web/` ga ko'chdi: u aynan shu ilovaga tegishli va
+`deploy/` faqat serverga yuboriladigan artefaktlar uchun qoladi.
+
+**Chegara aniqlashtirildi:** CLAUDE.md dagi «Caddy (not nginx)» qoidasi **edge**
+proxy'ga tegishli — u hamon Caddy va Caddy bo'lib qoladi, chunki host'ni boshqa
+loyihalar bilan bo'lishadi. Konteyner ichidagi statik server esa tashqaridan
+ko'rinmaydi, ya'ni nginx bo'lishi bu qoidani buzmaydi.
+
+### `ielts-mock` dagi `nginx.conf` to'g'ridan-to'g'ri ko'chirilmadi
+
+Namuna faylda ikki nuqson bor edi va ikkisi ham smoke-test'ni yiqitardi:
+
+1. **HTML uchun `Cache-Control` yo'q.** Eski Caddy konfigi HTML'ga `no-cache`
+   qo'yardi; usiz brauzerda eski bundle qolib, o'chgan asset nomlarini
+   so'rayverardi. `location /` ga `add_header Cache-Control "no-cache"` qo'shildi.
+2. **`expires 1y` + `add_header Cache-Control` birga.** `expires` o'zining
+   `Cache-Control` ini qo'shadi, ya'ni javobda **ikkita** `Cache-Control`
+   sarlavhasi paydo bo'ladi. `expires` butunlay olib tashlandi va faqat bitta
+   `add_header` qoldirildi — tekshirildi: assetda aynan bitta sarlavha.
+
+Shuningdek `gzip` yoqildi. Markaziy Caddy statik yo'lda `encode` ishlatmaydi
+(11-bo'limga qarang), ya'ni siqish konteyner ichida bo'lishi shart — aks holda
+bundle xom holda ketardi.
+
+`always` bayrog'i ataylab qo'yilmadi: 404 javobga `immutable` yopishtirishning
+ma'nosi yo'q. `add_header` default holda 2xx/3xx (304 ham) javoblarga
+qo'llanadi, ya'ni revalidatsiya to'g'ri ishlaydi.
+
+### Tekshirildi
+
+`nginx -t` o'tdi; smoke-test'ning yettitasi ham o'tdi (SPA fallback, asset
+`public, max-age=31536000, immutable`, HTML `no-cache`); `Accept-Encoding: gzip`
+bilan `Content-Encoding: gzip` qaytdi; assetda `Cache-Control` sarlavhasi aynan bitta.
+
+---
+
+## 19. O'zgartirish — 2026-09-01: `nest build` hech narsa chiqarmaydigan nuqson
+
+Deploy'ga bevosita tegishli emas, lekin shu ish davomida topildi va tuzatildi.
+
+`packages/tsconfig/nest.json` da `incremental: true`, `apps/api/nest-cli.json` da
+`deleteOutDir: true`. Ketma-ketlik quyidagicha edi:
+
+1. `deleteOutDir` `apps/api/dist` ni o'chiradi;
+2. `tsc` yonidagi `tsconfig.tsbuildinfo` ni o'qib «hammasi allaqachon emit
+   qilingan» degan xulosaga keladi;
+3. emit'ni butunlay o'tkazib yuboradi — **exit 0, hech qanday fayl yo'q**.
+
+Ya'ni lokal `pnpm build` API uchun yolg'on muvaffaqiyat berardi va turbo
+`no output files found for task @edu/api#build` deb ogohlantirib turardi. Docker
+build'da muammo ko'rinmasdi: yangi konteynerda `tsbuildinfo` bo'lmaydi.
+
+**Yechim** — `apps/api/tsconfig.json`:
+
+```json
+"tsBuildInfoFile": "./dist/.tsbuildinfo"
+```
+
+Incremental holat `dist` ichiga ko'chdi, ya'ni `deleteOutDir` ikkisini birga
+o'chiradi va kesh o'zi tasvirlayotgan chiqish bilan hech qachon kelishmovchilikka
+tushmaydi.
+
+**Nima uchun `packages/tsconfig/nest.json` da emas:** TypeScript yo'llarni ular
+**yozilgan** konfig fayliga nisbatan hal qiladi. Umumiy faylga yozilsa yo'l
+`packages/tsconfig/dist/.tsbuildinfo` ga chiqib ketardi.
+
+Tekshirildi: ketma-ket uch marta `nest build` — uchalasida ham `dist/main.js`
+paydo bo'ldi, turbo ogohlantirishi yo'qoldi.

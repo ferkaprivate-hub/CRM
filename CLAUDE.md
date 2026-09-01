@@ -131,7 +131,10 @@ spreading a row back into an update is a compile error rather than a runtime 400
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.
-Caddy (not nginx) fronts everything. The central Caddyfile gets one site block per
+**Caddy is the edge, nginx is inside the web container.** The host's shared reverse
+proxy is Caddy and must stay Caddy — other projects depend on it. The static bundle
+is served by nginx inside the `web` image (`apps/web/nginx.conf`), which is invisible
+from outside. The central Caddyfile gets one site block per
 environment and reaches containers by **network alias** over the external `caddy_net`
 network; nothing publishes a host port, so there is no port bookkeeping to collide
 with the other projects.

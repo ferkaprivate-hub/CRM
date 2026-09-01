@@ -18,11 +18,11 @@ RUN pnpm --filter @edu/contracts --filter @edu/core --filter @edu/finance build 
  && pnpm --filter @edu/web build
 
 # ── runtime ─────────────────────────────────────────────────────────────────
-# Caddy, not nginx: the whole deployment is Caddy-fronted and this config
-# already exists. TLS is terminated by the central Caddy on the host, so this
-# one serves plain HTTP on :80 — see deploy/Caddyfile.web for the SPA fallback
-# and the header/try_files ordering trap it works around.
-FROM caddy:2-alpine AS runtime
-COPY deploy/Caddyfile.web /etc/caddy/Caddyfile
-COPY --from=builder /repo/apps/web/dist /srv
+# nginx serves the built bundle. TLS is terminated by the central Caddy on the
+# host, so this listens on plain HTTP :80. The config lives next to the app it
+# serves rather than in deploy/ — see apps/web/nginx.conf for the SPA fallback
+# and the cache headers.
+FROM nginx:alpine AS runtime
+COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

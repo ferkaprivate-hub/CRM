@@ -20,8 +20,8 @@ eduway.uz {
 	@api path /api/* /socket.io/*
 	handle @api {
 		# API javoblari siqilmagan holda keladi — NestJS'da compression yo'q.
-		# Statik tomonda `encode` ATAYLAB yo'q: web konteyneridagi Caddy allaqachon
-		# siqadi va handle bloklari o'zaro istisno, ya'ni ikki marta siqilmaydi.
+		# Statik tomonda `encode` ATAYLAB yo'q: web konteyneridagi nginx allaqachon
+		# gzip qiladi va handle bloklari o'zaro istisno, ya'ni ikki marta siqilmaydi.
 		encode zstd gzip
 		reverse_proxy eduway-api-prod:3000
 	}
