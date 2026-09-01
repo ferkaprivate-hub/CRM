@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Qurilgan konteynerdagi Caddy statik serverini tekshiradi.
+# Qurilgan web konteyneridagi Caddy statik serverini tekshiradi.
 #
-#   docker build --build-arg VITE_SUPABASE_URL=https://example.supabase.co \
-#                --build-arg VITE_SUPABASE_ANON_KEY=dummy -t feruz-web:local .
-#   docker run --rm -d -p 8080:80 --name feruz-smoke feruz-web:local
+#   docker build -f apps/web/Dockerfile -t eduway-web:local .
+#   docker run --rm -d -p 8080:80 --name eduway-smoke eduway-web:local
 #   BASE_URL=http://localhost:8080 bash deploy/smoke-test.sh
-#   docker rm -f feruz-smoke
+#   docker rm -f eduway-smoke
 
 set -uo pipefail
 

@@ -1,4 +1,4 @@
-# The web app is a static bundle; this image only exists to produce it.
+# The web app is a static bundle, served by Caddy on :80.
 FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /repo
@@ -17,6 +17,12 @@ COPY apps/web apps/web
 RUN pnpm --filter @edu/contracts --filter @edu/core --filter @edu/finance build \
  && pnpm --filter @edu/web build
 
-# The output is copied out to the host, where Caddy serves it.
-FROM scratch AS export
-COPY --from=builder /repo/apps/web/dist /
+# ── runtime ─────────────────────────────────────────────────────────────────
+# Caddy, not nginx: the whole deployment is Caddy-fronted and this config
+# already exists. TLS is terminated by the central Caddy on the host, so this
+# one serves plain HTTP on :80 — see deploy/Caddyfile.web for the SPA fallback
+# and the header/try_files ordering trap it works around.
+FROM caddy:2-alpine AS runtime
+COPY deploy/Caddyfile.web /etc/caddy/Caddyfile
+COPY --from=builder /repo/apps/web/dist /srv
+EXPOSE 80
