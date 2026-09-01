@@ -33,9 +33,11 @@ ENV NODE_ENV=production
 
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
+# Migrations ship inside dist: src/database/migrations/index.ts is an explicit
+# static list, so the compiled dist/database/migrations is already complete and
+# correctly ordered. `npm run migration:run:prod` drives it through the typeorm
+# binary, which is a runtime dependency — this stage has no pnpm and no ts-node.
 COPY --from=builder /repo/apps/api/dist ./dist
-# Migrations are run from the compiled output, not ts-node.
-COPY --from=builder /repo/apps/api/src/database/migrations ./src/database/migrations
 
 # Never run as root: a container escape should not land on a privileged user.
 USER node

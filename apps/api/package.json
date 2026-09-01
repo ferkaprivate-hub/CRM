@@ -15,6 +15,8 @@
     "migration:revert": "pnpm typeorm migration:revert",
     "migration:show": "pnpm typeorm migration:show",
     "migration:generate": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:generate",
+    "migration:run:prod": "typeorm migration:run -d dist/database/data-source.js",
+    "migration:revert:prod": "typeorm migration:revert -d dist/database/data-source.js",
     "seed": "node -r ts-node/register/transpile-only src/database/seeds/seed.ts",
     "parity": "node -r ts-node/register/transpile-only src/database/seeds/parity/parity.ts"
   },

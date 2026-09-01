@@ -95,12 +95,19 @@ COPY --from=builder /repo/apps/api/src/database/migrations ./src/database/migrat
 ```bash
 pnpm db:reset
 docker build -f apps/api/Dockerfile -t eduway-api:local .
-docker run --rm \
-  -e DATABASE_MIGRATION_URL=postgres://postgres:postgres@host.docker.internal:5433/crm \
+docker run --rm --network feruz_default \
+  -e DATABASE_MIGRATION_URL=postgres://postgres:postgres@db:5432/crm \
   -e DB_APP_PASSWORD=crm_app \
   -e DB_ADMIN_PASSWORD=crm_admin \
   eduway-api:local npm run migration:run:prod
 ```
+
+Join the compose network and address the database by service name. Do **not** use
+`host.docker.internal:5433`: on some machines a native Postgres on the host shadows
+the published port from inside Docker's network and the run dies with `28P01
+password authentication failed`. Service-name addressing is also the path production
+uses. Confirm the network name with
+`docker inspect edu_crm_db --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'`.
 
 Expected: three migrations execute — `Extensions1787900000000`, `InitialSchema1787905432009`, `Constraints1787905500000` — and the command exits 0.
 
