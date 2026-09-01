@@ -1,55 +1,32 @@
-# feruz CRM — CI/CD
+# eduway CRM — CI/CD
 #
-# Muhitlar:  test  -> `test` branch
-#            prod  -> `main` branch
+# Muhitlar:  test -> `test` branch,  prod -> `main` branch
 #
-# Dizayn: docs/superpowers/specs/2026-08-17-gitlab-ci-caddy-deploy-design.md
-# Runbook: deploy/README.md
+# Dizayn:   docs/superpowers/specs/2026-08-31-monorepo-deploy-rework-design.md
+# Runbook:  deploy/README.md
 
-stages: [build, images, migrate, functions, deploy]
+stages: [build, images, migrate, deploy, rollout]
 
 variables:
-  # Tegda branch nomi SHART. `test` `main` ga merge qilinganda SHA bir xil
-  # bo'ladi, lekin image'lar ichida TURLI Supabase project bake qilingan —
-  # branchsiz teg biri ikkinchisini ustidan yozib yuborardi.
+  # Tegda branch nomi saqlanadi: `test` `main` ga merge qilinganda SHA bir xil
+  # bo'ladi, va rollback paytida qaysi branchdan chiqqani ko'rinib tursin.
+  API_IMAGE: $CI_REGISTRY_IMAGE/api:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA
   WEB_IMAGE: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA
-  WEB_IMAGE_BRANCH_TAG: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH
-  SUPABASE_CLI: "supabase@2"
-
-# ================= YASHIRIN SHABLONLAR =================
-
-.node:
-  image: node:20-bookworm-slim
-  cache:
-    key:
-      files: [package-lock.json]
-    paths: [.npm/]
-  before_script:
-    - npm ci --cache .npm --prefer-offline
 
 # ================= BUILD =================
 
 build:
-  extends: .node
   stage: build
+  # alpine EMAS: @node-rs/argon2 platformaga xos optional dependency orqali
+  # keladi. Dockerfile'lar node:22-alpine da qoladi — u yerda musl build kerak;
+  # bu job esa faqat build/lint/typecheck qiladi, ortiqcha xavf olishi shart emas.
+  image: node:22-bookworm-slim
+  before_script:
+    - corepack enable
+    - pnpm install --frozen-lockfile
   script:
-    - npm run build
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH'
-
-quality:
-  extends: .node
-  stage: build
-  # 2026-08-17 holatiga ko'ra mavjud kodda 12 TS xatosi va 31 eslint xatosi bor
-  # (src/pages/Students.tsx, src/pages/Teachers.tsx va boshqalar). Ularni tuzatish
-  # bu ishning doirasiga kirmaydi. Qarz UI'da ko'rinib tursin, lekin release'ni
-  # to'xtatmasin. Kod tozalangach QUYIDAGI QATORNI O'CHIRING — shunda bu haqiqiy
-  # sifat darvozasiga aylanadi.
-  allow_failure: true
-  script:
-    - npm run typecheck
-    - npm run lint
+    # 15 ta task. allow_failure YO'Q — bu haqiqiy sifat darvozasi.
+    - pnpm turbo run build lint typecheck
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -63,40 +40,23 @@ images:
   services:
     - docker:27-dind
   variables:
-    DOCKER_BUILDKIT: "1"
-    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_BUILDKIT: '1'
+    DOCKER_TLS_CERTDIR: '/certs'
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - |
-      if [ "$CI_COMMIT_BRANCH" = "main" ]; then
-        export SUPABASE_URL="$APP_PROD_SUPABASE_URL"
-        export SUPABASE_ANON_KEY="$APP_PROD_SUPABASE_ANON_KEY"
-      else
-        export SUPABASE_URL="$APP_TEST_SUPABASE_URL"
-        export SUPABASE_ANON_KEY="$APP_TEST_SUPABASE_ANON_KEY"
-      fi
-    - |
-      if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-        echo "Supabase CI o'zgaruvchilari yetishmayapti."
-        echo "Kerak: APP_PROD_SUPABASE_URL / APP_PROD_SUPABASE_ANON_KEY (main)"
-        echo "       APP_TEST_SUPABASE_URL / APP_TEST_SUPABASE_ANON_KEY (test)"
-        echo "Eslatma: Protected o'zgaruvchilar faqat protected branchlarda ko'rinadi."
-        exit 1
-      fi
   script:
-    - |
-      docker build \
-        --build-arg VITE_SUPABASE_URL="$SUPABASE_URL" \
-        --build-arg VITE_SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
-        -t "$WEB_IMAGE" \
-        -t "$WEB_IMAGE_BRANCH_TAG" \
-        .
+    # Build-arg YO'Q. Web bundle'i muhitdan mustaqil: apps/web/src/api/http.ts
+    # da BASE = '/api', va apps/web/src ichida import.meta.env ishlatilmaydi.
+    - docker build -f apps/api/Dockerfile -t "$API_IMAGE" -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_BRANCH" .
+    - docker build -f apps/web/Dockerfile -t "$WEB_IMAGE" -t "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH" .
+    - docker push "$API_IMAGE"
+    - docker push "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_BRANCH"
     - docker push "$WEB_IMAGE"
-    - docker push "$WEB_IMAGE_BRANCH_TAG"
+    - docker push "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH"
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "test"'
 
-# ================= DEPLOY =================
+# ================= YASHIRIN SHABLONLAR =================
 
 .ssh:
   image: alpine:3.20
@@ -107,39 +67,75 @@ images:
     - ssh-keyscan -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
     - export SSHCMD="ssh -i $HOME/.ssh/id_deploy -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
     - export SCPCMD="scp -i $HOME/.ssh/id_deploy -P ${DEPLOY_PORT:-22}"
+    # caddy_net bo'lmasa konteyner proxy ortiga tushmaydi va deploy ma'nosiz.
+    # Tarmoq topilmasa docker non-zero qaytaradi va job shu yerda yiqiladi.
+    - $SSHCMD "docker network inspect caddy_net > /dev/null"
+    - $SSHCMD "mkdir -p $DEPLOY_PATH"
+    - $SCPCMD "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+
+.migrate_base:
+  extends: .ssh
+  stage: migrate
+  script:
+    - env | grep '^APP_' | sed 's/^APP_//' > app.env
+    - echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> app.env
+    - echo "API_IMAGE=$API_IMAGE" >> app.env
+    - echo "WEB_IMAGE=$WEB_IMAGE" >> app.env
+    - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
+    - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull db api && docker compose -f $STACK_FILE up -d db && docker compose -f $STACK_FILE run --rm api npm run migration:run:prod"
 
 .deploy_base:
   extends: .ssh
   stage: deploy
-  # `needs` EMAS, `dependencies`: `needs` stage tartibini chetlab o'tib, deploy'ni
-  # migrate'dan oldin ishga tushirishi mumkin edi. `dependencies` faqat artefakt
-  # uzatishni belgilaydi va stage tartibi saqlanadi.
+  # `needs` EMAS, `dependencies`: `needs` stage tartibini chetlab o'tib
+  # deploy'ni migrate'dan OLDIN ishga tushirishi mumkin edi. `dependencies`
+  # faqat artefakt uzatishni belgilaydi va stage tartibi saqlanadi.
   dependencies: [images]
   script:
-    # caddy_net bo'lmasa deploy ma'nosiz — konteyner proxy ortiga tushmaydi.
-    # Tarmoq topilmasa docker o'zi non-zero qaytaradi va job shu yerda yiqiladi.
-    - $SSHCMD "docker network inspect caddy_net > /dev/null"
-    - $SSHCMD "mkdir -p $DEPLOY_PATH"
-    - $SCPCMD "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
-    # Serverdagi .env — bu SPA uchun runtime siri yo'q, faqat ikki qator.
-    - printf 'COMPOSE_PROJECT_NAME=%s\nWEB_IMAGE=%s\n' "$COMPOSE_PROJECT_NAME" "$WEB_IMAGE" > app.env
+    - env | grep '^APP_' | sed 's/^APP_//' > app.env
+    - echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> app.env
+    - echo "API_IMAGE=$API_IMAGE" >> app.env
+    - echo "WEB_IMAGE=$WEB_IMAGE" >> app.env
     - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull && docker compose -f $STACK_FILE up -d"
-    # Bir haftalik image'lar rollback uchun saqlanadi. `-af` filtrsiz ishlatilsa,
-    # serverdagi IKKINCHI stack'ning rollback image'lari ham o'chib ketardi.
-    - $SSHCMD "docker image prune -af --filter until=168h"
+    # Dangling-only, bir haftalik. `-a` ISHLATMANG: bu host boshqa loyihalarni
+    # ham xizmat qiladi va `-a` ularning rollback image'larini o'chirib yuborardi.
+    - $SSHCMD "docker image prune -f --filter until=168h"
 
-deploy:test:
-  extends: .deploy_base
+.rollout_base:
+  extends: .ssh
+  stage: rollout
+  script:
+    - env | grep '^APP_' | sed 's/^APP_//' > app.env
+    - echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> app.env
+    # Serverda HOZIR ishlayotgan image pinlari saqlanadi: rollout kodni emas,
+    # faqat sirlarni yangilaydi.
+    - $SSHCMD "grep -E '^(API_IMAGE|WEB_IMAGE)=' $DEPLOY_PATH/.env" >> app.env
+    - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
+    - $SSHCMD "cd $DEPLOY_PATH && docker compose -f $STACK_FILE up -d"
+
+# ================= PROD (main) =================
+
+migrate:prod:
+  extends: .migrate_base
   environment:
-    name: testing
-  resource_group: testing
+    name: production
+  resource_group: production
   variables:
-    STACK_FILE: docker-compose.test.yml
-    COMPOSE_PROJECT_NAME: feruz-test
-    DEPLOY_PATH: $DEPLOY_PATH_TEST
+    STACK_FILE: docker-compose.prod.yml
+    COMPOSE_PROJECT_NAME: eduway-prod
+    DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
-    - if: '$CI_COMMIT_BRANCH == "test"'
+    # Migration fayli o'zgarganda AVTOMATIK va bloklovchi: migration yiqilsa
+    # yangi kod eski sxema ustiga chiqmasligi kerak.
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes: [apps/api/src/database/migrations/**/*]
+      when: on_success
+    # Aks holda qo'lda bosiladigan tugma. allow_failure SHART, aks holda
+    # bosilmagan manual job pipeline'ni bloklab qo'yadi.
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
 
 deploy:prod:
   extends: .deploy_base
@@ -148,47 +144,26 @@ deploy:prod:
   resource_group: production
   variables:
     STACK_FILE: docker-compose.prod.yml
-    COMPOSE_PROJECT_NAME: feruz-prod
+    COMPOSE_PROJECT_NAME: eduway-prod
     DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
-# ================= SUPABASE =================
-# CLI SUPABASE_ACCESS_TOKEN va SUPABASE_DB_PASSWORD ni muhitdan o'zi o'qiydi,
-# shuning uchun ular bayroq sifatida uzatilmaydi.
+rollout:prod:
+  extends: .rollout_base
+  environment:
+    name: production
+  resource_group: production
+  variables:
+    STACK_FILE: docker-compose.prod.yml
+    COMPOSE_PROJECT_NAME: eduway-prod
+    DEPLOY_PATH: $DEPLOY_PATH_PROD
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
 
-.supabase:
-  image: node:20-bookworm-slim
-  before_script:
-    - |
-      if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
-        echo "SUPABASE_ACCESS_TOKEN CI o'zgaruvchisi o'rnatilmagan."
-        exit 1
-      fi
-    - |
-      if [ -z "$SUPABASE_PROJECT_REF" ]; then
-        echo "SUPABASE_PROJECT_REF bo'sh — SUPABASE_TEST_PROJECT_REF yoki"
-        echo "SUPABASE_PROD_PROJECT_REF o'rnatilmagan bo'lishi mumkin."
-        exit 1
-      fi
-    - npx --yes $SUPABASE_CLI --version
-
-.migrate_base:
-  extends: .supabase
-  stage: migrate
-  script:
-    - npx --yes $SUPABASE_CLI link --project-ref "$SUPABASE_PROJECT_REF"
-    - npx --yes $SUPABASE_CLI db push
-
-.functions_base:
-  extends: .supabase
-  stage: functions
-  script:
-    # Nomsiz `deploy` barcha funksiyalarni yuboradi va supabase/config.toml
-    # dagi verify_jwt sozlamalarini hisobga oladi.
-    - npx --yes $SUPABASE_CLI functions deploy --project-ref "$SUPABASE_PROJECT_REF"
-
-# --- test muhiti ---
+# ================= TEST (test) =================
 
 migrate:test:
   extends: .migrate_base
@@ -196,64 +171,39 @@ migrate:test:
     name: testing
   resource_group: testing
   variables:
-    SUPABASE_PROJECT_REF: $SUPABASE_TEST_PROJECT_REF
-    SUPABASE_DB_PASSWORD: $SUPABASE_TEST_DB_PASSWORD
+    STACK_FILE: docker-compose.test.yml
+    COMPOSE_PROJECT_NAME: eduway-test
+    DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
-    # Migration fayli o'zgarganda AVTOMATIK va bloklovchi: migration yiqilsa
-    # yangi frontend eski sxema ustiga chiqmasligi kerak.
     - if: '$CI_COMMIT_BRANCH == "test"'
-      changes: [supabase/migrations/**/*]
+      changes: [apps/api/src/database/migrations/**/*]
       when: on_success
-    # Aks holda qo'lda bosiladigan tugma. allow_failure SHART, aks holda
-    # bosilmagan manual job pipeline'ni bloklab qo'yadi.
     - if: '$CI_COMMIT_BRANCH == "test"'
       when: manual
       allow_failure: true
 
-functions:test:
-  extends: .functions_base
+deploy:test:
+  extends: .deploy_base
   environment:
     name: testing
   resource_group: testing
   variables:
-    SUPABASE_PROJECT_REF: $SUPABASE_TEST_PROJECT_REF
+    STACK_FILE: docker-compose.test.yml
+    COMPOSE_PROJECT_NAME: eduway-test
+    DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
-      changes: [supabase/functions/**/*]
-      when: on_success
+
+rollout:test:
+  extends: .rollout_base
+  environment:
+    name: testing
+  resource_group: testing
+  variables:
+    STACK_FILE: docker-compose.test.yml
+    COMPOSE_PROJECT_NAME: eduway-test
+    DEPLOY_PATH: $DEPLOY_PATH_TEST
+  rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
-      when: manual
-      allow_failure: true
-
-# --- prod muhiti ---
-
-migrate:prod:
-  extends: .migrate_base
-  environment:
-    name: production
-  resource_group: production
-  variables:
-    SUPABASE_PROJECT_REF: $SUPABASE_PROD_PROJECT_REF
-    SUPABASE_DB_PASSWORD: $SUPABASE_PROD_DB_PASSWORD
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      changes: [supabase/migrations/**/*]
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      when: manual
-      allow_failure: true
-
-functions:prod:
-  extends: .functions_base
-  environment:
-    name: production
-  resource_group: production
-  variables:
-    SUPABASE_PROJECT_REF: $SUPABASE_PROD_PROJECT_REF
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-      changes: [supabase/functions/**/*]
-      when: on_success
-    - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
       allow_failure: true
