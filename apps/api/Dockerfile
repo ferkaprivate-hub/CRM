@@ -20,6 +20,11 @@ COPY apps/api apps/api
 # corrupts the output layout.
 RUN pnpm --filter @edu/contracts --filter @edu/core --filter @edu/finance build \
  && pnpm --filter @edu/api build \
+ # tsconfig.json puts the incremental state in dist/ so deleteOutDir clears it
+ # with the output. It is build metadata (~550K) and useless at runtime, and it
+ # has to go before the runtime stage COPY — layers are additive, so deleting it
+ # over there would leave it in the image anyway.
+ && rm -f apps/api/dist/.tsbuildinfo \
  # --legacy because the workspace does not use injected dependencies; without
  # it pnpm 10+ refuses to deploy. The result is the same pruned production
  # install, with the @edu/* packages copied in rather than symlinked.

@@ -3,6 +3,14 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
+    // Keep the incremental state INSIDE dist. The shared nest config sets
+    // `incremental: true` and nest-cli sets `deleteOutDir: true`: with the
+    // default `tsconfig.tsbuildinfo` sitting next to this file, wiping dist
+    // left the build info behind, tsc concluded everything was already
+    // emitted, and `nest build` exited 0 having written nothing at all.
+    // Storing it in dist means deleteOutDir clears both together, so the
+    // cache can never disagree with the output it describes.
+    "tsBuildInfoFile": "./dist/.tsbuildinfo",
     "baseUrl": "./",
     "paths": {
       "@/*": ["src/*"]
