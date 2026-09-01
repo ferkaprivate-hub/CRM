@@ -62,13 +62,28 @@ images:
   image: alpine:3.20
   before_script:
     - apk add --no-cache openssh-client
+    # Protected o'zgaruvchi protected BO'LMAGAN branchda umuman berilmaydi.
+    # Bo'sh kalit bilan ssh jimgina parol so'rashga o'tadi va log "Permission
+    # denied (publickey,password)" deb chalg'itadi, shuning uchun shu yerda
+    # aniq xabar bilan to'xtaymiz.
+    - test -n "$SSH_PRIVATE_KEY" || { echo "XATO. SSH_PRIVATE_KEY bosh. Branch protected emas yoki ozgaruvchi kiritilmagan."; exit 1; }
     - eval $(ssh-agent -s)
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    # Yuklangan kalitning OCHIQ yarmi (sir emas). Serverdagi
+    # ~/.ssh/authorized_keys bilan solishtiring - publickey rad etilishining
+    # eng keng tarqalgan sababi aynan shu ikkisining mos kelmasligi.
+    - ssh-add -L
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
     - ssh-keyscan -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
-    - export SSHCMD="ssh -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
-    - export SCPCMD="scp -P ${DEPLOY_PORT:-22}"
+    # BatchMode=yes SHART. Usiz publickey rad etilganda ssh parol so'rashga
+    # tushadi, uch marta "Permission denied, please try again" chiqaradi va
+    # asl sabab log'da ko'rinmay qoladi.
+    - export SSHCMD="ssh -o BatchMode=yes -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
+    - export SCPCMD="scp -o BatchMode=yes -P ${DEPLOY_PORT:-22}"
+    # Birinchi ulanish -v bilan. Autentifikatsiya qaysi bosqichda yiqilgani
+    # (kalit taklif qilindimi, server nimani rad etdi) job log'ida ko'rinadi.
+    - ssh -v -o BatchMode=yes -p "${DEPLOY_PORT:-22}" "$DEPLOY_USER@$DEPLOY_HOST" true
     # caddy_net bo'lmasa konteyner proxy ortiga tushmaydi va deploy ma'nosiz.
     # Tarmoq topilmasa docker non-zero qaytaradi va job shu yerda yiqiladi.
     - $SSHCMD "docker network inspect caddy_net > /dev/null"
@@ -143,7 +158,7 @@ migrate:prod:
   variables:
     STACK_FILE: docker-compose.prod.yml
     COMPOSE_PROJECT_NAME: eduway-prod
-    DEPLOY_PATH: $DEPLOY_PATH_PROD
+    # DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
     # Migration fayli o'zgarganda AVTOMATIK va bloklovchi: migration yiqilsa
     # yangi kod eski sxema ustiga chiqmasligi kerak.
@@ -164,7 +179,7 @@ deploy:prod:
   variables:
     STACK_FILE: docker-compose.prod.yml
     COMPOSE_PROJECT_NAME: eduway-prod
-    DEPLOY_PATH: $DEPLOY_PATH_PROD
+    # DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
@@ -176,7 +191,7 @@ rollout:prod:
   variables:
     STACK_FILE: docker-compose.prod.yml
     COMPOSE_PROJECT_NAME: eduway-prod
-    DEPLOY_PATH: $DEPLOY_PATH_PROD
+    # DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
@@ -192,7 +207,7 @@ migrate:test:
   variables:
     STACK_FILE: docker-compose.test.yml
     COMPOSE_PROJECT_NAME: eduway-test
-    DEPLOY_PATH: $DEPLOY_PATH_TEST
+    # DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
       changes: [apps/api/src/database/migrations/**/*]
@@ -209,7 +224,7 @@ deploy:test:
   variables:
     STACK_FILE: docker-compose.test.yml
     COMPOSE_PROJECT_NAME: eduway-test
-    DEPLOY_PATH: $DEPLOY_PATH_TEST
+    # DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
 
@@ -221,7 +236,7 @@ rollout:test:
   variables:
     STACK_FILE: docker-compose.test.yml
     COMPOSE_PROJECT_NAME: eduway-test
-    DEPLOY_PATH: $DEPLOY_PATH_TEST
+    # DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
       when: manual
