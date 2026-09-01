@@ -67,7 +67,6 @@ images:
   extends: .ssh
   stage: migrate
   script:
-    - $SSHCMD "touch $DEPLOY_PATH/.env"
     - $SSHCMD "sed -i '/^COMPOSE_PROJECT_NAME=/d;/^API_IMAGE=/d;/^WEB_IMAGE=/d' $DEPLOY_PATH/.env"
     - $SSHCMD "printf 'COMPOSE_PROJECT_NAME=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\n' '$COMPOSE_PROJECT_NAME' '$API_IMAGE' '$WEB_IMAGE' >> $DEPLOY_PATH/.env"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull db api && docker compose -f $STACK_FILE up -d db && docker compose -f $STACK_FILE run --rm api npm run migration:run:prod"
@@ -77,7 +76,6 @@ images:
   stage: deploy
   dependencies: [images]
   script:
-    - $SSHCMD "touch $DEPLOY_PATH/.env"
     - $SSHCMD "sed -i '/^COMPOSE_PROJECT_NAME=/d;/^API_IMAGE=/d;/^WEB_IMAGE=/d' $DEPLOY_PATH/.env"
     - $SSHCMD "printf 'COMPOSE_PROJECT_NAME=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\n' '$COMPOSE_PROJECT_NAME' '$API_IMAGE' '$WEB_IMAGE' >> $DEPLOY_PATH/.env"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull && docker compose -f $STACK_FILE up -d"
