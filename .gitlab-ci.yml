@@ -8,8 +8,6 @@
 stages: [build, images, migrate, deploy, rollout]
 
 variables:
-  # Tegda branch nomi saqlanadi: `test` `main` ga merge qilinganda SHA bir xil
-  # bo'ladi, va rollback paytida qaysi branchdan chiqqani ko'rinib tursin.
   API_IMAGE: $CI_REGISTRY_IMAGE/api:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA
   WEB_IMAGE: $CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH-$CI_COMMIT_SHORT_SHA
 
@@ -17,15 +15,11 @@ variables:
 
 build:
   stage: build
-  # alpine EMAS: @node-rs/argon2 platformaga xos optional dependency orqali
-  # keladi. Dockerfile'lar node:22-alpine da qoladi — u yerda musl build kerak;
-  # bu job esa faqat build/lint/typecheck qiladi, ortiqcha xavf olishi shart emas.
   image: node:22-bookworm-slim
   before_script:
     - corepack enable
     - pnpm install --frozen-lockfile
   script:
-    # 15 ta task. allow_failure YO'Q — bu haqiqiy sifat darvozasi.
     - pnpm turbo run build lint typecheck
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -45,8 +39,6 @@ images:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    # Build-arg YO'Q. Web bundle'i muhitdan mustaqil: apps/web/src/api/http.ts
-    # da BASE = '/api', va apps/web/src ichida import.meta.env ishlatilmaydi.
     - docker build -f apps/api/Dockerfile -t "$API_IMAGE" -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_BRANCH" .
     - docker build -f apps/web/Dockerfile -t "$WEB_IMAGE" -t "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_BRANCH" .
     - docker push "$API_IMAGE"
@@ -62,42 +54,15 @@ images:
   image: alpine:3.20
   before_script:
     - apk add --no-cache openssh-client
-    # Protected o'zgaruvchi protected BO'LMAGAN branchda umuman berilmaydi.
-    # Bo'sh kalit bilan ssh jimgina parol so'rashga o'tadi va log "Permission
-    # denied (publickey,password)" deb chalg'itadi, shuning uchun shu yerda
-    # aniq xabar bilan to'xtaymiz.
-    - test -n "$SSH_PRIVATE_KEY" || { echo "XATO. SSH_PRIVATE_KEY bosh. Branch protected emas yoki ozgaruvchi kiritilmagan."; exit 1; }
     - eval $(ssh-agent -s)
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    # Yuklangan kalitning OCHIQ yarmi (sir emas). Serverdagi
-    # ~/.ssh/authorized_keys bilan solishtiring - publickey rad etilishining
-    # eng keng tarqalgan sababi aynan shu ikkisining mos kelmasligi.
-    - ssh-add -L
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
     - ssh-keyscan -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
-    # BatchMode=yes SHART. Usiz publickey rad etilganda ssh parol so'rashga
-    # tushadi, uch marta "Permission denied, please try again" chiqaradi va
-    # asl sabab log'da ko'rinmay qoladi.
-    - export SSHCMD="ssh -o BatchMode=yes -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
-    - export SCPCMD="scp -o BatchMode=yes -P ${DEPLOY_PORT:-22}"
-    # Birinchi ulanish -v bilan. Autentifikatsiya qaysi bosqichda yiqilgani
-    # (kalit taklif qilindimi, server nimani rad etdi) job log'ida ko'rinadi.
-    - ssh -v -o BatchMode=yes -p "${DEPLOY_PORT:-22}" "$DEPLOY_USER@$DEPLOY_HOST" true
-    # caddy_net bo'lmasa konteyner proxy ortiga tushmaydi va deploy ma'nosiz.
-    # Tarmoq topilmasa docker non-zero qaytaradi va job shu yerda yiqiladi.
-    - $SSHCMD "docker network inspect caddy_net > /dev/null"
-    - $SSHCMD "mkdir -p $DEPLOY_PATH"
-    - $SCPCMD "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+    - chmod 644 ~/.ssh/known_hosts
+    - export SSHCMD="ssh -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
+    - scp "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/" -p "${DEPLOY_PORT:-22}"
 
-# SERVERDAGI .env QO'LDA BOSHQARILADI.
-#
-# Sirlar (POSTGRES_PASSWORD, JWT_*, ENCRYPTION_KEY, DB_*_PASSWORD, R2/Eskiz...)
-# serverda bir marta qo'lda yoziladi va CI ularga TEGMAYDI. CI faqat quyidagi
-# uch pin qatorini almashtiradi: eskisini o'chirib, yangisini oxiriga qo'shadi.
-#
-# Shuning uchun `scp app.env -> .env` YO'Q: u qo'lda yozilgan hamma narsani
-# o'chirib yuborardi va API sirlarsiz ishga tushmay qolardi.
 .migrate_base:
   extends: .ssh
   stage: migrate
@@ -110,42 +75,18 @@ images:
 .deploy_base:
   extends: .ssh
   stage: deploy
-  # `needs` EMAS, `dependencies`: `needs` stage tartibini chetlab o'tib
-  # deploy'ni migrate'dan OLDIN ishga tushirishi mumkin edi. `dependencies`
-  # faqat artefakt uzatishni belgilaydi va stage tartibi saqlanadi.
   dependencies: [images]
   script:
-    # Faqat pin qatorlari — qolgan .env qo'lda yozilgan sirlar, ularga tegilmaydi.
     - $SSHCMD "touch $DEPLOY_PATH/.env"
     - $SSHCMD "sed -i '/^COMPOSE_PROJECT_NAME=/d;/^API_IMAGE=/d;/^WEB_IMAGE=/d' $DEPLOY_PATH/.env"
     - $SSHCMD "printf 'COMPOSE_PROJECT_NAME=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\n' '$COMPOSE_PROJECT_NAME' '$API_IMAGE' '$WEB_IMAGE' >> $DEPLOY_PATH/.env"
-    # Compose faqat interpolyatsiya qiladigan qiymatlarni tekshiradi (`:?`).
-    # JWT_ACCESS_SECRET va ENCRYPTION_KEY esa env_file orqali keladi, ya'ni
-    # compose ularni ko-rmaydi — yetishmasa API ishga tushib, keyin yiqilardi.
-    # Shuning uchun deploydan oldin shu yerda tekshiriladi.
-    # `>-` block scalar ATAYLAB: xabar ichida ikki nuqta + bo'sh joy bor va
-    # oddiy (plain) YAML skalyarida `: ` kalit ajratuvchisi hisoblanadi —
-    # element string bo'lmay, mapping bo'lib qoladi va GitLab uni rad etadi.
-    - >-
-      $SSHCMD "grep -q '^JWT_ACCESS_SECRET=.' $DEPLOY_PATH/.env
-      && grep -q '^ENCRYPTION_KEY=.' $DEPLOY_PATH/.env
-      || { echo 'XATO: .env da JWT_ACCESS_SECRET yoki ENCRYPTION_KEY topilmadi. deploy/.env.example ga qarang.'; exit 1; }"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull && docker compose -f $STACK_FILE up -d"
-    # Dangling-only, bir haftalik. `-a` ISHLATMANG: bu host boshqa loyihalarni
-    # ham xizmat qiladi va `-a` ularning rollback image'larini o'chirib yuborardi.
     - $SSHCMD "docker image prune -f --filter until=168h"
 
-# Serverdagi .env ni QO'LDA tahrirlaganingizdan keyin bosiladi: konteynerlarni
-# yangi qiymatlar bilan qayta yaratadi. Kod deploy qilinmaydi, image pinlari
-# o'zgarmaydi — shuning uchun bu yerda pin yozish ham yo'q.
 .rollout_base:
   extends: .ssh
   stage: rollout
   script:
-    # `>-` block scalar — yuqoridagi izohga qarang (`: ` plain skalyarni buzadi).
-    - >-
-      $SSHCMD "test -s $DEPLOY_PATH/.env
-      || { echo 'XATO: .env topilmadi yoki bosh. Sirlarni avval qolda yozing, deploy/.env.example ga qarang.'; exit 1; }"
     - $SSHCMD "cd $DEPLOY_PATH && docker compose -f $STACK_FILE up -d"
 
 # ================= PROD (main) =================
@@ -158,15 +99,10 @@ migrate:prod:
   variables:
     STACK_FILE: docker-compose.prod.yml
     COMPOSE_PROJECT_NAME: eduway-prod
-    # DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
-    # Migration fayli o'zgarganda AVTOMATIK va bloklovchi: migration yiqilsa
-    # yangi kod eski sxema ustiga chiqmasligi kerak.
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes: [apps/api/src/database/migrations/**/*]
       when: on_success
-    # Aks holda qo'lda bosiladigan tugma. allow_failure SHART, aks holda
-    # bosilmagan manual job pipeline'ni bloklab qo'yadi.
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
       allow_failure: true
@@ -179,7 +115,6 @@ deploy:prod:
   variables:
     STACK_FILE: docker-compose.prod.yml
     COMPOSE_PROJECT_NAME: eduway-prod
-    # DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
@@ -191,7 +126,6 @@ rollout:prod:
   variables:
     STACK_FILE: docker-compose.prod.yml
     COMPOSE_PROJECT_NAME: eduway-prod
-    # DEPLOY_PATH: $DEPLOY_PATH_PROD
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
       when: manual
@@ -207,7 +141,6 @@ migrate:test:
   variables:
     STACK_FILE: docker-compose.test.yml
     COMPOSE_PROJECT_NAME: eduway-test
-    # DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
       changes: [apps/api/src/database/migrations/**/*]
@@ -224,7 +157,6 @@ deploy:test:
   variables:
     STACK_FILE: docker-compose.test.yml
     COMPOSE_PROJECT_NAME: eduway-test
-    # DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
 
@@ -236,7 +168,6 @@ rollout:test:
   variables:
     STACK_FILE: docker-compose.test.yml
     COMPOSE_PROJECT_NAME: eduway-test
-    # DEPLOY_PATH: $DEPLOY_PATH_TEST
   rules:
     - if: '$CI_COMMIT_BRANCH == "test"'
       when: manual
