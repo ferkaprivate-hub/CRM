@@ -131,12 +131,19 @@ spreading a row back into an update is a compile error rather than a runtime 400
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.
-Caddy (not nginx) fronts everything; the CRM appends one site block and runs its own
-Postgres and API in containers bound to `127.0.0.1`.
+Caddy (not nginx) fronts everything. The central Caddyfile gets one site block per
+environment and reaches containers by **network alias** over the external `caddy_net`
+network; nothing publishes a host port, so there is no port bookkeeping to collide
+with the other projects.
 
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-```
+Two stacks run side by side, separated by `COMPOSE_PROJECT_NAME` and deploy path:
+`main` → `eduway-prod`, `test` → `eduway-test`. GitLab CI builds both images, pushes
+them to the registry, and deploys over SSH. **The server's `.env` is rendered from
+`APP_*` CI variables on every deploy — never hand-edit it.** Migrations run as their
+own stage before deploy, from compiled output inside the API image
+(`npm run migration:run:prod`); the ts-node `migration:run` works only in development.
+
+Full runbook, including the CI variable list and first-time setup: `deploy/README.md`.
 
 Terminology: the UI says "Groups" but the table/type/route is `courses`/`Course`.
 "Staff" are `users` rows; "Teachers" are the separate `teachers` table.
