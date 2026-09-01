@@ -138,10 +138,20 @@ with the other projects.
 
 Two stacks run side by side, separated by `COMPOSE_PROJECT_NAME` and deploy path:
 `main` → `eduway-prod`, `test` → `eduway-test`. GitLab CI builds both images, pushes
-them to the registry, and deploys over SSH. **The server's `.env` is rendered from
-`APP_*` CI variables on every deploy — never hand-edit it.** Migrations run as their
-own stage before deploy, from compiled output inside the API image
-(`npm run migration:run:prod`); the ts-node `migration:run` works only in development.
+them to the registry, and deploys over SSH.
+
+**Secrets live only on the server.** `$DEPLOY_PATH/.env` is hand-written per
+environment and CI never overwrites it — the deploy job rewrites only three pin
+lines (`COMPOSE_PROJECT_NAME`, `API_IMAGE`, `WEB_IMAGE`) with `sed`, leaving
+everything else in place. Nothing secret is stored in GitLab. To rotate a secret,
+edit `.env` on the server and press the manual `rollout` job, which re-creates the
+containers without shipping code. The deploy job refuses to start a stack whose
+`.env` lacks `JWT_ACCESS_SECRET` or `ENCRYPTION_KEY`, because those arrive via
+`env_file` where compose's own `:?` guards cannot see them.
+
+Migrations run as their own stage before deploy, from compiled output inside the API
+image (`npm run migration:run:prod`); the ts-node `migration:run` works only in
+development.
 
 Full runbook, including the CI variable list and first-time setup: `deploy/README.md`.
 

@@ -73,15 +73,21 @@ images:
     - $SSHCMD "mkdir -p $DEPLOY_PATH"
     - $SCPCMD "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
 
+# SERVERDAGI .env QO'LDA BOSHQARILADI.
+#
+# Sirlar (POSTGRES_PASSWORD, JWT_*, ENCRYPTION_KEY, DB_*_PASSWORD, R2/Eskiz...)
+# serverda bir marta qo'lda yoziladi va CI ularga TEGMAYDI. CI faqat quyidagi
+# uch pin qatorini almashtiradi: eskisini o'chirib, yangisini oxiriga qo'shadi.
+#
+# Shuning uchun `scp app.env -> .env` YO'Q: u qo'lda yozilgan hamma narsani
+# o'chirib yuborardi va API sirlarsiz ishga tushmay qolardi.
 .migrate_base:
   extends: .ssh
   stage: migrate
   script:
-    - env | grep '^APP_' | sed 's/^APP_//' > app.env
-    - echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> app.env
-    - echo "API_IMAGE=$API_IMAGE" >> app.env
-    - echo "WEB_IMAGE=$WEB_IMAGE" >> app.env
-    - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
+    - $SSHCMD "touch $DEPLOY_PATH/.env"
+    - $SSHCMD "sed -i '/^COMPOSE_PROJECT_NAME=/d;/^API_IMAGE=/d;/^WEB_IMAGE=/d' $DEPLOY_PATH/.env"
+    - $SSHCMD "printf 'COMPOSE_PROJECT_NAME=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\n' '$COMPOSE_PROJECT_NAME' '$API_IMAGE' '$WEB_IMAGE' >> $DEPLOY_PATH/.env"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull db api && docker compose -f $STACK_FILE up -d db && docker compose -f $STACK_FILE run --rm api npm run migration:run:prod"
 
 .deploy_base:
@@ -92,26 +98,28 @@ images:
   # faqat artefakt uzatishni belgilaydi va stage tartibi saqlanadi.
   dependencies: [images]
   script:
-    - env | grep '^APP_' | sed 's/^APP_//' > app.env
-    - echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> app.env
-    - echo "API_IMAGE=$API_IMAGE" >> app.env
-    - echo "WEB_IMAGE=$WEB_IMAGE" >> app.env
-    - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
+    # Faqat pin qatorlari — qolgan .env qo'lda yozilgan sirlar, ularga tegilmaydi.
+    - $SSHCMD "touch $DEPLOY_PATH/.env"
+    - $SSHCMD "sed -i '/^COMPOSE_PROJECT_NAME=/d;/^API_IMAGE=/d;/^WEB_IMAGE=/d' $DEPLOY_PATH/.env"
+    - $SSHCMD "printf 'COMPOSE_PROJECT_NAME=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\n' '$COMPOSE_PROJECT_NAME' '$API_IMAGE' '$WEB_IMAGE' >> $DEPLOY_PATH/.env"
+    # Compose faqat interpolyatsiya qiladigan qiymatlarni tekshiradi (`:?`).
+    # JWT_ACCESS_SECRET va ENCRYPTION_KEY esa env_file orqali keladi, ya'ni
+    # compose ularni ko-rmaydi — yetishmasa API ishga tushib, keyin yiqilardi.
+    # Shuning uchun deploydan oldin shu yerda tekshiriladi.
+    - $SSHCMD "grep -q '^JWT_ACCESS_SECRET=.' $DEPLOY_PATH/.env && grep -q '^ENCRYPTION_KEY=.' $DEPLOY_PATH/.env || { echo 'XATO: .env da JWT_ACCESS_SECRET yoki ENCRYPTION_KEY topilmadi. deploy/.env.example ga qarang.'; exit 1; }"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull && docker compose -f $STACK_FILE up -d"
     # Dangling-only, bir haftalik. `-a` ISHLATMANG: bu host boshqa loyihalarni
     # ham xizmat qiladi va `-a` ularning rollback image'larini o'chirib yuborardi.
     - $SSHCMD "docker image prune -f --filter until=168h"
 
+# Serverdagi .env ni QO'LDA tahrirlaganingizdan keyin bosiladi: konteynerlarni
+# yangi qiymatlar bilan qayta yaratadi. Kod deploy qilinmaydi, image pinlari
+# o'zgarmaydi — shuning uchun bu yerda pin yozish ham yo'q.
 .rollout_base:
   extends: .ssh
   stage: rollout
   script:
-    - env | grep '^APP_' | sed 's/^APP_//' > app.env
-    - echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >> app.env
-    # Serverda HOZIR ishlayotgan image pinlari saqlanadi: rollout kodni emas,
-    # faqat sirlarni yangilaydi.
-    - $SSHCMD "grep -E '^(API_IMAGE|WEB_IMAGE)=' $DEPLOY_PATH/.env" >> app.env
-    - $SCPCMD app.env "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/.env"
+    - $SSHCMD "test -s $DEPLOY_PATH/.env || { echo 'XATO: .env topilmadi yoki bosh. Sirlar avval qolda yozilishi kerak — deploy/.env.example ga qarang.'; exit 1; }"
     - $SSHCMD "cd $DEPLOY_PATH && docker compose -f $STACK_FILE up -d"
 
 # ================= PROD (main) =================

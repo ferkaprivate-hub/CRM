@@ -50,10 +50,15 @@ xizmat qiladi va unda allaqachon boshqa Postgres 5432 da turadi.
 4. **GitLab.** Pastdagi o'zgaruvchilarni kiriting va `main` bilan `test` ni
    **protected branch** qiling — aks holda protected o'zgaruvchilar joblarga
    ko'rinmaydi.
-5. **Birinchi deploy.** `test` ga push qiling. `migrate:test` yangi bazada uchala
+5. **Sirlar.** Har bir muhit papkasida `.env` ni **qo'lda** yozing —
+   "Sirlar" bo'limiga qarang. Bu qadamni o'tkazib yuborsangiz birinchi deploy
+   ataylab yiqiladi (`.env topilmadi`), chunki sirlarsiz konteyner
+   ko'tarilmasligi kerak.
+6. **Birinchi deploy.** `test` ga push qiling. `migrate:test` yangi bazada uchala
    migration'ni qo'llaydi va `crm_app` / `crm_admin` rollarini yaratadi.
-6. **Birinchi platform admin.** `SETUP_TOKEN` bilan `POST /auth/setup`.
-7. Tekshirib bo'lgach `main` ga merge qiling.
+7. **Birinchi platform admin.** `SETUP_TOKEN` bilan `POST /auth/setup`.
+8. Tekshirib bo'lgach `main` ga merge qiling. Prod papkasida ham 5-qadamni
+   takrorlashni unutmang — test va prod `.env` fayllari alohida.
 
 ## GitLab CI/CD Variables
 
@@ -76,37 +81,70 @@ bir xil bo'lsa ikkala stack bir-birining `.env` faylini ustidan yozadi.
 SSH host kaliti deploy paytida `ssh-keyscan` bilan olinadi, oldindan kiritish
 shart emas.
 
-### `APP_*` → serverdagi `.env`
+Sirlar GitLab'da **saqlanmaydi** — pastdagi "Sirlar" bo'limiga qarang.
 
-Deploy job `env | grep '^APP_' | sed 's/^APP_//'` bilan render qiladi, ya'ni
-`APP_JWT_ACCESS_SECRET` serverga `JWT_ACCESS_SECRET` bo'lib tushadi.
+`CI_REGISTRY*` o'zgaruvchilarini GitLab avtomatik beradi.
+
+## Sirlar — serverda qo'lda
+
+Serverdagi `$DEPLOY_PATH/.env` **qo'lda** yoziladi. CI unga tegmaydi; u faqat
+uchta pin qatorini (`COMPOSE_PROJECT_NAME`, `API_IMAGE`, `WEB_IMAGE`) har deployda
+almashtiradi — eskisini `sed` bilan o'chirib, yangisini oxiriga qo'shadi. Qolgan
+hamma qator o'z joyida qoladi.
+
 To'liq ro'yxat va izohlar: `deploy/.env.example`.
 
-**Har birini environment bo'yicha scope qiling** (`production` / `testing`) — shu
-tarzda bitta nom ikki muhitda turli qiymatga ega bo'ladi. Aynan shuning uchun har
-bir job `environment:` beradi; bu faqat UI uchun emas.
+### Birinchi marta
 
-Majburiylari: `APP_POSTGRES_PASSWORD`, `APP_DB_APP_PASSWORD`,
-`APP_DB_ADMIN_PASSWORD`, `APP_JWT_ACCESS_SECRET`, `APP_JWT_REFRESH_SECRET`,
-`APP_ENCRYPTION_KEY` (aynan 64 hex), `APP_COOKIE_SECURE=true`.
+Har bir muhit uchun alohida (`/opt/eduway-prod` va `/opt/eduway-test`), **birinchi
+deploydan oldin**:
 
-`APP_COOKIE_SECURE` `true` bo'lmasa API prod'da umuman ishga tushmaydi
+```bash
+scp deploy/.env.example deploy@<server>:/opt/eduway-prod/.env
+ssh deploy@<server>
+chmod 600 /opt/eduway-prod/.env
+nano /opt/eduway-prod/.env          # change-me larni almashtiring
+
+# Sir generatsiya qilish:
+openssl rand -base64 48             # JWT_ACCESS_SECRET, JWT_REFRESH_SECRET
+openssl rand -hex 32                # ENCRYPTION_KEY — aynan 64 hex belgi
+```
+
+Majburiylari: `POSTGRES_PASSWORD`, `DB_APP_PASSWORD`, `DB_ADMIN_PASSWORD`,
+`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `COOKIE_SECURE=true`.
+
+`COOKIE_SECURE` `true` bo'lmasa API prod'da umuman ishga tushmaydi
 (`apps/api/src/config/env.ts:110`).
-
-`APP_TIMEZONE` **kiritilmaydi** — u compose'ning `environment` blokida turadi.
-`sed 's/^APP_//'` uni `TIMEZONE` ga aylantirib yuborardi.
 
 R2, Cloudflare Images va Eskiz guruhlari **all-or-none**: yarim to'ldirilgan guruh
 API'ni ishga tushmasligiga olib keladi. Guruhni butunlay bo'sh qoldirish — to'g'ri
 variant.
 
-`CI_REGISTRY*` o'zgaruvchilarini GitLab avtomatik beradi.
+`APP_TIMEZONE` `.env` ga **yozilmaydi** — u compose'ning `environment` blokida.
+
+### Nima uchun deploy job tekshiradi
+
+`deploy` job ko'tarishdan oldin `.env` da `JWT_ACCESS_SECRET` va
+`ENCRYPTION_KEY` borligini tekshiradi va topmasa **yiqiladi**. Sabab: compose
+faqat o'zi interpolyatsiya qiladigan qiymatlarni (`${POSTGRES_PASSWORD:?}` va
+hokazo) tekshira oladi; qolgan sirlar `env_file` orqali konteynerga kiradi va
+compose ularni ko'rmaydi. Tekshiruv bo'lmasa konteyner ko'tarilib, keyin env
+validatsiyasida yiqilar edi — xato esa CI'da emas, konteyner logida qolardi.
 
 ## Sirni almashtirish (kodni qayta deploy qilmasdan)
 
-GitLab'da `APP_*` qiymatini yangilang, so'ng `rollout:prod` (yoki `rollout:test`)
-job'ini qo'lda bosing. U `.env` ni qaytadan render qiladi, lekin serverda hozir
-ishlayotgan `API_IMAGE` / `WEB_IMAGE` pinlarini saqlab qoladi.
+1. Serverda `.env` ni tahrirlang:
+   ```bash
+   ssh deploy@<server>
+   nano /opt/eduway-prod/.env
+   ```
+2. GitLab'da `rollout:prod` (yoki `rollout:test`) job'ini qo'lda bosing.
+
+`rollout` faqat `docker compose up -d` qiladi: konteynerlar yangi qiymatlar bilan
+qayta yaratiladi, kod va image pinlari o'zgarmaydi.
+
+`docker compose restart` **emas** — u konteynerni qayta yaratmaydi, ya'ni yangi
+env o'qilmaydi va o'zgarish hech qanday ta'sir ko'rsatmaydi.
 
 ## Rollback
 

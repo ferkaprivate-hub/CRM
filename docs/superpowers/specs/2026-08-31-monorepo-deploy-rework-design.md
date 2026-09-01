@@ -1,9 +1,15 @@
 # Monorepo deploy'ini qayta qurish — dizayn
 
 **Sana:** 2026-08-31
-**Holat:** tasdiqlangan, implementation plan kutilmoqda
+**Holat:** amalga oshirildi (2026-09-01), **17-bo'limdagi o'zgartirish bilan**
 **Namuna:** `ielts-mock` loyihasidagi `.gitlab-ci.yml` + `deploy/` naqshi
 **Bekor qiladi:** `docs/superpowers/specs/2026-08-17-gitlab-ci-caddy-deploy-design.md`
+
+> ⚠️ **8- va 13-bo'limlar eskirgan.** Ular `APP_*` → `.env` render mexanizmini
+> tasvirlaydi; u hech qachon ishga tushmadi. Sirlar serverda qo'lda boshqariladi —
+> **17-bo'limga qarang**. Shuningdek 5-bo'limning 4-bandi (`APP_TIMEZONE`
+> to'qnashuvi) endi faqat tarixiy sabab: `APP_*` renderi yo'q, lekin
+> `APP_TIMEZONE` hamon compose'da qoladi.
 
 ## 1. Nima uchun qayta ko'rilmoqda
 
@@ -539,3 +545,69 @@ tushirish `test` branchda bo'ladi.
   `caddy-site.example` da namuna sifatida, haqiqiy nom serverdagi markaziy
   Caddyfile'da beriladi va boshqa bo'lsa CI o'zgarmaydi.
 - Deploy foydalanuvchisi `docker` guruhida; `main` va `test` protected branch.
+
+---
+
+## 17. O'zgartirish — 2026-09-01: sirlar serverda qo'lda
+
+**Holat:** amalga oshirildi. 8- va 13-bo'limlardagi `APP_*` mexanizmi **bekor
+qilindi**.
+
+Foydalanuvchi qarori: sirlar GitLab'da umuman saqlanmaydi, serverda qo'lda
+yoziladi. Ya'ni 1-bo'limda "qaytarilishi kerak" deb yozilgan `APP_*` → `.env`
+render mexanizmi hech qachon ishga tushmadi.
+
+### Nima o'zgardi
+
+| Avval (8-bo'lim) | Endi |
+|---|---|
+| `env \| grep '^APP_' \| sed 's/^APP_//' > app.env` | yo'q |
+| `scp app.env … :$DEPLOY_PATH/.env` — faylni **ustidan yozadi** | yo'q |
+| ~15 ta `APP_*` GitLab o'zgaruvchisi, environment bo'yicha scope | yo'q |
+| `.env` butunlay CI'ga tegishli | `.env` **qo'lda**, CI faqat 3 pin qatorini almashtiradi |
+
+CI endi `.env` ni ustidan yozmaydi, balki joyida tahrirlaydi:
+
+```sh
+$SSHCMD "touch $DEPLOY_PATH/.env"
+$SSHCMD "sed -i '/^COMPOSE_PROJECT_NAME=/d;/^API_IMAGE=/d;/^WEB_IMAGE=/d' $DEPLOY_PATH/.env"
+$SSHCMD "printf 'COMPOSE_PROJECT_NAME=%s\nAPI_IMAGE=%s\nWEB_IMAGE=%s\n' … >> $DEPLOY_PATH/.env"
+```
+
+### Nima uchun `scp` ni ham olib tashlash SHART edi
+
+`env | grep` qatorini yolg'iz o'chirish yetarli emas: `scp app.env → .env` joyida
+qolsa, CI har deployda qo'lda yozilgan sirlarni uch qatorlik fayl bilan
+almashtirib yuborardi va API `JWT_ACCESS_SECRET` topmay ishga tushmasdi. Ikkisi
+bitta mexanizmning ikki yarmi.
+
+### `rollout` ning ma'nosi o'zgardi
+
+Avval: `.env` ni CI o'zgaruvchilaridan qayta render qilib, image pinlarini saqlab
+qolardi. Endi sirlar CI'da yo'q, ya'ni render qiladigan narsa ham yo'q — `rollout`
+shunchaki `docker compose up -d` qiladi. Ish tartibi: serverda `.env` ni qo'lda
+tahrirlang, so'ng `rollout` ni bosing. (`restart` emas — u konteynerni qayta
+yaratmaydi, ya'ni yangi env o'qilmaydi.)
+
+### Qo'shilgan himoya
+
+Compose faqat o'zi interpolyatsiya qiladigan qiymatlarni `:?` bilan tekshiradi.
+`JWT_ACCESS_SECRET` va `ENCRYPTION_KEY` esa `env_file` orqali keladi va compose
+ularni ko'rmaydi — yetishsa konteyner ko'tarilib, keyin env validatsiyasida
+yiqilardi va xato CI'da emas, konteyner logida qolardi. Shu sababli `deploy` job
+ko'tarishdan oldin ikkisini `grep` bilan tekshiradi; `rollout` esa `.env` ning
+o'zi bor va bo'sh emasligini tekshiradi.
+
+### Nimasi yomonlashdi
+
+Bu ataylab qabul qilingan almashuv, lekin yozib qo'yilishi kerak:
+
+- Sirlar endi versiyalanmaydi va markazlashtirilmagan — yangi serverga ko'chishda
+  ular qo'lda ko'chiriladi (5-bo'lim, "Yangi serverga ko'chish" shuni hisobga
+  olishi kerak).
+- Sirni almashtirish ikki qadamli va qo'lda: SSH + rollout. Avvalgi variantda
+  GitLab UI'da qiymatni o'zgartirib rollout bosish kifoya edi.
+- Faqat serverga kirish huquqi bo'lgan odam sirni yangilay oladi.
+
+Buning o'rniga olinadigan foyda: sirlar GitLab'da (va uning audit logi, MR
+diff'lari, o'zgaruvchi eksporti) umuman turmaydi.
