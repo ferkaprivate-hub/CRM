@@ -62,11 +62,13 @@ images:
   image: alpine:3.20
   before_script:
     - apk add --no-cache openssh-client
-    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
-    - printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
     - ssh-keyscan -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
-    - export SSHCMD="ssh -i $HOME/.ssh/id_deploy -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
-    - export SCPCMD="scp -i $HOME/.ssh/id_deploy -P ${DEPLOY_PORT:-22}"
+    - export SSHCMD="ssh -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
+    - export SCPCMD="scp -P ${DEPLOY_PORT:-22}"
     # caddy_net bo'lmasa konteyner proxy ortiga tushmaydi va deploy ma'nosiz.
     # Tarmoq topilmasa docker non-zero qaytaradi va job shu yerda yiqiladi.
     - $SSHCMD "docker network inspect caddy_net > /dev/null"
