@@ -106,7 +106,13 @@ images:
     # JWT_ACCESS_SECRET va ENCRYPTION_KEY esa env_file orqali keladi, ya'ni
     # compose ularni ko-rmaydi — yetishmasa API ishga tushib, keyin yiqilardi.
     # Shuning uchun deploydan oldin shu yerda tekshiriladi.
-    - $SSHCMD "grep -q '^JWT_ACCESS_SECRET=.' $DEPLOY_PATH/.env && grep -q '^ENCRYPTION_KEY=.' $DEPLOY_PATH/.env || { echo 'XATO: .env da JWT_ACCESS_SECRET yoki ENCRYPTION_KEY topilmadi. deploy/.env.example ga qarang.'; exit 1; }"
+    # `>-` block scalar ATAYLAB: xabar ichida ikki nuqta + bo'sh joy bor va
+    # oddiy (plain) YAML skalyarida `: ` kalit ajratuvchisi hisoblanadi —
+    # element string bo'lmay, mapping bo'lib qoladi va GitLab uni rad etadi.
+    - >-
+      $SSHCMD "grep -q '^JWT_ACCESS_SECRET=.' $DEPLOY_PATH/.env
+      && grep -q '^ENCRYPTION_KEY=.' $DEPLOY_PATH/.env
+      || { echo 'XATO: .env da JWT_ACCESS_SECRET yoki ENCRYPTION_KEY topilmadi. deploy/.env.example ga qarang.'; exit 1; }"
     - $SSHCMD "cd $DEPLOY_PATH && echo '$CI_REGISTRY_PASSWORD' | docker login -u '$CI_REGISTRY_USER' --password-stdin $CI_REGISTRY && docker compose -f $STACK_FILE pull && docker compose -f $STACK_FILE up -d"
     # Dangling-only, bir haftalik. `-a` ISHLATMANG: bu host boshqa loyihalarni
     # ham xizmat qiladi va `-a` ularning rollback image'larini o'chirib yuborardi.
@@ -119,7 +125,10 @@ images:
   extends: .ssh
   stage: rollout
   script:
-    - $SSHCMD "test -s $DEPLOY_PATH/.env || { echo 'XATO: .env topilmadi yoki bosh. Sirlar avval qolda yozilishi kerak — deploy/.env.example ga qarang.'; exit 1; }"
+    # `>-` block scalar — yuqoridagi izohga qarang (`: ` plain skalyarni buzadi).
+    - >-
+      $SSHCMD "test -s $DEPLOY_PATH/.env
+      || { echo 'XATO: .env topilmadi yoki bosh. Sirlarni avval qolda yozing, deploy/.env.example ga qarang.'; exit 1; }"
     - $SSHCMD "cd $DEPLOY_PATH && docker compose -f $STACK_FILE up -d"
 
 # ================= PROD (main) =================
