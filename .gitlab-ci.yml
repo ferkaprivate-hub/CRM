@@ -61,7 +61,7 @@ images:
     - ssh-keyscan -p "${DEPLOY_PORT:-22}" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
     - chmod 644 ~/.ssh/known_hosts
     - export SSHCMD="ssh -p ${DEPLOY_PORT:-22} $DEPLOY_USER@$DEPLOY_HOST"
-    - scp -p "${DEPLOY_PORT:-22}" "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+    - scp -P "${DEPLOY_PORT:-22}" "deploy/$STACK_FILE" "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
 
 .migrate_base:
   extends: .ssh
