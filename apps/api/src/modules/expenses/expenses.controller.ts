@@ -28,19 +28,19 @@ export class ExpensesController {
 
   @Post()
   @AuditLog({ entityType: 'expense', action: 'create', describe: describe('Created') })
-  create(@Body() dto: CreateExpenseDto) {
-    return this.service.create(dto);
+  async create(@Body() dto: CreateExpenseDto) {
+    return toExpenseDto(await this.service.create(dto));
   }
 
   @Patch(':id')
   @AuditLog({ entityType: 'expense', action: 'update', describe: describe('Updated') })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateExpenseDto) {
-    return this.service.update(id, dto);
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateExpenseDto) {
+    return toExpenseDto(await this.service.update(id, dto));
   }
 
   @Delete(':id')
   @AuditLog({ entityType: 'expense', action: 'delete', describe: describe('Deleted') })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    return toExpenseDto(await this.service.remove(id));
   }
 }
