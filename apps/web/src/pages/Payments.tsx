@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { paymentsApi } from '@/api/resources';
-import { useCourses, useMarkPaid, usePayments, useSettings, useStudents } from '@/queries/hooks';
-import { qk } from '@/queries/keys';
+import { useCourses, useMarkPaid, usePayments, useRefresh, useSettings, useStudents } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatMonth, getMonthKey, getMonthLabel, formatDate } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
@@ -23,7 +22,6 @@ const emptyForm = {
 };
 
 export function Payments() {
-  const client = useQueryClient();
   const { data: paymentData, isLoading: loading } = usePayments({ pageSize: 100 });
   const payments = paymentData?.items ?? [];
   const { data: studentData } = useStudents({ status: 'active', pageSize: 100 });
@@ -32,7 +30,7 @@ export function Payments() {
   const courses = courseData?.items ?? [];
   const { data: settings } = useSettings();
   const markPaid = useMarkPaid();
-  const refresh = () => client.invalidateQueries({ queryKey: qk.payments.all });
+  const refresh = useRefresh(FINANCE_KEYS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');

@@ -124,6 +124,19 @@ Query keys live in `src/queries/keys.ts` with the **filter object always last**,
 prefix invalidation catches every page and `keepPreviousData` gives flicker-free
 pagination.
 
+**Nothing on screen may need a manual reload.** Every write goes through
+`useRefresh(KEYS)` with a module-level key list — `FINANCE_KEYS` for anything that
+moves money or the roster — never a hand-rolled one-key `invalidateQueries`, because
+a payment also changes debtors and the dashboard. Detail panels are one query keyed
+`qk.students.detail(id)` / `qk.courses.detail(id)`, deliberately *inside* their
+resource family, so the list page's invalidation refreshes the open panel too; a
+panel holding its rows in `useState` cannot see an edit made in the list modal
+behind it.
+
+`signOut` writes `null` into the session query before dropping the rest of the cache.
+`queryClient.clear()` alone does not notify components already observing a query, so
+the route guard kept seeing a signed-in user and stayed on the page.
+
 The wire format is camelCase, and relations are flattened (`studentName`, `courseName`)
 rather than nested. `CreateXDto` is deliberately not assignable from a response DTO, so
 spreading a row back into an update is a compile error rather than a runtime 400.

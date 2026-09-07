@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { enrollmentsApi, studentsApi } from '@/api/resources';
-import { useCourses, useOffices, useSettings, useStudents } from '@/queries/hooks';
-import { qk } from '@/queries/keys';
+import { useCourses, useOffices, useRefresh, useSettings, useStudents } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, Users, Eye, X } from 'lucide-react';
@@ -31,7 +30,6 @@ interface StudentsProps {
 }
 
 export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = {}) {
-  const client = useQueryClient();
   const { data: studentData, isLoading: loading } = useStudents({ pageSize: 100 });
   const students = studentData?.items ?? [];
   const { data: officeData } = useOffices({ pageSize: 100 });
@@ -39,11 +37,9 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   const { data: courseData } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: settings } = useSettings();
-  const refresh = () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: qk.students.all }),
-      client.invalidateQueries({ queryKey: qk.enrollments.all }),
-    ]);
+  // Removing a student takes their enrollments and payments with it, so the
+  // whole financial family is refreshed, not just the list on this page.
+  const refresh = useRefresh(FINANCE_KEYS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);

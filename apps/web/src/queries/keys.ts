@@ -93,6 +93,12 @@ export const qk = {
 /**
  * Money and roster data change when a colleague acts, not only when you do, so
  * anything financial is invalidated together.
+ *
+ * Enrolling, withdrawing, changing an individual fee or granting a discount all
+ * rewrite the bill for a student, so `enrollments` belongs here too — and
+ * because a detail view is keyed under its own resource family
+ * (`['students','detail',id]`), invalidating `qk.students.all` refreshes the
+ * open detail panel as well as every list behind it.
  */
 export const FINANCE_KEYS = [
   qk.payments.all,
@@ -100,4 +106,6 @@ export const FINANCE_KEYS = [
   qk.dashboard.all,
   qk.students.all,
   qk.courses.all,
+  qk.enrollments.all,
+  qk.studentDiscounts.all,
 ];

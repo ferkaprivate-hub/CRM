@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { teachersApi } from '@/api/resources';
-import { useCourses, useSettings, useTeachers } from '@/queries/hooks';
+import { useCourses, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, GraduationCap, X } from 'lucide-react';
 import type { Teacher, TeacherInsert, TeacherStatus } from '@/types/database';
+
+/** A teacher's name is flattened onto every group row, so both families move. */
+const TEACHER_KEYS = [qk.teachers.all, qk.courses.all];
 
 const emptyForm: TeacherInsert = {
   firstName: '',
@@ -19,14 +21,15 @@ const emptyForm: TeacherInsert = {
 };
 
 export function Teachers() {
-  const client = useQueryClient();
   const [search, setSearch] = useState('');
   const { data, isLoading: loading } = useTeachers({ pageSize: 100 });
   const teachers = data?.items ?? [];
   const { data: courseData } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: settings } = useSettings();
-  const refresh = () => client.invalidateQueries({ queryKey: qk.teachers.all });
+  // Group rows carry a flattened `teacherName`, so renaming a teacher changes
+  // what the groups list shows too.
+  const refresh = useRefresh(TEACHER_KEYS);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Teacher | null>(null);

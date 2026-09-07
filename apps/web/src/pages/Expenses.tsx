@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { expensesApi } from '@/api/resources';
-import { useExpenses } from '@/queries/hooks';
-import { useQueryClient } from '@tanstack/react-query';
+import { useExpenses, useRefresh } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
+
+/** Expenses feed the dashboard's net figures, so both families move together. */
+const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, getMonthKey, getMonthLabel } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, EmptyState, Spinner } from '@/components/ui';
@@ -36,7 +38,6 @@ const categoryColors: Record<string, string> = {
 };
 
 export function Expenses() {
-  const client = useQueryClient();
   // One query instead of a manual fetch + useState pair; the list refreshes
   // itself after every mutation through key invalidation.
   const { data, isLoading: loading } = useExpenses({ pageSize: 100 });
@@ -49,7 +50,7 @@ export function Expenses() {
 
   const monthKey = getMonthKey(monthDate);
 
-  const refresh = () => client.invalidateQueries({ queryKey: qk.expenses.all });
+  const refresh = useRefresh(EXPENSE_KEYS);
 
   const changeMonth = (delta: number) => {
     const d = new Date(monthDate);

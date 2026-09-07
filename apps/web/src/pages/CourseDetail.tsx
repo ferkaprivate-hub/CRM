@@ -1,13 +1,7 @@
-import { useEffect, useState } from 'react';
-import {
-  activityApi,
-  coursesApi,
-  discountsApi,
-  enrollmentsApi,
-  paymentsApi,
-  studentDiscountsApi,
-  studentsApi,
-} from '@/api/resources';
+import { useState } from 'react';
+import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
+import { useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
@@ -23,14 +17,21 @@ interface CourseDetailProps {
 }
 
 export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
-  const [course, setCourse] = useState<Course | null>(null);
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [logs, setLogs] = useState<ActionLog[]>([]);
-  const [allStudents, setAllStudents] = useState<Student[]>([]);
-  const [discounts, setDiscounts] = useState<Discount[]>([]);
-  const [studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Keyed under the courses family, so the edit modal on the list page behind
+  // this panel — and any enrolment or fee change made here — refreshes what is
+  // on screen instead of waiting for a manual reload.
+  const { data, isLoading: loading } = useCourseDetail(courseId);
+  const course = (data?.course ?? null) as unknown as Course | null;
+  const enrollments = (data?.enrollments ?? []) as unknown as Enrollment[];
+  const payments = (data?.payments ?? []) as unknown as Payment[];
+  const logs = (data?.logs ?? []) as unknown as ActionLog[];
+  const studentDiscounts = (data?.studentDiscounts ?? []) as unknown as StudentDiscount[];
+  const { data: studentData } = useStudents({ status: 'active', pageSize: 200 });
+  const allStudents = (studentData?.items ?? []) as unknown as Student[];
+  const { data: discountData } = useDiscounts({ pageSize: 100 });
+  const discounts = (discountData?.items ?? []) as unknown as Discount[];
+  const refresh = useRefresh(FINANCE_KEYS);
+
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState('');
@@ -57,32 +58,6 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // Timeline modal
   const [timelineEnrollment, setTimelineEnrollment] = useState<Enrollment | null>(null);
 
-  const fetchAll = async () => {
-    setLoading(true);
-    const [courseRes, enrollmentsRes, paymentsRes, logsRes, studentsRes, discountsRes, studentDiscountsRes] = await Promise.all([
-      coursesApi.get(courseId),
-      enrollmentsApi.list({ courseId, pageSize: 200 }),
-      paymentsApi.list({ courseId, pageSize: 200 }),
-      activityApi.list({ entityType: 'course', entityId: courseId }),
-      studentsApi.list({ status: 'active', pageSize: 200 }),
-      discountsApi.list({ pageSize: 100 }),
-      studentDiscountsApi.list({ courseId, pageSize: 200 }),
-    ]);
-    setCourse(courseRes as unknown as Course);
-    setEnrollments(enrollmentsRes.items as unknown as Enrollment[]);
-    setPayments(paymentsRes.items as unknown as Payment[]);
-    setLogs(logsRes.items as unknown as ActionLog[]);
-    setAllStudents(studentsRes.items as unknown as Student[]);
-    setDiscounts(discountsRes.items as unknown as Discount[]);
-    setStudentDiscounts(studentDiscountsRes.items as unknown as StudentDiscount[]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId]);
-
   const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
   const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
@@ -103,13 +78,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     setSaving(false);
     setSelectedStudent('');
     setAddStudentOpen(false);
-    fetchAll();
+    void refresh();
   };
 
   const handleRemove = async (enrollment: Enrollment) => {
     if (!confirm('Remove this student from the group?')) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
-    fetchAll();
+    void refresh();
   };
 
   const openChangeFee = (e: Enrollment) => {
@@ -125,7 +100,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     await enrollmentsApi.update(feeModalEnrollment.id, { individualMonthlyFee: newFee });
     setSavingFee(false);
     setFeeModalEnrollment(null);
-    fetchAll();
+    void refresh();
   };
 
   const openGiveDiscount = (e: Enrollment) => {
@@ -164,13 +139,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     const _discount = activeDiscounts.find((d) => d.id === discountForm.discountId);
     setSavingDiscount(false);
     setDiscountModalEnrollment(null);
-    fetchAll();
+    void refresh();
   };
 
   const handleRemoveDiscount = async (sd: StudentDiscount) => {
     if (!confirm('Remove this discount from the student?')) return;
     await studentDiscountsApi.remove(sd.id);
-    fetchAll();
+    void refresh();
   };
 
   const getStudentDiscounts = (studentId: string) => studentDiscounts.filter((sd) => sd.studentId === studentId);

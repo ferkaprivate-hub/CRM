@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { staffApi } from '@/api/resources';
-import { useOffices, useStaff } from '@/queries/hooks';
+import { useOffices, useRefresh, useStaff } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
+
+const STAFF_KEYS = [qk.staff.all];
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle } from 'lucide-react';
@@ -25,14 +26,13 @@ const emptyForm: StaffForm = {
 };
 
 export function Staff() {
-  const client = useQueryClient();
   const { data: staffData, isLoading: loading } = useStaff({ pageSize: 100 });
   const staff = staffData?.items ?? [];
   const { data: officeData } = useOffices({ pageSize: 100 });
   const offices = officeData?.items ?? [];
   // Shown once after creating an account and never stored anywhere.
   const [_tempPassword, setTempPassword] = useState<string | null>(null);
-  const refresh = () => client.invalidateQueries({ queryKey: qk.staff.all });
+  const refresh = useRefresh(STAFF_KEYS);
   const [search, setSearch] = useState('');
   const [officeFilter, setOfficeFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');

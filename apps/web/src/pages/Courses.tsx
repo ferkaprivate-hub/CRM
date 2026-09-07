@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { coursesApi } from '@/api/resources';
-import { useCourses, useEnrollments, useOffices, useSettings, useTeachers } from '@/queries/hooks';
-import { qk } from '@/queries/keys';
+import { useCourses, useEnrollments, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
@@ -31,7 +30,6 @@ interface CoursesProps {
 }
 
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
-  const client = useQueryClient();
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: enrollmentData } = useEnrollments({ pageSize: 100 });
@@ -41,7 +39,9 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const { data: teacherData } = useTeachers({ pageSize: 100 });
   const teachers = teacherData?.items ?? [];
   const { data: settings } = useSettings();
-  const refresh = () => client.invalidateQueries({ queryKey: qk.courses.all });
+  // A group's monthly fee is the base of every bill on it, so changing one
+  // moves debtors and the dashboard as well as this list.
+  const refresh = useRefresh(FINANCE_KEYS);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);

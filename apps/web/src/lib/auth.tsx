@@ -29,7 +29,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading } = useQuery<Me | null>({
     queryKey: qk.me,
     queryFn: authApi.me,
     // A 401 here means "not signed in", which is an answer, not a failure to
@@ -51,10 +51,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
-      // Clear regardless: if logout failed the cookies may still be gone, and
-      // leaving one organization's data cached while another signs in would be
-      // a cross-tenant leak in the client.
-      client.clear();
+      // Writing null is what ends the session *on screen*. `client.clear()`
+      // alone was not enough: removing a query does not notify the components
+      // already observing it, so this provider kept handing the router the
+      // session it had resolved before, the route guard saw a signed-in user,
+      // and nothing moved until the page was reloaded by hand. Setting the data
+      // re-renders the guard, which redirects to /login on its own.
+      client.setQueryData(qk.me, null);
+      // Then drop everything else regardless of whether the request succeeded:
+      // the cookies may be gone either way, and leaving one organization's rows
+      // cached while another signs in would be a cross-tenant leak in the
+      // client. The session query itself is kept — it now holds "signed out".
+      client.removeQueries({ predicate: (query) => query.queryKey[0] !== qk.me[0] });
     }
   }, [client]);
 

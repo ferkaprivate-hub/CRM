@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react';
-import {
-  activityApi,
-  coursesApi,
-  enrollmentsApi,
-  financeApi,
-  paymentsApi,
-  settingsApi,
-  studentDiscountsApi,
-  studentsApi,
-} from '@/api/resources';
-import { useTimeline } from '@/queries/hooks';
+import { enrollmentsApi, financeApi, paymentsApi } from '@/api/resources';
+import { useCourses, useRefresh, useSettings, useStudentDetail, useTimeline } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { ArrowLeft, Wallet, BookOpen, History, UserPlus, Trash2, Pencil, User, Plus, CheckCircle, Calendar, ChevronDown } from 'lucide-react';
-import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType, StudentDiscount } from '@/types/database';
+import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
 
 interface StudentDetailProps {
   studentId: string;
@@ -24,14 +16,20 @@ interface StudentDetailProps {
 }
 
 export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps) {
-  const [student, setStudent] = useState<Student | null>(null);
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [logs, setLogs] = useState<ActionLog[]>([]);
-  const [allCourses, setAllCourses] = useState<Course[]>([]);
-  const [settings, setSettings] = useState<SettingsType | null>(null);
-  const [_studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>([]);
-  const [loading, setLoading] = useState(true);
+  // One cache entry, keyed under the students family, so any write that
+  // invalidates `['students']` — including the edit modal on the list page
+  // behind this panel — refreshes what is on screen here without a reload.
+  const { data, isLoading: loading } = useStudentDetail(studentId);
+  const student = (data?.student ?? null) as unknown as Student | null;
+  const enrollments = (data?.enrollments ?? []) as unknown as Enrollment[];
+  const payments = (data?.payments ?? []) as unknown as Payment[];
+  const logs = (data?.logs ?? []) as unknown as ActionLog[];
+  const { data: courseData } = useCourses({ pageSize: 100 });
+  const allCourses = (courseData?.items ?? []) as unknown as Course[];
+  const { data: settingsData } = useSettings();
+  const settings = (settingsData ?? null) as unknown as SettingsType | null;
+  const refresh = useRefresh(FINANCE_KEYS);
+
   const [tab, setTab] = useState<'groups' | 'payments' | 'months' | 'logs'>('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -63,32 +61,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   // The billing engine runs on the server; this is its answer for this student.
   const { data: timelines } = useTimeline({ studentId });
 
-  const fetchAll = async () => {
-    setLoading(true);
-    const [studentRes, enrollmentsRes, paymentsRes, logsRes, coursesRes, settingsRes, discountsRes] = await Promise.all([
-      studentsApi.get(studentId),
-      enrollmentsApi.list({ studentId, pageSize: 100 }),
-      paymentsApi.list({ studentId, pageSize: 200 }),
-      activityApi.list({ entityType: 'student', entityId: studentId }),
-      coursesApi.list({ pageSize: 100 }),
-      settingsApi.get(),
-      studentDiscountsApi.list({ studentId, pageSize: 100 }),
-    ]);
-    setStudent(studentRes as unknown as Student);
-    setEnrollments(enrollmentsRes.items as unknown as Enrollment[]);
-    setPayments(paymentsRes.items as unknown as Payment[]);
-    setLogs(logsRes.items as unknown as ActionLog[]);
-    setAllCourses(coursesRes.items as unknown as Course[]);
-    setSettings(settingsRes as unknown as SettingsType);
-    setStudentDiscounts(discountsRes.items as unknown as StudentDiscount[]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studentId]);
-
   const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
   const availableCourses = allCourses.filter((c) => !enrolledCourseIds.has(c.id));
 
@@ -108,13 +80,13 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     setSaving(false);
     setSelectedCourse('');
     setAddGroupOpen(false);
-    fetchAll();
+    void refresh();
   };
 
   const handleWithdraw = async (enrollment: Enrollment) => {
     if (!confirm('Remove this student from the group?')) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
-    fetchAll();
+    void refresh();
   };
 
   const openAddPayment = () => {
@@ -159,7 +131,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     try {
       await paymentsApi.create(payload);
       setPayModalOpen(false);
-      fetchAll();
+      void refresh();
     } catch (err) {
       setPayError(err instanceof ApiError ? err.message : 'Could not save the payment.');
     } finally {
@@ -190,13 +162,13 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
     setSaving(false);
     setRecordPayModal(null);
-    fetchAll();
+    void refresh();
   };
 
   const handleMarkPaid = async (p: Payment) => {
     if (!student) return;
     await financeApi.markPaid(p.id, p.paymentMethod ?? 'cash');
-    fetchAll();
+    void refresh();
   };
 
   useEffect(() => {

@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { discountsApi, officesApi, settingsApi } from '@/api/resources';
-import { useDiscounts, useOffices, useSettings } from '@/queries/hooks';
-import { qk } from '@/queries/keys';
+import { useDiscounts, useOffices, useRefresh, useSettings } from '@/queries/hooks';
+import { FINANCE_KEYS, qk } from '@/queries/keys';
+
+/** Office names are flattened onto student and group rows. */
+const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
+/** A discount changes what every affected month bills, so money moves with it. */
+const DISCOUNT_KEYS = [qk.discounts.all, ...FINANCE_KEYS];
+const SETTINGS_KEYS = [qk.settings];
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
@@ -10,16 +15,15 @@ import { Building2, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag
 import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 
 export function Settings() {
-  const client = useQueryClient();
   const { data: settings, isLoading: loading } = useSettings();
   const { data: officeData } = useOffices({ pageSize: 100 });
   const offices = officeData?.items ?? [];
   const { data: discountData } = useDiscounts({ pageSize: 100 });
   const discounts = discountData?.items ?? [];
 
-  const refreshOffices = () => client.invalidateQueries({ queryKey: qk.offices.all });
-  const refreshDiscounts = () => client.invalidateQueries({ queryKey: qk.discounts.all });
-  const refreshSettings = () => client.invalidateQueries({ queryKey: qk.settings });
+  const refreshOffices = useRefresh(OFFICE_KEYS);
+  const refreshDiscounts = useRefresh(DISCOUNT_KEYS);
+  const refreshSettings = useRefresh(SETTINGS_KEYS);
 
   /**
    * One idempotent PATCH for whichever list changed.
