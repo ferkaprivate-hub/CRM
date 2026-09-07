@@ -2,14 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { expensesApi } from '@/api/resources';
 import { useExpenses, useRefresh } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
-
-/** Expenses feed the dashboard's net figures, so both families move together. */
-const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, getMonthKey, getMonthLabel } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, EmptyState, Spinner } from '@/components/ui';
 import { Receipt, Plus, Trash2, ChevronLeft, ChevronRight, TrendingDown } from 'lucide-react';
 import type { Expense, ExpenseInsert, ExpenseCategory } from '@/types/database';
+
+/** Expenses feed the dashboard's net figures, so both families move together. */
+const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
 
 const emptyForm: ExpenseInsert = {
   category: 'other',

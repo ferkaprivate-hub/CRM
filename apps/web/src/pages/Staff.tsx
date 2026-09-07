@@ -2,12 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { staffApi } from '@/api/resources';
 import { useOffices, useRefresh, useStaff } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
-
-const STAFF_KEYS = [qk.staff.all];
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle } from 'lucide-react';
 import type { Profile } from '@/types/database';
+
+const STAFF_KEYS = [qk.staff.all];
 
 interface StaffForm {
   fullName: string;
