@@ -7,6 +7,7 @@ import { Courses } from '@/pages/Courses';
 import { Dashboard } from '@/pages/Dashboard';
 import { Debtors } from '@/pages/Debtors';
 import { Expenses } from '@/pages/Expenses';
+import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
 import { Payments } from '@/pages/Payments';
 import { PrivateSchool } from '@/pages/PrivateSchool';
@@ -123,6 +124,8 @@ export const router = createBrowserRouter([
     element: <RequirePlatformAdmin />,
     children: [{ path: '/admin', element: <AdminDashboard /> }],
   },
-  { path: '/', element: <Navigate to="/dashboard" replace /> },
-  { path: '*', element: <Navigate to="/dashboard" replace /> },
+  // The public front page. Deliberately outside every guard, so a signed-in
+  // customer can still reach it; the header swaps sign-in for a link into the app.
+  { path: '/', element: <Landing /> },
+  { path: '*', element: <Navigate to="/" replace /> },
 ]);

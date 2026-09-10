@@ -137,6 +137,14 @@ behind it.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
 
+`/` is the public marketing page (`pages/Landing.tsx`), deliberately outside every
+route guard so a signed-in customer can still reach it — the header swaps the
+sign-in pair for one link into the app. Its copy is the only translated text in
+the product, three languages in `pages/Landing.copy.ts`; the CRM behind the login
+stays English. The support-bot link and support mailbox are two constants at the
+top of `Landing.tsx` and have nothing to do with the per-organization Telegram
+integration.
+
 The wire format is camelCase, and relations are flattened (`studentName`, `courseName`)
 rather than nested. `CreateXDto` is deliberately not assignable from a response DTO, so
 spreading a row back into an update is a compile error rather than a runtime 400.
