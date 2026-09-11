@@ -6,6 +6,7 @@ import type {
   EnrollmentStatus,
   ExpenseCategory,
   Gender,
+  Language,
   OrgStatus,
   OrgType,
   PaymentStatus,
@@ -69,6 +70,8 @@ export interface UserDto {
   officeName: string | null;
   avatarUrl: string | null;
   mustChangePassword: boolean;
+  /** `null` until the user picks one; the client then follows the browser. */
+  language: Language | null;
   lastLoginAt: Timestamp | null;
   createdAt: Timestamp;
 }
@@ -100,6 +103,7 @@ export interface AdminDto {
   email: string | null;
   fullName: string;
   avatarUrl: string | null;
+  language: Language | null;
   lastLoginAt: Timestamp | null;
   createdAt: Timestamp;
 }
@@ -388,6 +392,12 @@ export interface ActionLogDto {
   actorType: ActorType | null;
   actorId: string | null;
   actorName: string | null;
+  /**
+   * The values the sentence was built from (amount, month, discount name…), so
+   * the client can render the entry in the reader's language. `null` on rows
+   * written before this existed; those fall back to `description`.
+   */
+  metadata: Record<string, unknown> | null;
   createdAt: Timestamp;
 }
 
@@ -403,6 +413,8 @@ export interface RegistrationRequestDto {
   status: RegistrationStatus;
   organizationId: string | null;
   rejectionReason: string | null;
+  /** The language the form was filled in; the approval SMS is sent in it. */
+  language: Language | null;
   smsStatus: string | null;
   reviewedAt: Timestamp | null;
   createdAt: Timestamp;
@@ -414,6 +426,7 @@ export interface CreateRegistrationRequestDto {
   fullName: string;
   phone: string;
   position: string;
+  language?: Language;
 }
 
 /**

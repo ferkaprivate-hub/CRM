@@ -1,5 +1,6 @@
 import { registerDecorator, type ValidationOptions } from 'class-validator';
 import { isUzPhone } from '@edu/core';
+import { validationMessage } from '../i18n';
 
 /**
  * Validates against the SAME normalizer the API stores with, so a number the
@@ -15,8 +16,7 @@ export function IsUzPhone(options?: ValidationOptions) {
       options,
       validator: {
         validate: (value: unknown) => typeof value === 'string' && isUzPhone(value),
-        defaultMessage: () =>
-          `${propertyName} must be a valid Uzbek phone number, e.g. +998 90 123 45 67`,
+        defaultMessage: () => validationMessage('validation.phone'),
       },
     });
   };

@@ -12,7 +12,7 @@ export class StudentsService extends CrudService<Student> {
     super(
       repos,
       Student,
-      'Student',
+      'notFound.student',
       ['firstName', 'lastName', 'phone', 'guardianPhone', 'email'],
       ['firstName', 'lastName', 'status', 'createdAt'],
       { column: 'firstName', dir: 'ASC' },

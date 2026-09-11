@@ -8,6 +8,9 @@ import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/comp
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { ArrowLeft, Wallet, BookOpen, History, UserPlus, Trash2, Pencil, User, Plus, CheckCircle, Calendar, ChevronDown } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
+import { useI18n } from '@/i18n';
+import { labelOf } from '@/i18n/text';
+import { activityActionLabel, describeActivity } from '@/i18n/activity';
 
 interface StudentDetailProps {
   studentId: string;
@@ -16,6 +19,7 @@ interface StudentDetailProps {
 }
 
 export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps) {
+  const { t } = useI18n();
   // One cache entry, keyed under the students family, so any write that
   // invalidates `['students']` — including the edit modal on the list page
   // behind this panel — refreshes what is on screen here without a reload.
@@ -61,6 +65,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   // The billing engine runs on the server; this is its answer for this student.
   const { data: timelines } = useTimeline({ studentId });
 
+  // `null` means "use the group's fee" and 0 is a real full scholarship, so
+  // this is `??`, never `||` — and never a bare Number(), which turns null
+  // into a 0 so'm fee on screen.
+  const feeOf = (e: Enrollment) =>
+    Number(e.individualMonthlyFee ?? allCourses.find((c) => c.id === e.courseId)?.monthlyFee ?? 0);
+
   const enrolledCourseIds = new Set(enrollments.map((e) => e.courseId));
   const availableCourses = allCourses.filter((c) => !enrolledCourseIds.has(c.id));
 
@@ -84,7 +94,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   };
 
   const handleWithdraw = async (enrollment: Enrollment) => {
-    if (!confirm('Remove this student from the group?')) return;
+    if (!confirm(t.studentDetail.confirmWithdraw)) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     void refresh();
   };
@@ -110,7 +120,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const handleAddPayment = async () => {
     if (!student) return;
     if (!payForm.courseId) {
-      setPayError('Please select a group.');
+      setPayError(t.studentDetail.selectGroupError);
       return;
     }
     setSaving(true);
@@ -133,7 +143,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       setPayModalOpen(false);
       void refresh();
     } catch (err) {
-      setPayError(err instanceof ApiError ? err.message : 'Could not save the payment.');
+      setPayError(err instanceof ApiError ? err.message : t.studentDetail.paymentFailed);
     } finally {
       setSaving(false);
     }
@@ -188,7 +198,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   };
 
   if (loading) return <Spinner />;
-  if (!student) return <EmptyState icon={<User size={32} />} title="Student not found" description="This student may have been removed." />;
+  if (!student) return <EmptyState icon={<User size={32} />} title={t.studentDetail.notFoundTitle} description={t.studentDetail.notFoundBody} />;
 
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
   const totalPaid = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
@@ -199,16 +209,16 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const _currentMonthKey = getMonthKey(new Date());
 
   const tabs = [
-    { key: 'groups' as const, label: 'Groups', icon: <BookOpen size={16} />, count: activeEnrollments.length },
-    { key: 'months' as const, label: 'Payment Months', icon: <Calendar size={16} />, count: activeEnrollments.length },
-    { key: 'payments' as const, label: 'Payment History', icon: <Wallet size={16} />, count: payments.length },
-    { key: 'logs' as const, label: 'Activity Logs', icon: <History size={16} />, count: logs.length },
+    { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
+    { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
+    { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+    { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
   ];
 
   return (
     <div>
       <button onClick={onBack} className="mb-4 flex items-center gap-2 text-sm text-slate-500 transition hover:text-slate-900">
-        <ArrowLeft size={16} /> Back to Students
+        <ArrowLeft size={16} /> {t.studentDetail.back}
       </button>
 
       {/* Profile header */}
@@ -222,38 +232,38 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
               <h1 className="text-2xl font-bold text-slate-900">{student.firstName} {student.lastName}</h1>
               <div className="mt-1 flex items-center gap-2">
                 <Badge status={student.status} />
-                <span className="text-sm text-slate-400">Joined {formatDate(student.createdAt)}</span>
+                <span className="text-sm text-slate-400">{t.studentDetail.joined(formatDate(student.createdAt))}</span>
               </div>
             </div>
           </div>
           <Button variant="secondary" onClick={() => onEdit(student)}>
-            <Pencil size={16} /> Edit Profile
+            <Pencil size={16} /> {t.studentDetail.editProfile}
           </Button>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <InfoItem label="Email" value={student.email} />
-          <InfoItem label="Phone" value={student.phone} />
-          <InfoItem label="Date of Birth" value={formatDate(student.dateOfBirth)} />
-          <InfoItem label="Gender" value={student.gender ? student.gender.charAt(0).toUpperCase() + student.gender.slice(1) : null} />
-          <InfoItem label="Guardian" value={student.guardianName} />
-          <InfoItem label="Guardian Phone" value={student.guardianPhone} />
-          <InfoItem label="Address" value={student.address} />
-          <InfoItem label="Subjects" value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
-          <InfoItem label="Office" value={student.officeName ?? null} />
+          <InfoItem label={t.common.email} value={student.email} />
+          <InfoItem label={t.common.phone} value={student.phone} />
+          <InfoItem label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
+          <InfoItem label={t.students.gender} value={student.gender ? t.gender[student.gender] : null} />
+          <InfoItem label={t.studentDetail.guardian} value={student.guardianName} />
+          <InfoItem label={t.students.guardianPhone} value={student.guardianPhone} />
+          <InfoItem label={t.common.address} value={student.address} />
+          <InfoItem label={t.common.subjects} value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
+          <InfoItem label={t.common.office} value={student.officeName ?? null} />
         </div>
 
         <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
           <div>
-            <p className="text-xs text-slate-400">Total Billed</p>
+            <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
             <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Total Paid</p>
+            <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
             <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Outstanding</p>
+            <p className="text-xs text-slate-400">{t.common.outstanding}</p>
             <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
           </div>
         </div>
@@ -261,17 +271,17 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-slate-200">
-        {tabs.map((t) => (
+        {tabs.map((item) => (
           <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
+            key={item.key}
+            onClick={() => setTab(item.key)}
             className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
-              tab === t.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
+              tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
-            {t.icon}
-            {t.label}
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{t.count}</span>
+            {item.icon}
+            {item.label}
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.count}</span>
           </button>
         ))}
       </div>
@@ -281,22 +291,22 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         <div>
           <div className="mb-3 flex justify-end">
             <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
-              <UserPlus size={16} /> Add to Group
+              <UserPlus size={16} /> {t.studentDetail.addToGroup}
             </Button>
           </div>
           {enrollments.length === 0 ? (
-            <EmptyState icon={<BookOpen size={32} />} title="No group enrollments" description="Add this student to a group to start tracking their tuition." />
+            <EmptyState icon={<BookOpen size={32} />} title={t.studentDetail.noGroupsTitle} description={t.studentDetail.noGroupsBody} />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-3">Group</th>
-                    <th className="px-6 py-3">Subject</th>
-                    <th className="px-6 py-3">Monthly Fee</th>
-                    <th className="px-6 py-3">Enrolled</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Action</th>
+                    <th className="px-6 py-3">{t.common.group}</th>
+                    <th className="px-6 py-3">{t.common.subject}</th>
+                    <th className="px-6 py-3">{t.studentDetail.monthlyFee}</th>
+                    <th className="px-6 py-3">{t.common.enrolled}</th>
+                    <th className="px-6 py-3">{t.common.status}</th>
+                    <th className="px-6 py-3 text-right">{t.common.action}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -304,12 +314,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                     <tr key={e.id} className="transition hover:bg-slate-50/50">
                       <td className="px-6 py-4 font-medium text-slate-900">{e.courseName ?? '—'}</td>
                       <td className="px-6 py-4">{'—'}</td>
-                      <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(Number(e.individualMonthlyFee ?? 0))}</td>
+                      <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(feeOf(e))}</td>
                       <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                       <td className="px-6 py-4"><Badge status={e.status} /></td>
                       <td className="px-6 py-4 text-right">
                         {e.status === 'active' && (
-                          <button onClick={() => handleWithdraw(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Remove from group">
+                          <button onClick={() => handleWithdraw(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.studentDetail.removeFromGroup}>
                             <Trash2 size={16} />
                           </button>
                         )}
@@ -330,28 +340,28 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <div className="flex items-center gap-2">
               {unpaidCount > 0 && (
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700">
-                  <Wallet size={14} /> {unpaidCount} unpaid
+                  <Wallet size={14} /> {t.studentDetail.unpaidCount(unpaidCount)}
                 </span>
               )}
             </div>
-            <Button size="sm" onClick={openAddPayment}><Plus size={16} /> Add Payment</Button>
+            <Button size="sm" onClick={openAddPayment}><Plus size={16} /> {t.studentDetail.addPayment}</Button>
           </div>
           {payments.length === 0 ? (
-            <EmptyState icon={<Wallet size={32} />} title="No payment records" description="Click 'Add Payment' to create a payment record for this student." />
+            <EmptyState icon={<Wallet size={32} />} title={t.studentDetail.noPaymentsTitle} description={t.studentDetail.noPaymentsBody} />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-3">Month / Date</th>
-                    <th className="px-6 py-3">Group</th>
-                    <th className="px-6 py-3">Type</th>
-                    <th className="px-6 py-3">Billed</th>
-                    <th className="px-6 py-3">Paid</th>
-                    <th className="px-6 py-3">Owed</th>
-                    <th className="px-6 py-3">Method</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
+                    <th className="px-6 py-3">{t.studentDetail.monthOrDate}</th>
+                    <th className="px-6 py-3">{t.common.group}</th>
+                    <th className="px-6 py-3">{t.common.type}</th>
+                    <th className="px-6 py-3">{t.common.billed}</th>
+                    <th className="px-6 py-3">{t.common.paid}</th>
+                    <th className="px-6 py-3">{t.common.owed}</th>
+                    <th className="px-6 py-3">{t.common.method}</th>
+                    <th className="px-6 py-3">{t.common.status}</th>
+                    <th className="px-6 py-3 text-right">{t.common.actions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -365,20 +375,20 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                         <td className="px-6 py-4 text-sm text-slate-600">{p.courseName ?? '—'}</td>
                         <td className="px-6 py-4">
                           <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${p.paymentType === 'one_time' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}`}>
-                            {p.paymentType === 'one_time' ? 'One-Time' : 'Monthly'}
+                            {t.paymentTypes[p.paymentType]}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-sm font-medium text-slate-900">{formatCurrency(Number(p.amount))}</td>
                         <td className="px-6 py-4 text-sm text-emerald-600">{formatCurrency(Number(p.amountPaid))}</td>
                         <td className={`px-6 py-4 text-sm font-bold ${owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{formatCurrency(owed)}</td>
-                        <td className="px-6 py-4 text-sm capitalize text-slate-500">{p.paymentMethod ?? '—'}</td>
+                        <td className="px-6 py-4 text-sm capitalize text-slate-500">{labelOf(t.paymentMethods, p.paymentMethod)}</td>
                         <td className="px-6 py-4"><Badge status={p.status} /></td>
                         <td className="px-6 py-4">
                           <div className="flex justify-end gap-1">
                             {p.status !== 'paid' && (
                               <>
-                                <Button size="sm" variant="secondary" onClick={() => openRecordPay(p)}>Pay</Button>
-                                <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title="Mark as fully paid">
+                                <Button size="sm" variant="secondary" onClick={() => openRecordPay(p)}>{t.studentDetail.pay}</Button>
+                                <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title={t.studentDetail.markPaid}>
                                   <CheckCircle size={16} />
                                 </button>
                               </>
@@ -391,7 +401,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50">
-                    <td colSpan={3} className="px-6 py-3 text-sm font-semibold text-slate-700">Totals</td>
+                    <td colSpan={3} className="px-6 py-3 text-sm font-semibold text-slate-700">{t.common.totals}</td>
                     <td className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(totalDue)}</td>
                     <td className="px-6 py-3 text-sm font-bold text-emerald-600">{formatCurrency(totalPaid)}</td>
                     <td className="px-6 py-3 text-sm font-bold text-rose-600">{formatCurrency(outstanding)}</td>
@@ -408,7 +418,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {tab === 'months' && (
         <div>
           {activeEnrollments.length === 0 ? (
-            <EmptyState icon={<Calendar size={32} />} title="No active groups" description="Enroll this student in a group to see their month-by-month payment timeline." />
+            <EmptyState icon={<Calendar size={32} />} title={t.studentDetail.noActiveGroupsTitle} description={t.studentDetail.noActiveGroupsBody} />
           ) : (
             <div className="space-y-3">
               {/* enrollments are already ordered by enrollmentDate desc — latest first */}
@@ -434,9 +444,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                         <div>
                           <h3 className="text-base font-semibold text-slate-900">{course.name}</h3>
                           <p className="mt-0.5 text-sm text-slate-500">
-                            {formatCurrency(Number(e.individualMonthlyFee || course.monthlyFee))}/mo
-                            {course.startDate && ` — Started ${formatDate(course.startDate)}`}
-                            {course.endDate ? ` — Ends ${formatDate(course.endDate)}` : ' — No end date'}
+                            {formatCurrency(feeOf(e))}{t.common.perMonth}
+                            {course.startDate && t.studentDetail.startedOn(formatDate(course.startDate))}
+                            {course.endDate ? t.studentDetail.endsOn(formatDate(course.endDate)) : t.studentDetail.noEndDate}
                           </p>
                         </div>
                       </div>
@@ -451,9 +461,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                     {isOpen && (
                       <div className="border-t border-slate-100 p-5">
                         {entries.length === 0 ? (
-                          <p className="text-sm text-slate-400">No months to display yet.</p>
+                          <p className="text-sm text-slate-400">{t.studentDetail.noMonthsYet}</p>
                         ) : (
-                          <PaymentTimeline entries={entries} courseName={course.name} courseFee={Number(e.individualMonthlyFee || course.monthlyFee)} hasEndDate={hasEndDate} />
+                          <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(e)} hasEndDate={hasEndDate} />
                         )}
                       </div>
                     )}
@@ -469,7 +479,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {tab === 'logs' && (
         <div>
           {logs.length === 0 ? (
-            <EmptyState icon={<History size={32} />} title="No activity yet" description="Actions related to this student will be logged here." />
+            <EmptyState icon={<History size={32} />} title={t.activity.emptyTitle} description={t.activity.emptyStudent} />
           ) : (
             <div className="space-y-2">
               {logs.map((log) => (
@@ -478,10 +488,10 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                     <History size={16} />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm text-slate-900">{log.description}</p>
+                    <p className="text-sm text-slate-900">{describeActivity(t, log)}</p>
                     <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.createdAt)}</p>
                   </div>
-                  <Badge status="active" label={log.action} />
+                  <Badge status="active" label={activityActionLabel(t, log.action)} />
                 </div>
               ))}
             </div>
@@ -490,97 +500,97 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       )}
 
       {/* Add to group modal */}
-      <Modal open={addGroupOpen} onClose={() => setAddGroupOpen(false)} title="Add to Group" size="sm">
+      <Modal open={addGroupOpen} onClose={() => setAddGroupOpen(false)} title={t.studentDetail.addToGroup} size="sm">
         <div className="space-y-4">
-          <Select label="Select Group" value={selectedCourse} onChange={(e) => setSelectedCourse(e.target.value)}>
-            <option value="">Choose a group...</option>
+          <Select label={t.studentDetail.selectGroup} value={selectedCourse} onChange={(e) => setSelectedCourse(e.target.value)}>
+            <option value="">{t.studentDetail.chooseGroup}</option>
             {availableCourses.map((c) => (
-              <option key={c.id} value={c.id}>{c.name} — {formatCurrency(Number(c.monthlyFee))}/mo</option>
+              <option key={c.id} value={c.id}>{c.name} — {formatCurrency(Number(c.monthlyFee))}{t.common.perMonth}</option>
             ))}
           </Select>
           <div className="flex justify-end gap-3">
-            <Button variant="secondary" onClick={() => setAddGroupOpen(false)}>Cancel</Button>
-            <Button onClick={handleEnroll} disabled={saving || !selectedCourse}>{saving ? 'Adding...' : 'Enroll'}</Button>
+            <Button variant="secondary" onClick={() => setAddGroupOpen(false)}>{t.common.cancel}</Button>
+            <Button onClick={handleEnroll} disabled={saving || !selectedCourse}>{saving ? t.studentDetail.adding : t.studentDetail.enroll}</Button>
           </div>
         </div>
       </Modal>
 
       {/* Add payment modal */}
-      <Modal open={payModalOpen} onClose={() => setPayModalOpen(false)} title="Add Payment" size="md">
+      <Modal open={payModalOpen} onClose={() => setPayModalOpen(false)} title={t.studentDetail.addPayment} size="md">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <Select label="Payment Type" value={payForm.paymentType} onChange={(e) => setPayForm({ ...payForm, paymentType: e.target.value as PaymentType })}>
-              <option value="monthly">Monthly</option>
-              <option value="one_time">One-Time</option>
+            <Select label={t.common.paymentType} value={payForm.paymentType} onChange={(e) => setPayForm({ ...payForm, paymentType: e.target.value as PaymentType })}>
+              <option value="monthly">{t.paymentTypes.monthly}</option>
+              <option value="one_time">{t.paymentTypes.one_time}</option>
             </Select>
-            <Select label="Group *" value={payForm.courseId} onChange={(e) => setPayForm({ ...payForm, courseId: e.target.value })}>
-              <option value="">Select a group...</option>
+            <Select label={`${t.common.group} *`} value={payForm.courseId} onChange={(e) => setPayForm({ ...payForm, courseId: e.target.value })}>
+              <option value="">{t.studentDetail.selectGroupPlaceholder}</option>
               {enrollments.filter((e) => e.status === 'active').map((e) => (
                 <option key={e.courseId} value={e.courseId}>{e.courseName}</option>
               ))}
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Amount (so'm) *" type="number" step="1" min={0} value={payForm.amount || ''} onChange={(e) => setPayForm({ ...payForm, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Amount Paid (so'm)" type="number" step="1" min={0} value={payForm.amountPaid || ''} onChange={(e) => setPayForm({ ...payForm, amountPaid: parseFloat(e.target.value) || 0 })} />
+            <Input label={`${t.common.amountCurrency} *`} type="number" step="1" min={0} value={payForm.amount || ''} onChange={(e) => setPayForm({ ...payForm, amount: parseFloat(e.target.value) || 0 })} />
+            <Input label={t.studentDetail.amountPaidCurrency} type="number" step="1" min={0} value={payForm.amountPaid || ''} onChange={(e) => setPayForm({ ...payForm, amountPaid: parseFloat(e.target.value) || 0 })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             {payForm.paymentType === 'monthly' ? (
-              <Input label="Billing Month *" type="month" value={payForm.billingMonth} onChange={(e) => setPayForm({ ...payForm, billingMonth: e.target.value })} />
+              <Input label={`${t.common.billingMonth} *`} type="month" value={payForm.billingMonth} onChange={(e) => setPayForm({ ...payForm, billingMonth: e.target.value })} />
             ) : (
-              <Input label="Date *" type="date" value={payForm.billingMonth} onChange={(e) => setPayForm({ ...payForm, billingMonth: e.target.value })} />
+              <Input label={`${t.common.date} *`} type="date" value={payForm.billingMonth} onChange={(e) => setPayForm({ ...payForm, billingMonth: e.target.value })} />
             )}
-            <Input label="Due Date" type="date" value={payForm.dueDate} onChange={(e) => setPayForm({ ...payForm, dueDate: e.target.value })} />
+            <Input label={t.common.dueDate} type="date" value={payForm.dueDate} onChange={(e) => setPayForm({ ...payForm, dueDate: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Select label="Status" value={payForm.status} onChange={(e) => setPayForm({ ...payForm, status: e.target.value as PaymentStatus })}>
-              <option value="pending">Pending</option>
-              <option value="partial">Partial</option>
-              <option value="paid">Paid</option>
-              <option value="overdue">Overdue</option>
+            <Select label={t.common.status} value={payForm.status} onChange={(e) => setPayForm({ ...payForm, status: e.target.value as PaymentStatus })}>
+              <option value="pending">{t.status.pending}</option>
+              <option value="partial">{t.status.partial}</option>
+              <option value="paid">{t.status.paid}</option>
+              <option value="overdue">{t.status.overdue}</option>
             </Select>
-            <Select label="Payment Method" value={payForm.paymentMethod} onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}>
+            <Select label={t.common.paymentMethod} value={payForm.paymentMethod} onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}>
               {settings?.paymentMethods.map((m) => (
-                <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
+                <option key={m} value={m}>{labelOf(t.paymentMethods, m)}</option>
               ))}
             </Select>
           </div>
           {payError && <p className="text-sm text-rose-600">{payError}</p>}
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" onClick={() => setPayModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleAddPayment} disabled={saving}>{saving ? 'Saving...' : 'Add Payment'}</Button>
+            <Button variant="secondary" onClick={() => setPayModalOpen(false)}>{t.common.cancel}</Button>
+            <Button onClick={handleAddPayment} disabled={saving}>{saving ? t.common.saving : t.studentDetail.addPayment}</Button>
           </div>
         </div>
       </Modal>
 
       {/* Record payment on existing record */}
-      <Modal open={!!recordPayModal} onClose={() => setRecordPayModal(null)} title="Record Payment" size="sm">
+      <Modal open={!!recordPayModal} onClose={() => setRecordPayModal(null)} title={t.studentDetail.recordPayment} size="sm">
         {recordPayModal && (
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-4">
               <p className="text-sm text-slate-500">{recordPayModal.courseName}</p>
               <div className="mt-2 flex justify-between text-sm">
-                <span className="text-slate-500">Total Billed</span>
+                <span className="text-slate-500">{t.common.totalBilled}</span>
                 <span className="font-medium text-slate-900">{formatCurrency(Number(recordPayModal.amount))}</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Already Paid</span>
+                <span className="text-slate-500">{t.studentDetail.alreadyPaid}</span>
                 <span className="font-medium text-emerald-600">{formatCurrency(Number(recordPayModal.amountPaid))}</span>
               </div>
               <div className="mt-2 flex justify-between border-t border-slate-200 pt-2 text-sm">
-                <span className="text-slate-500">Remaining</span>
+                <span className="text-slate-500">{t.studentDetail.remaining}</span>
                 <span className="font-bold text-rose-600">{formatCurrency(Number(recordPayModal.amount) - Number(recordPayModal.amountPaid))}</span>
               </div>
             </div>
-            <Input label="Payment Amount (so'm)" type="number" step="1" min={0} value={recordAmount} onChange={(e) => setRecordAmount(e.target.value)} />
-            <Select label="Payment Method" value={recordMethod} onChange={(e) => setRecordMethod(e.target.value)}>
+            <Input label={t.studentDetail.paymentAmountCurrency} type="number" step="1" min={0} value={recordAmount} onChange={(e) => setRecordAmount(e.target.value)} />
+            <Select label={t.common.paymentMethod} value={recordMethod} onChange={(e) => setRecordMethod(e.target.value)}>
               {settings?.paymentMethods.map((m) => (
-                <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
+                <option key={m} value={m}>{labelOf(t.paymentMethods, m)}</option>
               ))}
             </Select>
             <div className="flex justify-end gap-3 pt-2">
-              <Button variant="secondary" onClick={() => setRecordPayModal(null)}>Cancel</Button>
-              <Button onClick={handleRecordPay} disabled={saving}>{saving ? 'Saving...' : 'Record Payment'}</Button>
+              <Button variant="secondary" onClick={() => setRecordPayModal(null)}>{t.common.cancel}</Button>
+              <Button onClick={handleRecordPay} disabled={saving}>{saving ? t.common.saving : t.studentDetail.recordPayment}</Button>
             </div>
           </div>
         )}

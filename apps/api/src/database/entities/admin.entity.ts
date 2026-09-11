@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import type { UserStatus } from '@edu/contracts';
+import type { Language, UserStatus } from '@edu/contracts';
 import { TimestampedEntity } from './base.entity';
 
 /**
@@ -27,6 +27,13 @@ export class Admin extends TimestampedEntity {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   avatarImageId: string | null;
+
+  /**
+   * Interface language, chosen from the switcher. `null` means never chosen —
+   * the client then follows the browser rather than us guessing.
+   */
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  language: Language | null;
 
   @Column({ type: 'varchar', length: 20, default: 'active' })
   status: UserStatus;

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Search, Users, UserCog, BookOpen, UserCircle, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useSearch } from '@/queries/hooks';
+import { useI18n } from '@/i18n';
 
 type EntityType = 'student' | 'teacher' | 'group' | 'staff';
 
@@ -12,11 +13,11 @@ interface SearchResult {
   subtitle: string;
 }
 
-const typeConfig: Record<EntityType, { label: string; icon: typeof Users; color: string; bg: string }> = {
-  student: { label: 'Student', icon: Users, color: 'text-sky-700', bg: 'bg-sky-100' },
-  teacher: { label: 'Teacher', icon: UserCog, color: 'text-emerald-700', bg: 'bg-emerald-100' },
-  group: { label: 'Group', icon: BookOpen, color: 'text-amber-700', bg: 'bg-amber-100' },
-  staff: { label: 'Staff', icon: UserCircle, color: 'text-violet-700', bg: 'bg-violet-100' },
+const typeConfig: Record<EntityType, { icon: typeof Users; color: string; bg: string }> = {
+  student: { icon: Users, color: 'text-sky-700', bg: 'bg-sky-100' },
+  teacher: { icon: UserCog, color: 'text-emerald-700', bg: 'bg-emerald-100' },
+  group: { icon: BookOpen, color: 'text-amber-700', bg: 'bg-amber-100' },
+  staff: { icon: UserCircle, color: 'text-violet-700', bg: 'bg-violet-100' },
 };
 
 /** Where each kind of hit lives, now that detail views are real routes. */
@@ -29,6 +30,7 @@ const routeFor: Record<EntityType, (id: string) => string> = {
 
 export function GlobalSearch() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -70,7 +72,7 @@ export function GlobalSearch() {
     id: hit.id,
     type: hit.kind as EntityType,
     title: hit.title,
-    subtitle: hit.subtitle ?? typeConfig[hit.kind as EntityType].label,
+    subtitle: hit.subtitle ?? t.search.kinds[hit.kind as EntityType],
   }));
 
   useEffect(() => {
@@ -107,7 +109,7 @@ export function GlobalSearch() {
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Search students, teachers, groups, staff..."
+          placeholder={t.search.placeholder}
           className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
         />
         {query ? (
@@ -122,9 +124,9 @@ export function GlobalSearch() {
       {open && (query.trim().length > 0) && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-96 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
           {loading ? (
-            <div className="px-4 py-6 text-center text-sm text-slate-400">Searching...</div>
+            <div className="px-4 py-6 text-center text-sm text-slate-400">{t.search.searching}</div>
           ) : results.length === 0 ? (
-            <div className="px-4 py-6 text-center text-sm text-slate-400">No results found</div>
+            <div className="px-4 py-6 text-center text-sm text-slate-400">{t.search.noResults}</div>
           ) : (
             <div className="py-1">
               {results.map((r, idx) => {

@@ -6,7 +6,7 @@ import { Office } from '../../database/entities';
 @Injectable()
 export class OfficesService extends CrudService<Office> {
   constructor(repos: TenantRepositoryFactory) {
-    super(repos, Office, 'Office', ['name', 'address', 'phone'], ['name', 'createdAt'], {
+    super(repos, Office, 'notFound.office', ['name', 'address', 'phone'], ['name', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
     });

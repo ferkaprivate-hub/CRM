@@ -40,9 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (phone: string, password: string) => {
-      const result = await authApi.login(phone, password);
-      client.setQueryData(qk.me, result.user);
-      return result.user;
+      await authApi.login(phone, password);
+      // The login response carries a slim principal — no organization, avatar
+      // or language. The session query must hold the full `/auth/me`, or the
+      // account's language (and the organization name) would only appear once
+      // the query next went stale, minutes later.
+      return client.fetchQuery({ queryKey: qk.me, queryFn: authApi.me, staleTime: 0 });
     },
     [client],
   );

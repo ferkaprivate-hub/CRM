@@ -17,6 +17,7 @@ import { Setup } from '@/pages/Setup';
 import { Staff } from '@/pages/Staff';
 import { Students } from '@/pages/Students';
 import { Teachers } from '@/pages/Teachers';
+import { useI18n } from '@/i18n';
 
 function FullPageSpinner() {
   return (
@@ -72,14 +73,15 @@ function CrmLayout() {
 
 function NoOrganization() {
   const { signOut } = useAuth();
+  const { t } = useI18n();
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50">
       <div className="text-center">
         <p className="text-sm text-slate-500">
-          Your account is not linked to an organization yet.
+          {t.noOrganization.body}
         </p>
         <button onClick={() => void signOut()} className="mt-4 text-sm font-medium text-sky-600">
-          Sign out
+          {t.noOrganization.signOut}
         </button>
       </div>
     </div>

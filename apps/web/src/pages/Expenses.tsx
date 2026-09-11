@@ -7,6 +7,7 @@ import { formatCurrency, formatDate, getMonthKey, getMonthLabel } from '@/lib/fo
 import { PageHeader, Button, Modal, Input, Select, EmptyState, Spinner } from '@/components/ui';
 import { Receipt, Plus, Trash2, ChevronLeft, ChevronRight, TrendingDown } from 'lucide-react';
 import type { Expense, ExpenseInsert, ExpenseCategory } from '@/types/database';
+import { useI18n } from '@/i18n';
 
 /** Expenses feed the dashboard's net figures, so both families move together. */
 const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
@@ -19,14 +20,7 @@ const emptyForm: ExpenseInsert = {
   vendor: '',
 };
 
-const categoryLabels: Record<ExpenseCategory, string> = {
-  rent: 'Rent',
-  salaries: 'Salaries',
-  supplies: 'Supplies',
-  utilities: 'Utilities',
-  marketing: 'Marketing',
-  other: 'Other',
-};
+const CATEGORIES: ExpenseCategory[] = ['rent', 'salaries', 'supplies', 'utilities', 'marketing', 'other'];
 
 const categoryColors: Record<string, string> = {
   rent: 'bg-blue-50 text-blue-700',
@@ -38,6 +32,7 @@ const categoryColors: Record<string, string> = {
 };
 
 export function Expenses() {
+  const { t } = useI18n();
   // One query instead of a manual fetch + useState pair; the list refreshes
   // itself after every mutation through key invalidation.
   const { data, isLoading: loading } = useExpenses({ pageSize: 100 });
@@ -70,14 +65,14 @@ export function Expenses() {
       setForm(emptyForm);
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the expense.');
+      setError(err instanceof ApiError ? err.message : t.expenses.saveFailed);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (e: Expense) => {
-    if (!confirm('Delete this expense record?')) return;
+    if (!confirm(t.expenses.confirmDelete)) return;
     await expensesApi.remove(e.id);
     await refresh();
   };
@@ -85,9 +80,9 @@ export function Expenses() {
   const monthExpenses = expenses.filter((e) => e.expenseDate.startsWith(monthKey));
   const total = monthExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
 
-  const byCategory = (Object.keys(categoryLabels) as ExpenseCategory[]).map((cat) => ({
+  const byCategory = CATEGORIES.map((cat) => ({
     category: cat,
-    label: categoryLabels[cat],
+    label: t.expenseCategories[cat],
     total: monthExpenses.filter((e) => e.category === cat).reduce((sum, e) => sum + Number(e.amount), 0),
     count: monthExpenses.filter((e) => e.category === cat).length,
   }));
@@ -95,11 +90,11 @@ export function Expenses() {
   return (
     <div>
       <PageHeader
-        title="Expenses"
-        subtitle="Track center expenses to monitor your financial health."
+        title={t.expenses.title}
+        subtitle={t.expenses.subtitle}
         action={
           <Button onClick={() => { setForm(emptyForm); setError(null); setModalOpen(true); }}>
-            <Plus size={18} /> Add Expense
+            <Plus size={18} /> {t.expenses.add}
           </Button>
         }
       />
@@ -121,7 +116,7 @@ export function Expenses() {
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2">
           <TrendingDown size={20} className="text-rose-500" />
-          <span className="text-sm font-medium text-slate-500">Total Expenses — {getMonthLabel(monthDate)}</span>
+          <span className="text-sm font-medium text-slate-500">{t.expenses.totalFor(getMonthLabel(monthDate))}</span>
         </div>
         <p className="mt-2 text-3xl font-bold text-slate-900">{formatCurrency(total)}</p>
       </div>
@@ -135,7 +130,7 @@ export function Expenses() {
                 {c.label}
               </span>
               <p className="mt-2 text-sm font-bold text-slate-900">{formatCurrency(c.total)}</p>
-              <p className="text-xs text-slate-400">{c.count} {c.count === 1 ? 'entry' : 'entries'}</p>
+              <p className="text-xs text-slate-400">{t.expenses.entryCount(c.count)}</p>
             </div>
           ))}
         </div>
@@ -148,20 +143,20 @@ export function Expenses() {
         ) : monthExpenses.length === 0 ? (
           <EmptyState
             icon={<Receipt size={32} />}
-            title="No expenses this month"
-            description="Add an expense to start tracking your center's spending."
+            title={t.expenses.emptyTitle}
+            description={t.expenses.emptyBody}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-6 py-3">Date</th>
-                  <th className="px-6 py-3">Category</th>
-                  <th className="px-6 py-3">Description</th>
-                  <th className="px-6 py-3">Vendor</th>
-                  <th className="px-6 py-3">Amount</th>
-                  <th className="px-6 py-3 text-right">Actions</th>
+                  <th className="px-6 py-3">{t.common.date}</th>
+                  <th className="px-6 py-3">{t.expenses.category}</th>
+                  <th className="px-6 py-3">{t.common.description}</th>
+                  <th className="px-6 py-3">{t.expenses.vendor}</th>
+                  <th className="px-6 py-3">{t.common.amount}</th>
+                  <th className="px-6 py-3 text-right">{t.common.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -170,7 +165,7 @@ export function Expenses() {
                     <td className="px-6 py-4 text-sm text-slate-600">{formatDate(e.expenseDate)}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${categoryColors[e.category]}`}>
-                        {categoryLabels[e.category]}
+                        {t.expenseCategories[e.category]}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-900">{e.description}</td>
@@ -181,6 +176,7 @@ export function Expenses() {
                         <button
                           onClick={() => handleDelete(e)}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                          title={t.common.delete}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -191,7 +187,7 @@ export function Expenses() {
               </tbody>
               <tfoot>
                 <tr className="border-t border-slate-200 bg-slate-50">
-                  <td colSpan={4} className="px-6 py-3 text-sm font-semibold text-slate-700">Total</td>
+                  <td colSpan={4} className="px-6 py-3 text-sm font-semibold text-slate-700">{t.common.total}</td>
                   <td className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(total)}</td>
                   <td></td>
                 </tr>
@@ -202,26 +198,23 @@ export function Expenses() {
       </div>
 
       {/* Add Expense Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Expense" size="md">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={t.expenses.add} size="md">
         <form onSubmit={handleSubmit} className="space-y-4">
-          <Select label="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ExpenseCategory })}>
-            <option value="rent">Rent</option>
-            <option value="salaries">Salaries</option>
-            <option value="supplies">Supplies</option>
-            <option value="utilities">Utilities</option>
-            <option value="marketing">Marketing</option>
-            <option value="other">Other</option>
+          <Select label={t.expenses.category} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ExpenseCategory })}>
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>{t.expenseCategories[cat]}</option>
+            ))}
           </Select>
-          <Input label="Description *" required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <Input label={`${t.common.description} *`} required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Amount ($) *" type="number" step="0.01" min={0} required value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Date *" type="date" required value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} />
+            <Input label={`${t.common.amountCurrency} *`} type="number" step="0.01" min={0} required value={form.amount || ''} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
+            <Input label={`${t.common.date} *`} type="date" required value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} />
           </div>
-          <Input label="Vendor" value={form.vendor ?? ''} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
+          <Input label={t.expenses.vendor} value={form.vendor ?? ''} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Add Expense'}</Button>
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
+            <Button type="submit" disabled={saving}>{saving ? t.common.saving : t.expenses.add}</Button>
           </div>
         </form>
       </Modal>

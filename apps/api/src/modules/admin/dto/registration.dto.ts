@@ -1,5 +1,12 @@
 import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { ORG_TYPES, REGISTRATION_STATUSES, type OrgType, type RegistrationStatus } from '@edu/contracts';
+import {
+  LANGUAGES,
+  ORG_TYPES,
+  REGISTRATION_STATUSES,
+  type Language,
+  type OrgType,
+  type RegistrationStatus,
+} from '@edu/contracts';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
@@ -18,6 +25,10 @@ export class CreateRegistrationDto {
 
   @IsString() @MinLength(2) @MaxLength(200)
   orgName: string;
+
+  /** The language the form was shown in; the approval SMS is sent in it. */
+  @IsOptional() @IsIn(LANGUAGES)
+  language?: Language;
 }
 
 export class RegistrationListQueryDto extends PaginationQueryDto {

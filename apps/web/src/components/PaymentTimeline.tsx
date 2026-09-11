@@ -1,14 +1,16 @@
 import { formatCurrency, formatDate } from '@/lib/format';
 import { monthLabel, shortMonthLabel, summarizeTimeline, type MonthEntry, type MonthStatus } from '@/lib/paymentTimeline';
 import { CheckCircle, XCircle, AlertCircle, Clock, MinusCircle, Calendar } from 'lucide-react';
+import { useI18n } from '@/i18n';
+import { labelOf } from '@/i18n/text';
 
-const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React.ReactNode; label: string }> = {
-  paid: { color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: <CheckCircle size={16} />, label: 'Paid' },
-  partial: { color: 'text-orange-700', bg: 'bg-orange-50 border-orange-200', icon: <MinusCircle size={16} />, label: 'Partial' },
-  unpaid: { color: 'text-rose-700', bg: 'bg-rose-50 border-rose-200', icon: <XCircle size={16} />, label: 'Unpaid' },
-  overdue: { color: 'text-rose-700', bg: 'bg-rose-100 border-rose-300', icon: <AlertCircle size={16} />, label: 'Overdue' },
-  upcoming: { color: 'text-slate-500', bg: 'bg-slate-50 border-slate-200', icon: <Clock size={16} />, label: 'Upcoming' },
-  not_enrolled: { color: 'text-slate-400', bg: 'bg-slate-50 border-slate-200', icon: <Calendar size={16} />, label: 'Not Enrolled' },
+const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React.ReactNode }> = {
+  paid: { color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: <CheckCircle size={16} /> },
+  partial: { color: 'text-orange-700', bg: 'bg-orange-50 border-orange-200', icon: <MinusCircle size={16} /> },
+  unpaid: { color: 'text-rose-700', bg: 'bg-rose-50 border-rose-200', icon: <XCircle size={16} /> },
+  overdue: { color: 'text-rose-700', bg: 'bg-rose-100 border-rose-300', icon: <AlertCircle size={16} /> },
+  upcoming: { color: 'text-slate-500', bg: 'bg-slate-50 border-slate-200', icon: <Clock size={16} /> },
+  not_enrolled: { color: 'text-slate-400', bg: 'bg-slate-50 border-slate-200', icon: <Calendar size={16} /> },
 };
 
 interface PaymentTimelineProps {
@@ -21,32 +23,33 @@ interface PaymentTimelineProps {
 
 export function PaymentTimeline({ entries, hasEndDate, compact = false }: PaymentTimelineProps) {
   const summary = summarizeTimeline(entries);
+  const { t } = useI18n();
 
   return (
     <div className="space-y-4">
       {/* Summary bar */}
       <div className="flex flex-wrap gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
-          <CheckCircle size={14} /> {summary.paid} Paid
+          <CheckCircle size={14} /> {summary.paid} {t.status.paid}
         </span>
         {summary.partial > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-700">
-            <MinusCircle size={14} /> {summary.partial} Partial
+            <MinusCircle size={14} /> {summary.partial} {t.status.partial}
           </span>
         )}
         {summary.unpaid > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700">
-            <XCircle size={14} /> {summary.unpaid} Unpaid
+            <XCircle size={14} /> {summary.unpaid} {t.status.unpaid}
           </span>
         )}
         {summary.overdue > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-medium text-rose-700">
-            <AlertCircle size={14} /> {summary.overdue} Overdue
+            <AlertCircle size={14} /> {summary.overdue} {t.status.overdue}
           </span>
         )}
         {summary.upcoming > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500">
-            <Clock size={14} /> {summary.upcoming} Upcoming
+            <Clock size={14} /> {summary.upcoming} {t.status.upcoming}
           </span>
         )}
       </div>
@@ -54,22 +57,22 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
       {/* Totals */}
       <div className="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-4">
         <div>
-          <p className="text-xs text-slate-400">Total Billed</p>
+          <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
           <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(summary.totalBilled)}</p>
         </div>
         <div>
-          <p className="text-xs text-slate-400">Total Paid</p>
+          <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
           <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(summary.totalPaid)}</p>
         </div>
         <div>
-          <p className="text-xs text-slate-400">Outstanding</p>
+          <p className="text-xs text-slate-400">{t.common.outstanding}</p>
           <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(summary.totalOwed)}</p>
         </div>
       </div>
 
       {!hasEndDate && (
         <p className="flex items-center gap-1.5 text-xs text-slate-400">
-          <Clock size={12} /> No end date set — showing current and previous months only. Future months will appear once the group gets an end date.
+          <Clock size={12} /> {t.timeline.noEndDate}
         </p>
       )}
 
@@ -82,7 +85,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
               <div
                 key={entry.monthKey}
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${cfg.bg} ${cfg.color}`}
-                title={`${monthLabel(entry.monthKey)}: ${cfg.label} — ${formatCurrency(entry.owed)} owed`}
+                title={t.timeline.tooltip(monthLabel(entry.monthKey), t.status[entry.status], formatCurrency(entry.owed))}
               >
                 {cfg.icon}
                 <span>{shortMonthLabel(entry.monthKey)}</span>
@@ -95,15 +98,15 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
           <table className="w-full table-fixed">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <th className="px-3 py-2.5 w-[15%]">Month</th>
-                <th className="px-3 py-2.5 w-[12%]">Status</th>
-                <th className="px-3 py-2.5 w-[12%]">Fee</th>
-                <th className="px-3 py-2.5 w-[11%]">Discount</th>
-                <th className="px-3 py-2.5 w-[12%]">Billed</th>
-                <th className="px-3 py-2.5 w-[12%]">Paid</th>
-                <th className="px-3 py-2.5 w-[12%]">Owed</th>
-                <th className="px-3 py-2.5 w-[10%]">Due Date</th>
-                <th className="px-3 py-2.5 w-[4%]">Method</th>
+                <th className="px-3 py-2.5 w-[15%]">{t.common.month}</th>
+                <th className="px-3 py-2.5 w-[12%]">{t.common.status}</th>
+                <th className="px-3 py-2.5 w-[12%]">{t.timeline.fee}</th>
+                <th className="px-3 py-2.5 w-[11%]">{t.timeline.discount}</th>
+                <th className="px-3 py-2.5 w-[12%]">{t.common.billed}</th>
+                <th className="px-3 py-2.5 w-[12%]">{t.common.paid}</th>
+                <th className="px-3 py-2.5 w-[12%]">{t.common.owed}</th>
+                <th className="px-3 py-2.5 w-[10%]">{t.common.dueDate}</th>
+                <th className="px-3 py-2.5 w-[4%]">{t.common.method}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -115,7 +118,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                     <td className="px-3 py-3">
                       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color} whitespace-nowrap`}>
                         {cfg.icon}
-                        {cfg.label}
+                        {t.status[entry.status]}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-sm text-slate-600 whitespace-nowrap">{formatCurrency(entry.baseFee)}</td>
@@ -128,7 +131,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                     <td className="px-3 py-3 text-sm text-emerald-600 whitespace-nowrap">{formatCurrency(entry.amountPaid)}</td>
                     <td className={`px-3 py-3 text-sm font-medium whitespace-nowrap ${entry.owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{formatCurrency(entry.owed)}</td>
                     <td className="px-3 py-3 text-sm text-slate-500 whitespace-nowrap">{formatDate(entry.dueDate)}</td>
-                    <td className="px-3 py-3 text-sm capitalize text-slate-500 whitespace-nowrap">{entry.paymentMethod ?? '—'}</td>
+                    <td className="px-3 py-3 text-sm capitalize text-slate-500 whitespace-nowrap">{labelOf(t.paymentMethods, entry.paymentMethod)}</td>
                   </tr>
                 );
               })}

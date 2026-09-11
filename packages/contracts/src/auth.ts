@@ -1,4 +1,4 @@
-import type { ActorType } from './enums';
+import type { ActorType, Language } from './enums';
 import type { AdminDto, OrganizationDto, UserDto } from './resources';
 
 /**
@@ -35,6 +35,7 @@ export interface UpdateMeDto {
   fullName?: string;
   position?: string;
   email?: string | null;
+  language?: Language;
 }
 
 export interface ChangePasswordDto {

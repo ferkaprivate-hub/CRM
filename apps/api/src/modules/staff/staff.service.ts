@@ -10,6 +10,7 @@ import { Admin, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import type { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto';
+import { msg } from '../../common/i18n';
 
 @Injectable()
 export class StaffService {
@@ -35,14 +36,14 @@ export class StaffService {
       .getRepository(User)
       .findOne({ where: { phone } });
     if (existingUser && existingUser.id !== exceptUserId) {
-      throw new ConflictException('An account with that phone number already exists.');
+      throw new ConflictException(msg('account.phoneTaken'));
     }
 
     const existingAdmin = await this.adminDataSource
       .getRepository(Admin)
       .findOne({ where: { phone } });
     if (existingAdmin) {
-      throw new ConflictException('An account with that phone number already exists.');
+      throw new ConflictException(msg('account.phoneTaken'));
     }
   }
 
@@ -60,7 +61,7 @@ export class StaffService {
 
   async findOne(id: string): Promise<User> {
     const user = await this.repo.findOneById(id, { relations: { office: true } });
-    if (!user) throw new NotFoundException('Staff member not found.');
+    if (!user) throw new NotFoundException(msg('notFound.staff'));
     return user;
   }
 

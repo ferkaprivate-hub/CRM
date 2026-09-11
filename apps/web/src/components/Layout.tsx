@@ -7,6 +7,8 @@ import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { NotificationBell } from '@/components/NotificationBell';
+import { useI18n } from '@/i18n';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
@@ -17,13 +19,14 @@ interface SidebarProps {
   children: ReactNode;
 }
 
-const financeItems: { key: PageKey; label: string; icon: ReactNode }[] = [
-  { key: '/finance/payments', label: 'Payments', icon: <Wallet size={20} /> },
-  { key: '/finance/debtors', label: 'Debtors', icon: <AlertTriangle size={20} /> },
-  { key: '/finance/expenses', label: 'Expenses', icon: <Receipt size={20} /> },
+const financeItems: { key: PageKey; label: 'payments' | 'debtors' | 'expenses'; icon: ReactNode }[] = [
+  { key: '/finance/payments', label: 'payments', icon: <Wallet size={20} /> },
+  { key: '/finance/debtors', label: 'debtors', icon: <AlertTriangle size={20} /> },
+  { key: '/finance/expenses', label: 'expenses', icon: <Receipt size={20} /> },
 ];
 
 function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null; onOpenProfile: () => void; onSignOut: () => void }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -53,21 +56,21 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
           <div className="border-b border-slate-100 px-4 py-3">
-            <p className="truncate text-sm font-medium text-slate-900">{profile?.fullName ?? 'User'}</p>
+            <p className="truncate text-sm font-medium text-slate-900">{profile?.fullName ?? t.nav.user}</p>
           </div>
           <button
             onClick={() => { setOpen(false); onOpenProfile(); }}
             className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
           >
             <UserCircle size={18} className="text-slate-400" />
-            Profile
+            {t.nav.profile}
           </button>
           <button
             onClick={() => { setOpen(false); onSignOut(); }}
             className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-rose-600 transition hover:bg-rose-50"
           >
             <LogOut size={18} />
-            Sign Out
+            {t.nav.signOut}
           </button>
         </div>
       )}
@@ -77,6 +80,7 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null
 
 export function Layout({ children }: SidebarProps) {
   const { user, organization, signOut } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   // The active item comes from the URL rather than a prop, so a deep link or a
@@ -103,9 +107,10 @@ export function Layout({ children }: SidebarProps) {
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 text-white">
             <GraduationCap size={20} />
           </div>
-          <span className="text-lg font-bold text-slate-900">{organization?.name ?? 'EduCenter'}</span>
+          <span className="text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</span>
         </div>
         <div className="flex items-center gap-2">
+          <LanguageSwitcher />
           <NotificationBell onOpenChat={() => setChatOpen(true)} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           <button onClick={() => setMobileOpen(!mobileOpen)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100">
@@ -120,6 +125,7 @@ export function Layout({ children }: SidebarProps) {
           <GlobalSearch />
         </div>
         <div className="flex shrink-0 items-center gap-2 pl-4">
+          <LanguageSwitcher />
           <NotificationBell onOpenChat={() => setChatOpen(true)} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
         </div>
@@ -139,22 +145,22 @@ export function Layout({ children }: SidebarProps) {
             </div>
             {!desktopCollapsed && (
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduCenter'}</h1>
-                <p className="text-xs text-slate-400">CRM & Finance</p>
+                <h1 className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</h1>
+                <p className="text-xs text-slate-400">{t.nav.tagline}</p>
               </div>
             )}
           </div>
           {/* Nav */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-            <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label="Dashboard" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label={t.nav.dashboard} collapsed={desktopCollapsed} />
 
-            <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label="Students" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label={t.nav.students} collapsed={desktopCollapsed} />
 
-            <NavButton active={current.startsWith('/teachers')} onClick={() => handleNav('/teachers')} icon={<UserCog size={20} />} label="Teachers" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/teachers')} onClick={() => handleNav('/teachers')} icon={<UserCog size={20} />} label={t.nav.teachers} collapsed={desktopCollapsed} />
 
-            <NavButton active={current.startsWith('/staff')} onClick={() => handleNav('/staff')} icon={<StaffIcon size={20} />} label="Staff" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/staff')} onClick={() => handleNav('/staff')} icon={<StaffIcon size={20} />} label={t.nav.staff} collapsed={desktopCollapsed} />
 
-            <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label="Groups" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label={t.nav.groups} collapsed={desktopCollapsed} />
 
             {/* Finance submenu */}
             {desktopCollapsed ? (
@@ -165,7 +171,7 @@ export function Layout({ children }: SidebarProps) {
                     <button
                       key={item.key}
                       onClick={() => handleNav(item.key)}
-                      title={item.label}
+                      title={t.nav[item.label]}
                       className={`flex w-full items-center justify-center rounded-lg px-0 py-2.5 text-sm font-medium transition ${
                         isActive ? 'bg-sky-50 text-sky-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
                       }`}
@@ -184,7 +190,7 @@ export function Layout({ children }: SidebarProps) {
                   }`}
                 >
                   <span className={financeOpen ? 'text-sky-600' : 'text-slate-400'}><Wallet size={20} /></span>
-                  Finance
+                  {t.nav.finance}
                   <ChevronDown size={16} className={`ml-auto transition-transform ${financeOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {financeOpen && (
@@ -200,7 +206,7 @@ export function Layout({ children }: SidebarProps) {
                           }`}
                         >
                           <span className={isActive ? 'text-sky-600' : 'text-slate-400'}>{item.icon}</span>
-                          {item.label}
+                          {t.nav[item.label]}
                         </button>
                       );
                     })}
@@ -209,7 +215,7 @@ export function Layout({ children }: SidebarProps) {
               </div>
             )}
 
-            <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label="Settings" collapsed={desktopCollapsed} />
+            <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label={t.nav.settings} collapsed={desktopCollapsed} />
           </nav>
 
           {/* Collapse button at bottom */}
@@ -217,10 +223,10 @@ export function Layout({ children }: SidebarProps) {
             <button
               onClick={() => setDesktopCollapsed(!desktopCollapsed)}
               className={`flex items-center rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 ${desktopCollapsed ? 'mx-auto' : 'w-full justify-start gap-2 text-xs font-medium'}`}
-              aria-label={desktopCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={desktopCollapsed ? 'Expand' : 'Collapse'}
+              aria-label={desktopCollapsed ? t.nav.expandSidebar : t.nav.collapseSidebar}
+              title={desktopCollapsed ? t.nav.expand : t.nav.collapse}
             >
-              {desktopCollapsed ? <PanelLeftOpen size={18} /> : <><PanelLeftClose size={18} /> Collapse</>}
+              {desktopCollapsed ? <PanelLeftOpen size={18} /> : <><PanelLeftClose size={18} /> {t.nav.collapse}</>}
             </button>
           </div>
         </div>

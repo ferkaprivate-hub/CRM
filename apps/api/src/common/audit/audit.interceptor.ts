@@ -35,6 +35,7 @@ export class AuditInterceptor implements NestInterceptor {
           entityId: described.entityId,
           entityName: described.entityName,
           description: described.description,
+          metadata: described.metadata ?? null,
         });
       }),
     );

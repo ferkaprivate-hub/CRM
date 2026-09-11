@@ -15,6 +15,7 @@ const describe = (verb: string) => (p: PaymentDto) => ({
   entityId: p.id,
   entityName: who(p),
   description: `${verb} payment of ${p.amountPaid} for ${who(p)} (${p.billingMonth})`,
+  metadata: { amount: p.amountPaid, month: p.billingMonth },
 });
 
 @Controller('payments')

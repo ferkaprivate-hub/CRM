@@ -176,6 +176,7 @@ export function toUserDto(u: User): UserDto {
     avatarUrl: u.avatarImageId,
     status: u.status,
     mustChangePassword: u.mustChangePassword,
+    language: u.language,
     lastLoginAt: u.lastLoginAt?.toISOString?.() ?? null,
     createdAt: u.createdAt?.toISOString?.() ?? String(u.createdAt),
   };

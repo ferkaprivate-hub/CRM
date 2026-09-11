@@ -5,9 +5,11 @@ import { Modal, Button, Input } from '@/components/ui';
 import { authApi } from '@/api/auth';
 import { filesApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
+import { useI18n } from '@/i18n';
 
 export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user: profile, refresh, signOut } = useAuth();
+  const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
@@ -39,7 +41,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
     } catch (err) {
       setProfileMsg({
         type: 'err',
-        text: err instanceof ApiError ? err.message : 'Failed to upload photo. Please try again.',
+        text: err instanceof ApiError ? err.message : t.profile.uploadFailed,
       });
     } finally {
       setUploading(false);
@@ -52,12 +54,12 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
     setProfileMsg(null);
     try {
       await authApi.updateMe({ fullName, avatarUrl: avatarUrl || null });
-      setProfileMsg({ type: 'ok', text: 'Profile updated successfully.' });
+      setProfileMsg({ type: 'ok', text: t.profile.saved });
       await refresh();
     } catch (err) {
       setProfileMsg({
         type: 'err',
-        text: err instanceof ApiError ? err.message : 'Could not save your profile.',
+        text: err instanceof ApiError ? err.message : t.profile.saveFailed,
       });
     } finally {
       setSavingProfile(false);
@@ -67,11 +69,11 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
   const handleChangePassword = async () => {
     setPasswordMsg(null);
     if (newPassword.length < 10) {
-      setPasswordMsg({ type: 'err', text: 'New password must be at least 10 characters.' });
+      setPasswordMsg({ type: 'err', text: t.profile.tooShort });
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordMsg({ type: 'err', text: 'New passwords do not match.' });
+      setPasswordMsg({ type: 'err', text: t.profile.mismatch });
       return;
     }
     setSavingPassword(true);
@@ -81,7 +83,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
       await authApi.changePassword(currentPassword, newPassword);
       setPasswordMsg({
         type: 'ok',
-        text: 'Password changed. Signing you out of every device…',
+        text: t.profile.changed,
       });
       setCurrentPassword('');
       setNewPassword('');
@@ -91,7 +93,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
     } catch (err) {
       setPasswordMsg({
         type: 'err',
-        text: err instanceof ApiError ? err.message : 'Could not change your password.',
+        text: err instanceof ApiError ? err.message : t.profile.changeFailed,
       });
     } finally {
       setSavingPassword(false);
@@ -101,11 +103,11 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
   const initials = (profile?.fullName ?? '?').charAt(0).toUpperCase();
 
   return (
-    <Modal open={open} onClose={onClose} title="My Profile" size="md">
+    <Modal open={open} onClose={onClose} title={t.profile.title} size="md">
       <div className="space-y-8">
         {/* Photo + Name section */}
         <div>
-          <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Profile</h3>
+          <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">{t.profile.section}</h3>
 
           {/* Avatar */}
           <div className="mb-4 flex items-center gap-4">
@@ -134,19 +136,19 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
             </div>
             <div>
               <p className="text-sm font-medium text-slate-700">{displayPhone}</p>
-              <p className="text-xs text-slate-400">Click the camera icon to change your photo</p>
+              <p className="text-xs text-slate-400">{t.profile.photoHint}</p>
             </div>
           </div>
 
           <div className="space-y-4">
-            <Input label="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-            <Input label="Phone number" value={displayPhone} disabled />
+            <Input label={t.common.fullName} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            <Input label={t.profile.phone} value={displayPhone} disabled />
             {profileMsg && (
               <p className={`text-sm ${profileMsg.type === 'ok' ? 'text-emerald-600' : 'text-rose-600'}`}>{profileMsg.text}</p>
             )}
             <div className="flex justify-end">
               <Button onClick={handleSaveProfile} disabled={savingProfile || !fullName.trim()}>
-                {savingProfile ? 'Saving...' : 'Save Profile'}
+                {savingProfile ? t.common.saving : t.profile.save}
               </Button>
             </div>
           </div>
@@ -154,28 +156,28 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
 
         {/* Password section */}
         <div className="border-t border-slate-100 pt-6">
-          <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">Change Password</h3>
+          <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">{t.profile.passwordSection}</h3>
           <div className="space-y-4">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Current Password
+                {t.profile.currentPassword}
               </label>
               <input
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Your current password"
+                placeholder={t.profile.currentPlaceholder}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">New Password</label>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.profile.newPassword}</label>
               <div className="relative">
                 <input
                   type={showNew ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 10 characters"
+                  placeholder={t.profile.newPlaceholder}
                   className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                 />
                 <button
@@ -188,12 +190,12 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
               </div>
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">Confirm New Password</label>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.profile.confirmPassword}</label>
               <input
                 type={showNew ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
+                placeholder={t.profile.confirmPlaceholder}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
             </div>
@@ -202,7 +204,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
             )}
             <div className="flex justify-end">
               <Button onClick={handleChangePassword} disabled={savingPassword || !newPassword || !confirmPassword}>
-                {savingPassword ? 'Changing...' : 'Change Password'}
+                {savingPassword ? t.profile.changing : t.profile.change}
               </Button>
             </div>
           </div>

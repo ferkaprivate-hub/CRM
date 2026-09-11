@@ -6,6 +6,7 @@ import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Enrollment, Student } from '../../database/entities';
 import type { CreateEnrollmentDto } from './dto/enrollment.dto';
 import type { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
+import { msg } from '../../common/i18n';
 
 @Injectable()
 export class EnrollmentsService extends CrudService<Enrollment> {
@@ -13,7 +14,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
   private readonly courses;
 
   constructor(repos: TenantRepositoryFactory) {
-    super(repos, Enrollment, 'Enrollment', [], ['enrollmentDate', 'createdAt'], {
+    super(repos, Enrollment, 'notFound.enrollment', [], ['enrollmentDate', 'createdAt'], {
       column: 'enrollmentDate',
       dir: 'DESC',
     });
@@ -40,16 +41,16 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     // would refuse it anyway; this exists to return a clear 404 rather than a
     // constraint error.
     const student = await this.students.findOneById(dto.studentId);
-    if (!student) throw new NotFoundException('Student not found.');
+    if (!student) throw new NotFoundException(msg('notFound.student'));
 
     const course = await this.courses.findOneById(dto.courseId);
-    if (!course) throw new NotFoundException('Group not found.');
+    if (!course) throw new NotFoundException(msg('notFound.group'));
 
     const existing = await this.repo.findOne({
       where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
     });
     if (existing) {
-      throw new ConflictException('That student is already enrolled in this group.');
+      throw new ConflictException(msg('enrollment.duplicate'));
     }
 
     return super.create({

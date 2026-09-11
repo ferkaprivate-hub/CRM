@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { Bell, Check, MessageSquare } from 'lucide-react';
 import { useNotifications } from '@/hooks/useNotifications';
+import { useI18n } from '@/i18n';
+import { formatDate } from '@/lib/format';
 
 interface NotificationBellProps {
   onOpenChat?: () => void;
@@ -8,6 +10,7 @@ interface NotificationBellProps {
 
 export function NotificationBell({ onOpenChat }: NotificationBellProps) {
   const { notifications, unreadCount, loading, markAllRead, markRead } = useNotifications();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -32,13 +35,13 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
   const formatTime = (date: string) => {
     const diff = Date.now() - new Date(date).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return t.notifications.justNow;
+    if (mins < 60) return t.notifications.minutesAgo(mins);
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
+    if (hours < 24) return t.notifications.hoursAgo(hours);
     const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(date).toLocaleDateString();
+    if (days < 7) return t.notifications.daysAgo(days);
+    return formatDate(date);
   };
 
   return (
@@ -46,7 +49,7 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
       <button
         onClick={() => { setOpen(!open); if (!open && unreadCount > 0) markAllRead(); }}
         className="relative flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
-        aria-label="Notifications"
+        aria-label={t.notifications.title}
       >
         <Bell size={18} />
         {unreadCount > 0 && (
@@ -62,25 +65,25 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <h3 className="text-sm font-semibold text-slate-900">Notifications</h3>
+            <h3 className="text-sm font-semibold text-slate-900">{t.notifications.title}</h3>
             {unreadCount > 0 && (
               <button
                 onClick={markAllRead}
                 className="flex items-center gap-1 text-xs font-medium text-sky-600 hover:text-sky-700"
               >
                 <Check size={12} />
-                Mark all read
+                {t.notifications.markAllRead}
               </button>
             )}
           </div>
 
           <div className="max-h-96 overflow-y-auto">
             {loading ? (
-              <div className="px-4 py-6 text-center text-sm text-slate-400">Loading...</div>
+              <div className="px-4 py-6 text-center text-sm text-slate-400">{t.common.loading}</div>
             ) : notifications.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
                 <Bell size={24} className="text-slate-300" />
-                <p className="text-sm text-slate-400">No notifications yet</p>
+                <p className="text-sm text-slate-400">{t.notifications.empty}</p>
               </div>
             ) : (
               <div className="py-1">
@@ -94,7 +97,7 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
                       <MessageSquare size={14} className={n.type === 'chat_reply' ? 'text-sky-600' : 'text-slate-500'} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-900">{n.title}</p>
+                      <p className="text-sm font-medium text-slate-900">{n.type === 'chat_reply' ? t.notifications.chatReply : n.title}</p>
                       {n.body && <p className="mt-0.5 truncate text-xs text-slate-500">{n.body}</p>}
                       <p className="mt-1 text-[11px] text-slate-400">{formatTime(n.createdAt)}</p>
                     </div>

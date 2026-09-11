@@ -1,5 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import type { ApiErrorCode } from '@edu/contracts';
+import type { MessageKey, MessageParams } from '../i18n';
 
 /** The shape a `pg` driver error arrives in. */
 interface PostgresError {
@@ -14,40 +15,42 @@ interface PostgresError {
 export interface MappedPgError {
   status: number;
   code: ApiErrorCode;
-  message: string;
+  /** Translated by the filter into the caller's language. */
+  messageKey: MessageKey;
+  params?: MessageParams;
 }
 
 /**
- * Human wording per constraint.
+ * Wording per constraint (the sentences themselves live in `common/i18n`).
  *
  * Without this table a user sees `ux_payments_monthly`, which tells them
  * nothing. Keyed by the constraint names the migrations create, so a renamed
  * constraint shows up here as a missing entry rather than a wrong message.
  */
-const CONSTRAINT_MESSAGES: Record<string, string> = {
-  ux_payments_monthly:
-    'A payment for this student, group and month already exists. Refresh and edit the existing one instead of adding a second.',
-  ux_chat_messages_telegram_id: 'That Telegram message has already been recorded.',
-  uq_settings_org: 'This organization already has a settings row.',
-  ck_payments_amounts: 'The amount paid cannot be negative or exceed the amount owed.',
-  ck_payments_billing_month_first: 'A billing month must be the first day of the month.',
-  ck_discounts_value:
-    'A percentage discount must be between 0 and 100, and a fixed discount cannot be negative.',
-  ck_student_discounts_target:
-    'Choose a target month for a single-month discount, or leave it empty for an all-months discount.',
-  ck_student_discounts_month_first: 'A discount target month must be the first day of the month.',
-  ck_courses_date_order: 'The start date must not be after the end date.',
-  ck_courses_fee: 'A monthly fee cannot be negative.',
-  ck_expenses_amount: 'An expense amount cannot be negative.',
-  ck_enrollments_fee: 'An individual monthly fee cannot be negative.',
-  fk_enrollments_student_id_org: 'That student belongs to a different organization.',
-  fk_enrollments_course_id_org: 'That group belongs to a different organization.',
-  fk_payments_student_id_org: 'That student belongs to a different organization.',
-  fk_payments_course_id_org: 'That group belongs to a different organization.',
-  fk_student_discounts_student_id_org: 'That student belongs to a different organization.',
-  fk_student_discounts_course_id_org: 'That group belongs to a different organization.',
-  fk_student_discounts_discount_id_org: 'That discount belongs to a different organization.',
-  'IDX_users_phone': 'An account with that phone number already exists.',
+const CONSTRAINT_MESSAGES: Record<string, MessageKey> = {
+  ux_payments_monthly: 'db.paymentDuplicate',
+  ux_chat_messages_telegram_id: 'db.telegramDuplicate',
+  uq_settings_org: 'db.settingsDuplicate',
+  ck_payments_amounts: 'db.paymentAmounts',
+  ck_payments_billing_month_first: 'db.billingMonthFirst',
+  ck_discounts_value: 'db.discountValue',
+  ck_student_discounts_target: 'db.discountTarget',
+  ck_student_discounts_month_first: 'db.discountMonthFirst',
+  ck_courses_date_order: 'db.courseDates',
+  ck_courses_fee: 'db.courseFee',
+  ck_expenses_amount: 'db.expenseAmount',
+  ck_enrollments_fee: 'db.enrollmentFee',
+  ck_users_language: 'db.language',
+  ck_admins_language: 'db.language',
+  ck_registration_requests_language: 'db.language',
+  fk_enrollments_student_id_org: 'db.foreignStudent',
+  fk_enrollments_course_id_org: 'db.foreignGroup',
+  fk_payments_student_id_org: 'db.foreignStudent',
+  fk_payments_course_id_org: 'db.foreignGroup',
+  fk_student_discounts_student_id_org: 'db.foreignStudent',
+  fk_student_discounts_course_id_org: 'db.foreignGroup',
+  fk_student_discounts_discount_id_org: 'db.foreignDiscount',
+  IDX_users_phone: 'account.phoneTaken',
 };
 
 const UNIQUE_VIOLATION = '23505';
@@ -82,37 +85,37 @@ export function mapPostgresError(error: PostgresError): MappedPgError | null {
       return {
         status: HttpStatus.CONFLICT,
         code: 'CONFLICT',
-        message: known ?? 'That record already exists.',
+        messageKey: known ?? 'generic.conflict',
       };
 
     case FOREIGN_KEY_VIOLATION:
       return {
         status: HttpStatus.CONFLICT,
         code: 'CONFLICT',
-        message:
-          known ??
-          'That change references a record that does not exist, or is still referenced by other records.',
+        messageKey: known ?? 'db.fkGeneric',
       };
 
     case CHECK_VIOLATION:
       return {
         status: HttpStatus.BAD_REQUEST,
         code: 'VALIDATION_FAILED',
-        message: known ?? 'That value is not allowed.',
+        messageKey: known ?? 'db.checkGeneric',
       };
 
     case NOT_NULL_VIOLATION:
       return {
         status: HttpStatus.BAD_REQUEST,
         code: 'VALIDATION_FAILED',
-        message: error.column ? `"${error.column}" is required.` : 'A required value is missing.',
+        ...(error.column
+          ? { messageKey: 'db.required', params: { column: error.column } }
+          : { messageKey: 'db.requiredGeneric' }),
       };
 
     case INVALID_TEXT_REPRESENTATION:
       return {
         status: HttpStatus.BAD_REQUEST,
         code: 'VALIDATION_FAILED',
-        message: 'A value was not in the expected format.',
+        messageKey: 'db.badFormat',
       };
 
     default:

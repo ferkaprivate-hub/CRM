@@ -1,5 +1,7 @@
 import { type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '@/i18n';
+import { labelOf } from '@/i18n/text';
 
 // ---------- Modal ----------
 interface ModalProps {
@@ -75,10 +77,11 @@ const badgeColors: Record<string, string> = {
 };
 
 export function Badge({ status, label }: { status: string; label?: string }) {
+  const { t } = useI18n();
   const color = badgeColors[status] ?? 'bg-slate-100 text-slate-600 ring-slate-500/20';
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${color}`}>
-      {label ?? status}
+      {label ?? labelOf(t.status, status)}
     </span>
   );
 }

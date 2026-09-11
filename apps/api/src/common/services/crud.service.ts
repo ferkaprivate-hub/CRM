@@ -5,6 +5,7 @@ import type { Paginated } from '@edu/contracts';
 import type { OrgOwnedEntity } from '../../database/entities';
 import type { TenantRepository, TenantRepositoryFactory } from '../tenant/tenant.repository';
 import { escapeLike, paginate, type PaginationQueryDto } from '../dto/pagination.dto';
+import { type MessageKey, msg } from '../i18n';
 
 /**
  * Shared list/get/create/update/delete over a `TenantRepository`.
@@ -20,8 +21,8 @@ export abstract class CrudService<T extends OrgOwnedEntity & ObjectLiteral> {
   protected constructor(
     repos: TenantRepositoryFactory,
     target: EntityTarget<T>,
-    /** Human name used in "X not found" messages. */
-    protected readonly resourceName: string,
+    /** The "X not found" message, translated for the caller. */
+    protected readonly notFoundKey: MessageKey,
     /** Columns a `?search=` term matches against. */
     protected readonly searchableColumns: (keyof T & string)[] = [],
     /** Columns a client may sort by. Anything else is rejected. */
@@ -85,7 +86,7 @@ export abstract class CrudService<T extends OrgOwnedEntity & ObjectLiteral> {
 
   async findOne(id: string): Promise<T> {
     const found = await this.repo.findOneById(id, { relations: this.detailRelations() });
-    if (!found) throw new NotFoundException(`${this.resourceName} not found.`);
+    if (!found) throw new NotFoundException(msg(this.notFoundKey));
     return found;
   }
 

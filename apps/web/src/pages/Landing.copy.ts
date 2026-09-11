@@ -2,17 +2,11 @@
  * Landing-page copy in the three languages our customers actually use.
  *
  * It lives beside the page rather than in a general i18n layer on purpose: the
- * CRM itself is English-only, and only this one public page is translated.
- * A fourth language means one entry in `LANGS` and one block below.
+ * marketing copy has nothing in common with the CRM's own dictionaries.
+ * The language itself is the app-wide setting (`@/i18n`).
  */
 
-export type Lang = 'uz' | 'ru' | 'en';
-
-export const LANGS: { code: Lang; label: string; short: string }[] = [
-  { code: 'uz', label: 'O‘zbekcha', short: 'UZ' },
-  { code: 'ru', label: 'Русский', short: 'RU' },
-  { code: 'en', label: 'English', short: 'EN' },
-];
+import type { Language } from '@edu/contracts';
 
 export interface LandingCopy {
   metaTitle: string;
@@ -399,4 +393,4 @@ const en: LandingCopy = {
   },
 };
 
-export const COPY: Record<Lang, LandingCopy> = { uz, ru, en };
+export const COPY: Record<Language, LandingCopy> = { uz, ru, en };

@@ -8,7 +8,7 @@ import { Course } from '../../database/entities';
 @Injectable()
 export class CoursesService extends CrudService<Course> {
   constructor(repos: TenantRepositoryFactory) {
-    super(repos, Course, 'Group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
+    super(repos, Course, 'notFound.group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
     });

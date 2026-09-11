@@ -68,9 +68,20 @@ context.
 to find someone by phone before their organization is known. `AuthService`,
 `RefreshTokenService`, chat and the admin module all connect as `crm_admin`.
 
+**Every user-facing API message is a key** in `common/i18n/messages.ts`, with all three
+languages. Throw `new ConflictException(msg('enrollment.duplicate'))`; for class-validator
+use `{ message: validationMessage(key) }`. `AllExceptionsFilter` answers in the caller's
+`Accept-Language`; an unkeyed message (the framework's own) stays specific in English and
+falls back to the status's generic sentence in Uzbek and Russian. The approval SMS is
+sent in `registration_requests.language`, and its Uzbek text stays plain ASCII so the
+SMS remains GSM-7 (one `‘` switches it to UCS-2 and halves the segment length).
+
 **Never write an audit row by hand.** Put `@AuditLog({...})` on the handler. The
 interceptor stages it in a per-request buffer that the transaction interceptor flushes
 just before COMMIT, so a rolled-back change cannot leave a log claiming it happened.
+`describe()` returns the English `description` plus `metadata` (amount, month, discount
+name); the client rebuilds the sentence in the reader's language with
+`describeActivity`, falling back to the stored English for rows without metadata.
 
 ## Identity
 
@@ -139,15 +150,32 @@ the route guard kept seeing a signed-in user and stayed on the page.
 
 `/` is the public marketing page (`pages/Landing.tsx`), deliberately outside every
 route guard so a signed-in customer can still reach it — the header swaps the
-sign-in pair for one link into the app. Its copy is the only translated text in
-the product, three languages in `pages/Landing.copy.ts`; the CRM behind the login
-stays English. The support-bot link and support mailbox are two constants at the
-top of `Landing.tsx` and have nothing to do with the per-organization Telegram
-integration.
+sign-in pair for one link into the app. Its marketing copy lives apart from the
+app dictionaries in `pages/Landing.copy.ts`. The support-bot link and support
+mailbox are two constants at the top of `Landing.tsx` and have nothing to do with
+the per-organization Telegram integration.
+
+**Every screen is Uzbek, Russian and English.** Strings live in
+`src/i18n/{en,uz,ru}.ts`; `en` defines the `Dictionary` type and the other two are
+checked against it, so a missing or stale key fails the build. Components read
+`const { t } = useI18n()`. Built-in codes (statuses, genders, the default payment
+methods) go through `labelOf(t.status, code)`; an organization's own values —
+subjects, levels, group names, custom payment types — are data and show as typed.
+The language comes from the account (`users.language` / `admins.language`, `null`
+= never chosen), else the browser's stored choice, else the browser's language;
+switching while signed in PATCHes `/auth/me`. `http.ts` sends the on-screen
+language as `Accept-Language`.
+
+All display formatting goes through `lib/format.ts`. Uzbek month names and digit
+grouping are written out by hand: Chrome ships ICU without Uzbek data, and `Intl`
+silently renders "2026 M09" and "2,110,000". (Node has full ICU, so the API can
+use `Intl` for Uzbek.)
 
 The wire format is camelCase, and relations are flattened (`studentName`, `courseName`)
-rather than nested. `CreateXDto` is deliberately not assignable from a response DTO, so
-spreading a row back into an update is a compile error rather than a runtime 400.
+rather than nested. Build an edit form **field by field** from the row, never
+`setForm({ ...row })`: TypeScript's excess-property check skips spreads, so the row's
+`id`, `createdAt` and flattened names ride along and the API's whitelist rejects the
+save with a 400. That shipped once, on the student and group editors.
 
 ## Deployment
 

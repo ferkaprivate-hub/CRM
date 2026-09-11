@@ -1,5 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import type { UserRole, UserStatus } from '@edu/contracts';
+import type { Language, UserRole, UserStatus } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { Office } from './office.entity';
 
@@ -56,6 +56,13 @@ export class User extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'boolean', default: false })
   mustChangePassword: boolean;
+
+  /**
+   * Interface language, chosen from the switcher. `null` means never chosen —
+   * the client then follows the browser rather than us guessing.
+   */
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  language: Language | null;
 
   /**
    * Bumping this invalidates every already-issued access token for this user.

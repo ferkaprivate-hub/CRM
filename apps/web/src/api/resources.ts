@@ -5,6 +5,7 @@ import type {
   EnrollmentDto,
   EnrollmentTimelineDto,
   ExpenseDto,
+  Language,
   NotificationDto,
   OfficeDto,
   OrganizationDto,
@@ -206,7 +207,7 @@ export const adminApi = {
       organization: OrganizationDto;
       user: UserDto;
       tempPassword: string;
-      sms: { status: string };
+      sms: { status: 'sent' | 'skipped' | 'failed' };
     }>(`/admin/registrations/${id}/approve`),
   reject: (id: string, reason?: string) =>
     http.post<RegistrationRequestDto>(`/admin/registrations/${id}/reject`, { reason }),
@@ -226,6 +227,8 @@ export const publicApi = {
     phone: string;
     position?: string;
     orgName: string;
+    /** The approval SMS is sent in this language. */
+    language?: Language;
   }) => http.post<Row>('/registrations', body),
   recordVisit: (path: string, visitorHash?: string) =>
     http.post<void>('/visits', { path, visitorHash }),

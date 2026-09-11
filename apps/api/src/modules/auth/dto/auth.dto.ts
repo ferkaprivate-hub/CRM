@@ -1,5 +1,7 @@
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { LANGUAGES, type Language } from '@edu/contracts';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
+import { validationMessage } from '../../../common/i18n';
 
 export class LoginDto {
   @IsString()
@@ -20,7 +22,7 @@ export class ChangePasswordDto {
   // 10 characters with no composition rules: length is what resists guessing,
   // and character-class rules mostly produce "Password1!".
   @IsString()
-  @MinLength(10, { message: 'Choose a password of at least 10 characters.' })
+  @MinLength(10, { message: validationMessage('validation.passwordLength') })
   @MaxLength(200)
   newPassword: string;
 }
@@ -40,7 +42,7 @@ export class SetupDto {
   email?: string;
 
   @IsString()
-  @MinLength(10, { message: 'Choose a password of at least 10 characters.' })
+  @MinLength(10, { message: validationMessage('validation.passwordLength') })
   @MaxLength(200)
   password: string;
 
@@ -62,4 +64,8 @@ export class UpdateMeDto {
   @IsString()
   @MaxLength(500)
   avatarUrl?: string | null;
+
+  @IsOptional()
+  @IsIn(LANGUAGES)
+  language?: Language;
 }

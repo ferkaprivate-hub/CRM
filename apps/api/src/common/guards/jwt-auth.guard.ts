@@ -10,6 +10,7 @@ import { ACCESS_COOKIE } from '../../modules/auth/cookie.service';
 import { AuthService } from '../../modules/auth/auth.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { TenantContext } from '../tenant/tenant-context';
+import { msg } from '../i18n';
 
 /**
  * Reads the access token from its httpOnly cookie, verifies it, and binds the
@@ -45,7 +46,7 @@ export class JwtAuthGuard implements CanActivate {
     // finding them equal.
     if (!token) {
       if (isPublic) return true;
-      throw new UnauthorizedException('You are not signed in.');
+      throw new UnauthorizedException(msg('generic.unauthenticated'));
     }
 
     let payload;
@@ -54,7 +55,7 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       // A stale cookie on a public route is simply an anonymous visitor.
       if (isPublic) return true;
-      throw new UnauthorizedException('Your session has expired.');
+      throw new UnauthorizedException(msg('auth.sessionExpired'));
     }
 
     // The token is self-contained and lives 15 minutes, so this counter is the
@@ -62,7 +63,7 @@ export class JwtAuthGuard implements CanActivate {
     const principal = await this.auth.loadPrincipal(payload.actor, payload.sub);
     if (!principal || principal.auth.tokenVersion !== payload.ver) {
       if (isPublic) return true;
-      throw new UnauthorizedException('Your session is no longer valid.');
+      throw new UnauthorizedException(msg('auth.sessionInvalid'));
     }
 
     request.principal = {

@@ -17,18 +17,14 @@ export {
 
 export type { MonthEntry, MonthStatus, TimelineSummary } from '@edu/contracts';
 
+import { formatMonth, formatShortMonth } from '@/lib/format';
+
 /** `2026-08` -> `Aug 26`. Formatting is the browser's job, not the server's. */
 export function shortMonthLabel(key: string): string {
-  return new Date(`${key}-01T00:00:00`).toLocaleDateString('en-US', {
-    month: 'short',
-    year: '2-digit',
-  });
+  return formatShortMonth(key);
 }
 
 /** `2026-08` -> `August 2026`. */
 export function monthLabel(key: string): string {
-  return new Date(`${key}-01T00:00:00`).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-  });
+  return formatMonth(key);
 }

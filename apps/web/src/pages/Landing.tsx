@@ -20,7 +20,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { usePageVisit } from '@/hooks/usePageVisit';
-import { COPY, LANGS, type Lang } from './Landing.copy';
+import { useI18n } from '@/i18n';
+import { LANGUAGE_OPTIONS } from '@/i18n/language';
+import type { Language } from '@edu/contracts';
+import { COPY } from './Landing.copy';
 
 /** Support bot. The org-side Telegram integration is separate and untouched. */
 const TELEGRAM_URL = 'https://t.me/EduWaysupportbot';
@@ -31,17 +34,6 @@ const TELEGRAM_URL = 'https://t.me/EduWaysupportbot';
  * dead address.
  */
 const SUPPORT_EMAIL = '';
-
-const LANG_STORAGE_KEY = 'landingLang';
-
-function detectLang(): Lang {
-  const stored = localStorage.getItem(LANG_STORAGE_KEY);
-  if (stored === 'uz' || stored === 'ru' || stored === 'en') return stored;
-  const browser = navigator.language.toLowerCase();
-  if (browser.startsWith('ru')) return 'ru';
-  if (browser.startsWith('uz')) return 'uz';
-  return 'en';
-}
 
 const FEATURE_ICONS = [Users, Layers, Wallet, AlertCircle, Receipt, UserCog, BarChart3, ShieldCheck];
 
@@ -55,22 +47,18 @@ const FEATURE_ICONS = [Users, Layers, Wallet, AlertCircle, Receipt, UserCog, Bar
 export function Landing() {
   usePageVisit('/');
   const { user, isPlatformAdmin } = useAuth();
-  const [lang, setLang] = useState<Lang>(detectLang);
+  // The same language setting as the rest of the product: a visitor who picks
+  // Russian here lands on a Russian sign-in form, and a signed-in customer sees
+  // the language saved on their account.
+  const { lang, setLanguage } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const t = COPY[lang];
 
-  const chooseLang = (next: Lang) => {
-    setLang(next);
-    localStorage.setItem(LANG_STORAGE_KEY, next);
-  };
-
-  // Title, description and `lang` follow the switcher, so a shared link reads
+  // Title and description follow the switcher, so a shared link reads
   // correctly in whichever language the visitor picked.
   useEffect(() => {
     const previousTitle = document.title;
-    const previousLang = document.documentElement.lang;
     document.title = t.metaTitle;
-    document.documentElement.lang = lang;
     document.documentElement.classList.add('scroll-smooth');
 
     const meta =
@@ -82,10 +70,9 @@ export function Landing() {
 
     return () => {
       document.title = previousTitle;
-      document.documentElement.lang = previousLang;
       document.documentElement.classList.remove('scroll-smooth');
     };
-  }, [lang, t]);
+  }, [t]);
 
   const appHref = isPlatformAdmin ? '/admin' : '/dashboard';
   const navLinks = [
@@ -119,7 +106,7 @@ export function Landing() {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <LangSwitcher lang={lang} onChange={chooseLang} />
+            <LangSwitcher lang={lang} onChange={setLanguage} />
             {user ? (
               <Link
                 to={appHref}
@@ -381,10 +368,10 @@ function FooterColumn({ title, children }: { title: string; children: React.Reac
   );
 }
 
-function LangSwitcher({ lang, onChange }: { lang: Lang; onChange: (next: Lang) => void }) {
+function LangSwitcher({ lang, onChange }: { lang: Language; onChange: (next: Language) => void }) {
   return (
     <div className="flex rounded-lg bg-slate-100 p-0.5">
-      {LANGS.map((option) => (
+      {LANGUAGE_OPTIONS.map((option) => (
         <button
           key={option.code}
           type="button"

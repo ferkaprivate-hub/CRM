@@ -86,3 +86,15 @@ export type ChatThreadStatus = (typeof CHAT_THREAD_STATUSES)[number];
  */
 export const ACTOR_TYPES = ['user', 'admin'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
+
+/**
+ * Interface languages. Stored on users, admins and registration requests, where
+ * `null` means "never chosen" and the browser's own language decides. Also sent
+ * as `Accept-Language` on every request so the API answers errors in kind.
+ */
+export const LANGUAGES = ['uz', 'ru', 'en'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export function isLanguage(value: unknown): value is Language {
+  return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
+}
