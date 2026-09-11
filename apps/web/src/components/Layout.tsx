@@ -9,6 +9,7 @@ import { GlobalSearch } from '@/components/GlobalSearch';
 import { NotificationBell } from '@/components/NotificationBell';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
@@ -102,15 +103,19 @@ export function Layout({ children }: SidebarProps) {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 text-white">
+      {/* The name gives way (truncates) before the icons do: on a phone the
+          menu button is the only way to navigate, so it must never be pushed
+          off the edge. */}
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white">
             <GraduationCap size={20} />
           </div>
-          <span className="text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</span>
+          <span className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
           <LanguageSwitcher />
+          <ThemeToggle />
           <NotificationBell onOpenChat={() => setChatOpen(true)} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           <button onClick={() => setMobileOpen(!mobileOpen)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100">
@@ -126,6 +131,7 @@ export function Layout({ children }: SidebarProps) {
         </div>
         <div className="flex shrink-0 items-center gap-2 pl-4">
           <LanguageSwitcher />
+          <ThemeToggle />
           <NotificationBell onOpenChat={() => setChatOpen(true)} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
         </div>

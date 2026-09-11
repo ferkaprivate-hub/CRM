@@ -19,6 +19,7 @@ import { Rich } from '@/i18n/Rich';
 import { labelOf } from '@/i18n/text';
 import { formatDate, formatDateTime, formatNumber, formatWeekday } from '@/lib/format';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat';
 
@@ -82,6 +83,7 @@ export function AdminDashboard() {
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
+            <ThemeToggle />
             <button onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100">
               {profile?.avatarUrl ? (
                 <img src={profile.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />

@@ -6,6 +6,7 @@ import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 export function PrivateSchool() {
   const { user: profile, organization, signOut } = useAuth();
@@ -27,6 +28,7 @@ export function PrivateSchool() {
           </div>
           <div className="flex items-center gap-3">
             <LanguageSwitcher />
+            <ThemeToggle />
             <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><Search size={18} /></button>
             <button className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><Bell size={18} /></button>
             <div className="flex items-center gap-2">

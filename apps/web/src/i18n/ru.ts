@@ -63,6 +63,8 @@ export const ru: Dictionary = {
     custom: 'индивидуально',
     noSubjectsConfigured: 'Предметы не добавлены. Добавьте их в разделе Настройки → Предметы.',
     language: 'Язык',
+    theme: 'Тёмная тема',
+    themeSoon: 'Тёмная тема — скоро',
   },
 
   status: {

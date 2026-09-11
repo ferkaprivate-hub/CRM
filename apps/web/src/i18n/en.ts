@@ -72,6 +72,8 @@ export const en = {
     custom: 'custom',
     noSubjectsConfigured: 'No subjects configured. Add them in Settings → Subjects.',
     language: 'Language',
+    theme: 'Dark mode',
+    themeSoon: 'Dark mode — coming soon',
   },
 
   /** Stored status codes, shown on badges and in filters. */
