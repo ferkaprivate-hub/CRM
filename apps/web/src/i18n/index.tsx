@@ -14,6 +14,8 @@ import { authApi, type Me } from '@/api/auth';
 import { useAuth } from '@/lib/auth';
 import { qk } from '@/queries/keys';
 import { en, type Dictionary } from './en';
+
+export type { Dictionary } from './en';
 import { currentLanguage, storeLanguage } from './language';
 import { ru } from './ru';
 import { uz } from './uz';

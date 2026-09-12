@@ -402,6 +402,293 @@ export const MESSAGES = {
     ru: 'Значение в неверном формате.',
   },
 
+  // ── Private schools ──────────────────────────────────────────────────
+  'auth.teacherForbidden': {
+    en: 'Teacher accounts can’t open this.',
+    uz: 'O‘qituvchi hisobi bu bo‘limni ocha olmaydi.',
+    ru: 'Учётной записи преподавателя это недоступно.',
+  },
+  'school.onlySchools': {
+    en: 'This feature is available to private schools only.',
+    uz: 'Bu imkoniyat faqat xususiy maktablar uchun.',
+    ru: 'Эта функция доступна только частным школам.',
+  },
+  'notFound.academicYear': {
+    en: 'Academic year not found.',
+    uz: 'O‘quv yili topilmadi.',
+    ru: 'Учебный год не найден.',
+  },
+  'notFound.gradingPeriod': {
+    en: 'Grading period not found.',
+    uz: 'Baholash davri topilmadi.',
+    ru: 'Учебный период не найден.',
+  },
+  'notFound.schoolClass': {
+    en: 'Class not found.',
+    uz: 'Sinf topilmadi.',
+    ru: 'Класс не найден.',
+  },
+  'notFound.subject': {
+    en: 'Subject not found.',
+    uz: 'Fan topilmadi.',
+    ru: 'Предмет не найден.',
+  },
+  'notFound.curriculum': {
+    en: 'Curriculum item not found.',
+    uz: 'O‘quv reja bandi topilmadi.',
+    ru: 'Пункт учебного плана не найден.',
+  },
+  'notFound.lesson': {
+    en: 'Lesson not found.',
+    uz: 'Dars topilmadi.',
+    ru: 'Урок не найден.',
+  },
+  'notFound.timeSlot': {
+    en: 'Time slot not found.',
+    uz: 'Dars vaqti topilmadi.',
+    ru: 'Время урока не найдено.',
+  },
+  'notFound.grade': {
+    en: 'Grade not found.',
+    uz: 'Baho topilmadi.',
+    ru: 'Оценка не найдена.',
+  },
+  'notFound.transcript': {
+    en: 'Tabel not found.',
+    uz: 'Tabel topilmadi.',
+    ru: 'Табель не найден.',
+  },
+  'notFound.assignment': {
+    en: 'Subject assignment not found.',
+    uz: 'Fan biriktiruvi topilmadi.',
+    ru: 'Назначение предмета не найдено.',
+  },
+  'school.yearExists': {
+    en: 'An academic year with that name already exists.',
+    uz: 'Bu nomdagi o‘quv yili allaqachon mavjud.',
+    ru: 'Учебный год с таким названием уже существует.',
+  },
+  'school.yearDates': {
+    en: 'The academic year must end after it starts.',
+    uz: 'O‘quv yili boshlanganidan keyin tugashi kerak.',
+    ru: 'Учебный год должен заканчиваться позже начала.',
+  },
+  'school.yearInUse': {
+    en: 'This academic year already has classes or records and can’t be deleted.',
+    uz: 'Bu o‘quv yilida sinflar yoki yozuvlar bor, uni o‘chirib bo‘lmaydi.',
+    ru: 'В этом учебном году уже есть классы или записи, его нельзя удалить.',
+  },
+  'school.yearClosed': {
+    en: 'This academic year is closed; its records can’t be changed.',
+    uz: 'Bu o‘quv yili yopilgan, yozuvlarini o‘zgartirib bo‘lmaydi.',
+    ru: 'Этот учебный год закрыт, его записи нельзя изменить.',
+  },
+  'school.periodDates': {
+    en: 'A period must end on or after its start date.',
+    uz: 'Davr boshlanish sanasidan oldin tugashi mumkin emas.',
+    ru: 'Период не может заканчиваться раньше начала.',
+  },
+  'school.periodDatesOutsideYear': {
+    en: 'Period dates must fall within the academic year.',
+    uz: 'Davr sanalari o‘quv yili ichida bo‘lishi kerak.',
+    ru: 'Даты периода должны быть в пределах учебного года.',
+  },
+  'school.periodLocked': {
+    en: 'This grading period is locked. An administrator must unlock it first.',
+    uz: 'Bu baholash davri qulflangan. Avval administrator uni ochishi kerak.',
+    ru: 'Этот период закрыт. Сначала администратор должен его открыть.',
+  },
+  'school.classExists': {
+    en: 'That class already exists in this academic year.',
+    uz: 'Bu sinf ushbu o‘quv yilida allaqachon mavjud.',
+    ru: 'Такой класс в этом учебном году уже есть.',
+  },
+  'school.classInUse': {
+    en: 'This class has students, lessons or grades and can’t be deleted.',
+    uz: 'Bu sinfda o‘quvchilar, darslar yoki baholar bor, uni o‘chirib bo‘lmaydi.',
+    ru: 'В этом классе есть ученики, уроки или оценки, его нельзя удалить.',
+  },
+  'school.gradeLevelRange': {
+    en: 'The grade must be between 1 and 12.',
+    uz: 'Sinf darajasi 1 dan 12 gacha bo‘lishi kerak.',
+    ru: 'Параллель должна быть от 1 до 12.',
+  },
+  'school.subjectExists': {
+    en: 'A subject with that name already exists.',
+    uz: 'Bu nomdagi fan allaqachon mavjud.',
+    ru: 'Предмет с таким названием уже существует.',
+  },
+  'school.subjectInUse': {
+    en: 'This subject is used by the curriculum, timetable or grades — archive it instead.',
+    uz: 'Bu fan o‘quv reja, jadval yoki baholarda ishlatilgan — uni arxivlang.',
+    ru: 'Этот предмет используется в плане, расписании или оценках — отправьте его в архив.',
+  },
+  'school.curriculumExists': {
+    en: 'This subject is already in the curriculum for that grade.',
+    uz: 'Bu fan ushbu sinf darajasining o‘quv rejasida allaqachon bor.',
+    ru: 'Этот предмет уже есть в учебном плане этой параллели.',
+  },
+  'school.weeklyHoursRange': {
+    en: 'Weekly hours must be between 1 and 40.',
+    uz: 'Haftalik soat 1 dan 40 gacha bo‘lishi kerak.',
+    ru: 'Часов в неделю должно быть от 1 до 40.',
+  },
+  'school.subjectRequired': {
+    en: 'Choose a subject or type a new one.',
+    uz: 'Fanni tanlang yoki yangisini kiriting.',
+    ru: 'Выберите предмет или введите новый.',
+  },
+  'school.classWrongGrade': {
+    en: 'Class {class} is not in grade {grade} of this academic year.',
+    uz: '{class} sinfi bu o‘quv yilining {grade}-sinf darajasida emas.',
+    ru: 'Класс {class} не относится к {grade}-й параллели этого учебного года.',
+  },
+  'school.copySameYear': {
+    en: 'Choose two different academic years.',
+    uz: 'Ikki xil o‘quv yilini tanlang.',
+    ru: 'Выберите два разных учебных года.',
+  },
+  'school.slotNumberTaken': {
+    en: 'That lesson number already has a time.',
+    uz: 'Bu dars raqamiga vaqt allaqachon belgilangan.',
+    ru: 'Для урока с этим номером время уже задано.',
+  },
+  'school.slotTimeOrder': {
+    en: 'A lesson must end after it starts.',
+    uz: 'Dars boshlanganidan keyin tugashi kerak.',
+    ru: 'Урок должен заканчиваться позже начала.',
+  },
+  'school.slotOverlap': {
+    en: 'This time overlaps lesson {number} ({start}–{end}).',
+    uz: 'Bu vaqt {number}-dars ({start}–{end}) bilan ustma-ust tushadi.',
+    ru: 'Это время пересекается с уроком {number} ({start}–{end}).',
+  },
+  'school.slotInUse': {
+    en: 'This time slot is used in the timetable and can’t be deleted.',
+    uz: 'Bu vaqt jadvalda ishlatilgan, uni o‘chirib bo‘lmaydi.',
+    ru: 'Это время используется в расписании, его нельзя удалить.',
+  },
+  'school.dayNotWorking': {
+    en: 'That day is not one of the school’s working days.',
+    uz: 'Bu kun maktabning ish kunlariga kirmaydi.',
+    ru: 'Этот день не входит в рабочие дни школы.',
+  },
+  'school.subjectNotInClass': {
+    en: '{subject} is not in the curriculum of {class}. Add it in Curriculum first.',
+    uz: '{subject} {class} sinfining o‘quv rejasida yo‘q. Avval uni O‘quv rejaga qo‘shing.',
+    ru: 'Предмета «{subject}» нет в учебном плане {class}. Сначала добавьте его в учебный план.',
+  },
+  'school.classSlotTaken': {
+    en: '{class} already has {subject} at this time.',
+    uz: '{class} sinfida bu vaqtda allaqachon {subject} darsi bor.',
+    ru: 'У {class} в это время уже стоит «{subject}».',
+  },
+  'school.classSlotTakenGeneric': {
+    en: 'This class already has a lesson at this time.',
+    uz: 'Bu sinfda bu vaqtda allaqachon dars bor.',
+    ru: 'У этого класса в это время уже есть урок.',
+  },
+  'school.teacherSlotTaken': {
+    en: '{teacher} already teaches {class} at this time.',
+    uz: '{teacher} bu vaqtda {class} sinfida dars o‘tadi.',
+    ru: '{teacher} в это время уже ведёт урок в {class}.',
+  },
+  'school.teacherSlotTakenGeneric': {
+    en: 'This teacher already has a lesson at this time.',
+    uz: 'Bu o‘qituvchining bu vaqtda darsi bor.',
+    ru: 'У этого преподавателя в это время уже есть урок.',
+  },
+  'school.alreadyInClass': {
+    en: '{student} is already in class {class} this academic year.',
+    uz: '{student} bu o‘quv yilida allaqachon {class} sinfida.',
+    ru: '{student} в этом учебном году уже в классе {class}.',
+  },
+  'school.alreadyInClassGeneric': {
+    en: 'This student is already in a class this academic year.',
+    uz: 'Bu o‘quvchi bu o‘quv yilida allaqachon sinfda.',
+    ru: 'Этот ученик в этом учебном году уже в классе.',
+  },
+  'school.notInClass': {
+    en: 'This student is not in that class.',
+    uz: 'Bu o‘quvchi o‘sha sinfda emas.',
+    ru: 'Этого ученика нет в этом классе.',
+  },
+  'school.transferSameClass': {
+    en: 'The student is already in that class.',
+    uz: 'O‘quvchi allaqachon o‘sha sinfda.',
+    ru: 'Ученик уже в этом классе.',
+  },
+  'school.transferOtherYear': {
+    en: 'A student can only be moved to a class of the same academic year.',
+    uz: 'O‘quvchini faqat shu o‘quv yilidagi sinfga o‘tkazish mumkin.',
+    ru: 'Ученика можно перевести только в класс того же учебного года.',
+  },
+  'school.dateBeforeStart': {
+    en: 'The date can’t be before the student joined the class ({date}).',
+    uz: 'Sana o‘quvchi sinfga qo‘shilgan kundan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Дата не может быть раньше зачисления ученика в класс ({date}).',
+  },
+  'school.studentNotActive': {
+    en: '{student} is not an active student.',
+    uz: '{student} faol o‘quvchi emas.',
+    ru: '{student} не является активным учеником.',
+  },
+  'school.studentHasHistory': {
+    en: 'This student has academic records and can’t be deleted. Use “Remove from school” instead.',
+    uz: 'Bu o‘quvchining o‘quv yozuvlari bor, uni o‘chirib bo‘lmaydi. Buning o‘rniga «Maktabdan chiqarish»dan foydalaning.',
+    ru: 'У этого ученика есть учебные записи, его нельзя удалить. Используйте «Отчислить из школы».',
+  },
+  'school.gradeRange': {
+    en: 'Grades go from 2 to 5.',
+    uz: 'Baholar 2 dan 5 gacha bo‘ladi.',
+    ru: 'Оценки ставятся от 2 до 5.',
+  },
+  'school.gradeDateOutsidePeriod': {
+    en: 'The date must fall within {period} ({start} – {end}).',
+    uz: 'Sana {period} ({start} – {end}) ichida bo‘lishi kerak.',
+    ru: 'Дата должна попадать в период {period} ({start} – {end}).',
+  },
+  'school.studentNotInClassOnDate': {
+    en: 'This student was not in the class on that date.',
+    uz: 'Bu o‘quvchi o‘sha sanada sinfda bo‘lmagan.',
+    ru: 'В эту дату ученика не было в этом классе.',
+  },
+  'school.notYourClass': {
+    en: 'You can only work with the classes and subjects assigned to you.',
+    uz: 'Siz faqat o‘zingizga biriktirilgan sinf va fanlar bilan ishlay olasiz.',
+    ru: 'Вы можете работать только со своими классами и предметами.',
+  },
+  'school.noTeacherProfile': {
+    en: 'This account isn’t linked to a teacher.',
+    uz: 'Bu hisob biror o‘qituvchiga bog‘lanmagan.',
+    ru: 'Эта учётная запись не привязана к преподавателю.',
+  },
+  'school.teacherHasLogin': {
+    en: 'This teacher already has a login.',
+    uz: 'Bu o‘qituvchining hisobi allaqachon bor.',
+    ru: 'У этого преподавателя уже есть учётная запись.',
+  },
+  'school.teacherNoLogin': {
+    en: 'This teacher has no login yet.',
+    uz: 'Bu o‘qituvchining hali hisobi yo‘q.',
+    ru: 'У этого преподавателя ещё нет учётной записи.',
+  },
+  'school.teacherNeedsPhone': {
+    en: 'Add the teacher’s phone number first — it becomes their login.',
+    uz: 'Avval o‘qituvchining telefon raqamini kiriting — u login bo‘ladi.',
+    ru: 'Сначала укажите телефон преподавателя — он станет логином.',
+  },
+  'school.transcriptNoClass': {
+    en: 'This student has no class in that academic year.',
+    uz: 'Bu o‘quvchining o‘sha o‘quv yilida sinfi yo‘q.',
+    ru: 'У этого ученика нет класса в этом учебном году.',
+  },
+  'school.periodOtherYear': {
+    en: 'That period belongs to a different academic year.',
+    uz: 'Bu davr boshqa o‘quv yiliga tegishli.',
+    ru: 'Этот период относится к другому учебному году.',
+  },
+
   // ── SMS ──────────────────────────────────────────────────────────────────
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which

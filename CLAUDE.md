@@ -177,6 +177,44 @@ rather than nested. Build an edit form **field by field** from the row, never
 `id`, `createdAt` and flattened names ride along and the API's whitelist rejects the
 save with a 400. That shipped once, on the student and group editors.
 
+## Private schools
+
+Organizations are `course_center` or `private_school`. A school keeps every course-centre
+screen and gains the academic ones: **Curriculum, Classes, Schedule, Grades**, school tabs
+on the student profile, and the **Tabel**. Two guards enforce that, in
+`common/guards/access.guard.ts`: `@SchoolOnly()` refuses a course centre, and a `teacher`
+account reaches only routes marked `@TeacherAccess()`. Both default to closed, so a new
+route is unreachable for a teacher until someone opens it deliberately.
+
+The spine is `academic_years` → `grading_periods` (four quarters or two semesters, chosen
+per year and generated from its dates) → `classes` (year + grade + section, displayed
+`7-A`) → `student_class_history`. **Membership is never edited in place**: a transfer ends
+one row and opens another, and a partial unique index allows one open row per student per
+year. Leaving the school ends every open row, sets the student `transferred` and writes a
+`student_exits` row — and every school table references `students` with ON DELETE RESTRICT,
+so a student with any academic record cannot be hard-deleted at all.
+
+`curriculum` (year + grade + subject + weekly hours) is the source of truth;
+`class_subject_assignments` says which class studies it and who teaches it. The timetable
+may only place an assigned subject, and its two conflicts — one lesson per class per slot,
+one per teacher per slot — are unique indexes, not just service checks. Weekly hours are
+*reported* against the curriculum, never enforced: a school may deliberately run more or
+fewer lessons.
+
+Marks are 2–5 (`grades`), and period and year grades (`final_grades`, `grading_period_id`
+null = the year) are only ever **suggested** — `suggest()` rounds the average, a person
+confirms it. A locked period or a closed year is read-only for everyone, teachers and
+administrators alike. Deleting a mark voids it (`voided_at`); nothing is removed.
+
+A Tabel stores a `snapshot` of exactly what it printed plus `TR-<year>-<6 digits>`, unique
+per school, so the document can be shown again even after grades move. It prints from the
+browser (`/school/tabel/:id`, `data-print-hide` on the chrome); there is no server-side PDF.
+
+Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
+created from the Teachers page. They never appear on Staff. `overallResult()` is the Uzbek
+convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and
+`incomplete` while a subject has no final.
+
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.

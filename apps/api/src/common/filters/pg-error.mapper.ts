@@ -51,6 +51,54 @@ const CONSTRAINT_MESSAGES: Record<string, MessageKey> = {
   fk_student_discounts_course_id_org: 'db.foreignGroup',
   fk_student_discounts_discount_id_org: 'db.foreignDiscount',
   IDX_users_phone: 'account.phoneTaken',
+  // Private schools
+  ux_academic_years_name: 'school.yearExists',
+  ck_academic_years_dates: 'school.yearDates',
+  ck_grading_periods_dates: 'school.periodDates',
+  ux_classes_name: 'school.classExists',
+  ck_classes_grade_level: 'school.gradeLevelRange',
+  ck_curriculum_grade_level: 'school.gradeLevelRange',
+  ck_curriculum_weekly_hours: 'school.weeklyHoursRange',
+  uq_curriculum_subject: 'school.curriculumExists',
+  ux_subjects_name: 'school.subjectExists',
+  uq_schedule_time_slots_number: 'school.slotNumberTaken',
+  ck_schedule_time_slots_order: 'school.slotTimeOrder',
+  ux_schedule_lessons_class_slot: 'school.classSlotTakenGeneric',
+  ux_schedule_lessons_teacher_slot: 'school.teacherSlotTakenGeneric',
+  ux_student_class_history_open: 'school.alreadyInClassGeneric',
+  ck_grades_value: 'school.gradeRange',
+  ck_final_grades_value: 'school.gradeRange',
+  ux_teachers_user: 'school.teacherHasLogin',
+};
+
+/**
+ * The same foreign key fires for two opposite problems: inserting a row whose
+ * parent does not exist, and deleting a parent that rows still point at. These
+ * are the "still in use" wordings, chosen when Postgres says the row is still
+ * referenced.
+ */
+const IN_USE_MESSAGES: Record<string, MessageKey> = {
+  fk_classes_academic_year_id_org: 'school.yearInUse',
+  fk_curriculum_academic_year_id_org: 'school.yearInUse',
+  fk_student_class_history_academic_year_id_org: 'school.yearInUse',
+  fk_schedule_lessons_academic_year_id_org: 'school.yearInUse',
+  fk_grades_academic_year_id_org: 'school.yearInUse',
+  fk_final_grades_academic_year_id_org: 'school.yearInUse',
+  fk_transcripts_academic_year_id_org: 'school.yearInUse',
+  fk_student_class_history_student_id_org: 'school.studentHasHistory',
+  fk_student_exits_student_id_org: 'school.studentHasHistory',
+  fk_grades_student_id_org: 'school.studentHasHistory',
+  fk_final_grades_student_id_org: 'school.studentHasHistory',
+  fk_transcripts_student_id_org: 'school.studentHasHistory',
+  fk_student_class_history_class_id_org: 'school.classInUse',
+  fk_grades_class_id_org: 'school.classInUse',
+  fk_final_grades_class_id_org: 'school.classInUse',
+  fk_curriculum_subject_id_org: 'school.subjectInUse',
+  fk_class_subject_assignments_subject_id_org: 'school.subjectInUse',
+  fk_schedule_lessons_subject_id_org: 'school.subjectInUse',
+  fk_grades_subject_id_org: 'school.subjectInUse',
+  fk_final_grades_subject_id_org: 'school.subjectInUse',
+  fk_schedule_lessons_time_slot_id_org: 'school.slotInUse',
 };
 
 const UNIQUE_VIOLATION = '23505';
@@ -92,7 +140,12 @@ export function mapPostgresError(error: PostgresError): MappedPgError | null {
       return {
         status: HttpStatus.CONFLICT,
         code: 'CONFLICT',
-        messageKey: known ?? 'db.fkGeneric',
+        messageKey:
+          (constraint && error.detail?.includes('still referenced')
+            ? IN_USE_MESSAGES[constraint]
+            : undefined) ??
+          known ??
+          'db.fkGeneric',
       };
 
     case CHECK_VIOLATION:

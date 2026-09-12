@@ -11,6 +11,7 @@ import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import type { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto';
 import { msg } from '../../common/i18n';
+import { In } from 'typeorm';
 
 @Injectable()
 export class StaffService {
@@ -51,6 +52,8 @@ export class StaffService {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 25;
     const [items, total] = await this.repo.findAndCount({
+      // Teacher sign-ins belong to the Teachers page.
+      where: { role: In(['admin', 'member']) },
       relations: { office: true },
       order: { fullName: 'ASC' },
       skip: (page - 1) * pageSize,
@@ -61,7 +64,7 @@ export class StaffService {
 
   async findOne(id: string): Promise<User> {
     const user = await this.repo.findOneById(id, { relations: { office: true } });
-    if (!user) throw new NotFoundException(msg('notFound.staff'));
+    if (!user || user.role === 'teacher') throw new NotFoundException(msg('notFound.staff'));
     return user;
   }
 

@@ -1,5 +1,6 @@
 import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { TEACHER_STATUSES, type TeacherStatus } from '@edu/contracts';
+import { TEACHER_STATUSES, USER_STATUSES, type TeacherStatus, type UserStatus } from '@edu/contracts';
+import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 
 export class CreateTeacherDto {
   @IsString() @MinLength(1) @MaxLength(100)
@@ -45,4 +46,15 @@ export class UpdateTeacherDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string | null;
+}
+
+/** Optional: defaults to the teacher's own phone number. */
+export class CreateTeacherAccountDto {
+  @IsOptional() @IsUzPhone()
+  phone?: string;
+}
+
+export class UpdateTeacherAccountDto {
+  @IsIn(USER_STATUSES)
+  status: UserStatus;
 }

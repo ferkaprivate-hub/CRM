@@ -6,11 +6,15 @@ import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { ArrowLeft, Wallet, BookOpen, History, UserPlus, Trash2, Pencil, User, Plus, CheckCircle, Calendar, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Wallet, BookOpen, History, UserPlus, Trash2, Pencil, User, Plus, CheckCircle, Calendar, ChevronDown, ClipboardList } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
+import { useAuth } from '@/lib/auth';
+import { useStudentAcademic } from '@/queries/school';
+import { studentNumber } from '@/lib/school';
+import { AcademicHistoryTab, SchoolGradesTab, SchoolStudentActions } from '@/pages/school/StudentSchoolPanel';
 
 interface StudentDetailProps {
   studentId: string;
@@ -20,6 +24,10 @@ interface StudentDetailProps {
 
 export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps) {
   const { t } = useI18n();
+  // Private schools get their academic record alongside the course-centre view.
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
+  const { data: academic } = useStudentAcademic(studentId, isSchool);
   // One cache entry, keyed under the students family, so any write that
   // invalidates `['students']` — including the edit modal on the list page
   // behind this panel — refreshes what is on screen here without a reload.
@@ -34,7 +42,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const settings = (settingsData ?? null) as unknown as SettingsType | null;
   const refresh = useRefresh(FINANCE_KEYS);
 
-  const [tab, setTab] = useState<'groups' | 'payments' | 'months' | 'logs'>('groups');
+  const [tab, setTab] = useState<'groups' | 'payments' | 'months' | 'logs' | 'history' | 'schoolGrades'>('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
   const [saving, setSaving] = useState(false);
@@ -209,6 +217,22 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const _currentMonthKey = getMonthKey(new Date());
 
   const tabs = [
+    ...(isSchool
+      ? [
+          {
+            key: 'history' as const,
+            label: t.school.profile.academicHistory,
+            icon: <History size={16} />,
+            count: academic?.history.length ?? 0,
+          },
+          {
+            key: 'schoolGrades' as const,
+            label: t.school.profile.grades,
+            icon: <ClipboardList size={16} />,
+            count: academic?.years.length ?? 0,
+          },
+        ]
+      : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
     { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
     { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
@@ -236,12 +260,24 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
               </div>
             </div>
           </div>
-          <Button variant="secondary" onClick={() => onEdit(student)}>
-            <Pencil size={16} /> {t.studentDetail.editProfile}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {isSchool && (
+              <SchoolStudentActions studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
+            )}
+            <Button variant="secondary" onClick={() => onEdit(student)}>
+              <Pencil size={16} /> {t.studentDetail.editProfile}
+            </Button>
+          </div>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {isSchool && <InfoItem label={t.school.profile.studentId} value={studentNumber(student.studentNumber)} />}
+          {isSchool && (
+            <InfoItem
+              label={t.school.profile.currentClass}
+              value={academic?.currentClass ? `${academic.currentClass.className} · ${academic.currentClass.academicYearName}` : null}
+            />
+          )}
           <InfoItem label={t.common.email} value={student.email} />
           <InfoItem label={t.common.phone} value={student.phone} />
           <InfoItem label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
@@ -285,6 +321,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           </button>
         ))}
       </div>
+
+      {tab === 'history' && <AcademicHistoryTab studentId={studentId} />}
+      {tab === 'schoolGrades' && <SchoolGradesTab studentId={studentId} />}
 
       {/* Groups tab */}
       {tab === 'groups' && (

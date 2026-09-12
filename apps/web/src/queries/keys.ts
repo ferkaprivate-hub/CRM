@@ -78,6 +78,30 @@ export const qk = {
     all: ['chat'] as const,
     messages: (threadId: string) => ['chat', 'messages', threadId] as const,
   },
+  /**
+   * Private-school data. Everything sits under one prefix on purpose: a class
+   * change moves members, subjects, the timetable and the journal together, so
+   * invalidating `['school']` is the honest refresh — see SCHOOL_KEYS.
+   */
+  school: {
+    all: ['school'] as const,
+    years: ['school', 'years'] as const,
+    slots: ['school', 'slots'] as const,
+    settings: ['school', 'settings'] as const,
+    subjects: (filters: Record<string, unknown>) => ['school', 'subjects', filters] as const,
+    classes: (filters: Record<string, unknown>) => ['school', 'classes', filters] as const,
+    schoolClass: (id: string) => ['school', 'class', id] as const,
+    members: (id: string) => ['school', 'members', id] as const,
+    classSubjects: (id: string) => ['school', 'classSubjects', id] as const,
+    curriculum: (filters: Record<string, unknown>) => ['school', 'curriculum', filters] as const,
+    lessons: (filters: Record<string, unknown>) => ['school', 'lessons', filters] as const,
+    home: ['school', 'home'] as const,
+    journal: (filters: Record<string, unknown>) => ['school', 'journal', filters] as const,
+    yearJournal: (filters: Record<string, unknown>) => ['school', 'yearJournal', filters] as const,
+    academic: (studentId: string) => ['school', 'academic', studentId] as const,
+    transcripts: (studentId: string) => ['school', 'transcripts', studentId] as const,
+    transcript: (id: string) => ['school', 'transcript', id] as const,
+  },
   admin: {
     all: ['admin'] as const,
     stats: ['admin', 'stats'] as const,
@@ -109,3 +133,10 @@ export const FINANCE_KEYS = [
   qk.enrollments.all,
   qk.studentDiscounts.all,
 ];
+
+/**
+ * Every school write refreshes all school data plus the student and teacher
+ * lists: a transfer changes a student's status, a teacher login changes the
+ * teachers table.
+ */
+export const SCHOOL_KEYS = [qk.school.all, qk.students.all, qk.teachers.all];

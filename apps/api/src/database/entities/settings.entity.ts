@@ -31,4 +31,8 @@ export class Settings extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'text', array: true, default: () => `'{}'::text[]` })
   subjects: string[];
+
+  /** Private schools: timetable days, ISO numbers (1 = Monday). Mon–Sat by default. */
+  @Column({ type: 'smallint', array: true, default: () => `'{1,2,3,4,5,6}'::smallint[]` })
+  workingDays: number[];
 }

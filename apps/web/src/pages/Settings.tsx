@@ -5,10 +5,13 @@ import { FINANCE_KEYS, qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
-import { Building2, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked } from 'lucide-react';
+import { Building2, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock } from 'lucide-react';
 import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
+import { useAuth } from '@/lib/auth';
+import { SchoolYearsSettings } from '@/pages/school/SchoolYearsSettings';
+import { SchoolTimetableSettings } from '@/pages/school/SchoolTimetableSettings';
 
 /** Office names are flattened onto student and group rows. */
 const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
@@ -18,6 +21,8 @@ const SETTINGS_KEYS = [qk.settings];
 
 export function Settings() {
   const { t } = useI18n();
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
   const { data: settings, isLoading: loading } = useSettings();
   const { data: officeData } = useOffices({ pageSize: 100 });
   const offices = officeData?.items ?? [];
@@ -39,7 +44,7 @@ export function Settings() {
     await settingsApi.update(patch);
     await refreshSettings();
   };
-  const [tab, setTab] = useState<'offices' | 'payment' | 'levels' | 'subjects' | 'discounts'>('offices');
+  const [tab, setTab] = useState<'offices' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes'>('offices');
 
   // Office modal
   const [officeModalOpen, setOfficeModalOpen] = useState(false);
@@ -221,6 +226,13 @@ export function Settings() {
     { key: 'levels' as const, label: t.settings.tabs.levels, icon: <BarChart3 size={16} /> },
     { key: 'subjects' as const, label: t.settings.tabs.subjects, icon: <BookMarked size={16} /> },
     { key: 'discounts' as const, label: t.settings.tabs.discounts, icon: <Tag size={16} /> },
+    // Private schools configure their academic year and school day here.
+    ...(isSchool
+      ? [
+          { key: 'years' as const, label: t.settings.tabs.years, icon: <CalendarRange size={16} /> },
+          { key: 'lessonTimes' as const, label: t.settings.tabs.lessonTimes, icon: <Clock size={16} /> },
+        ]
+      : []),
   ];
 
   return (
@@ -394,6 +406,9 @@ export function Settings() {
           )}
         </div>
       )}
+
+      {tab === 'years' && <SchoolYearsSettings />}
+      {tab === 'lessonTimes' && <SchoolTimetableSettings />}
 
       {/* Office Modal */}
       <Modal open={officeModalOpen} onClose={() => setOfficeModalOpen(false)} title={editingOffice ? t.settings.editOffice : t.settings.addOffice} size="sm">

@@ -18,6 +18,13 @@ import { Staff } from '@/pages/Staff';
 import { Students } from '@/pages/Students';
 import { Teachers } from '@/pages/Teachers';
 import { useI18n } from '@/i18n';
+import { SchoolClasses } from '@/pages/school/SchoolClasses';
+import { SchoolClassDetail } from '@/pages/school/SchoolClassDetail';
+import { SchoolCurriculum } from '@/pages/school/SchoolCurriculum';
+import { SchoolGrades } from '@/pages/school/SchoolGrades';
+import { SchoolSchedule } from '@/pages/school/SchoolSchedule';
+import { TabelPrint } from '@/pages/school/TabelPrint';
+import { TeacherHome } from '@/pages/school/TeacherHome';
 
 function FullPageSpinner() {
   return (
@@ -50,6 +57,26 @@ function RequirePlatformAdmin() {
 }
 
 /** Signed-out only, so a signed-in user never lands back on the login form. */
+/**
+ * School screens are for private schools; a teacher account is narrower still.
+ * The server refuses either way — this only keeps people out of dead pages.
+ */
+function RequireSchool() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullPageSpinner />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.organization?.type !== 'private_school') return <Navigate to="/dashboard" replace />;
+  return <Outlet />;
+}
+
+/** Teachers see their own three pages and nothing else. */
+function RequireNotTeacher() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullPageSpinner />;
+  if (user?.role === 'teacher') return <Navigate to="/school/home" replace />;
+  return <Outlet />;
+}
+
 function RequireAnonymous() {
   const { user, loading, isPlatformAdmin } = useAuth();
   if (loading) return <FullPageSpinner />;
@@ -103,8 +130,34 @@ export const router = createBrowserRouter([
       { path: '/no-organization', element: <NoOrganization /> },
       { path: '/school', element: <PrivateSchool /> },
       {
+        element: <RequireSchool />,
+        children: [{ path: '/school/tabel/:id', element: <TabelPrint /> }],
+      },
+      {
         element: <CrmLayout />,
         children: [
+          // Private-school screens. A teacher reaches only /school/home,
+          // /school/grades and /school/my-schedule.
+          {
+            element: <RequireSchool />,
+            children: [
+              { path: '/school/home', element: <TeacherHome /> },
+              { path: '/school/grades', element: <SchoolGrades /> },
+              { path: '/school/my-schedule', element: <TeacherHome /> },
+              {
+                element: <RequireNotTeacher />,
+                children: [
+                  { path: '/school/curriculum', element: <SchoolCurriculum /> },
+                  { path: '/school/classes', element: <SchoolClasses /> },
+                  { path: '/school/classes/:id', element: <SchoolClassDetail /> },
+                  { path: '/school/schedule', element: <SchoolSchedule /> },
+                ],
+              },
+            ],
+          },
+          {
+            element: <RequireNotTeacher />,
+            children: [
           { path: '/dashboard', element: <Dashboard /> },
           { path: '/students', element: <Students /> },
           // Detail views are real routes now, so a student can be linked to.
@@ -118,6 +171,8 @@ export const router = createBrowserRouter([
           { path: '/finance/expenses', element: <Expenses /> },
           { path: '/settings', element: <Settings /> },
           { path: '/settings/:tab', element: <Settings /> },
+            ],
+          },
         ],
       },
     ],

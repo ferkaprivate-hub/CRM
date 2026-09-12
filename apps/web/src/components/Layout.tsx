@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { LayoutDashboard, Users, BookOpen, Wallet, Receipt, GraduationCap, Menu, X, ChevronDown, Settings as SettingsIcon, AlertTriangle, UserCog, LogOut, UserCircle, PanelLeftClose, PanelLeftOpen, UserCircle as StaffIcon } from 'lucide-react';
+import { LayoutDashboard, Users, BookOpen, Wallet, Receipt, GraduationCap, Menu, X, ChevronDown, Settings as SettingsIcon, AlertTriangle, UserCog, LogOut, UserCircle, PanelLeftClose, PanelLeftOpen, UserCircle as StaffIcon, BookMarked, CalendarDays, ClipboardList } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import type { Me } from '@/api/auth';
@@ -14,7 +14,8 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
   | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff'
-  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings';
+  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
+  | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule';
 
 interface SidebarProps {
   children: ReactNode;
@@ -82,6 +83,9 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null
 export function Layout({ children }: SidebarProps) {
   const { user, organization, signOut } = useAuth();
   const { t } = useI18n();
+  // Private schools get the academic pages; a teacher gets only their own.
+  const isSchool = organization?.type === 'private_school';
+  const isTeacher = user?.role === 'teacher';
   const navigate = useNavigate();
   const location = useLocation();
   // The active item comes from the URL rather than a prop, so a deep link or a
@@ -126,9 +130,7 @@ export function Layout({ children }: SidebarProps) {
 
       {/* Desktop top bar */}
       <div className={`sticky top-0 z-30 hidden items-center border-b border-slate-200 bg-white py-3 transition-all duration-200 lg:flex ${desktopCollapsed ? 'lg:ml-16' : 'lg:ml-64'}`} style={{ paddingLeft: 24, paddingRight: 24 }}>
-        <div className="min-w-0 flex-1">
-          <GlobalSearch />
-        </div>
+        <div className="min-w-0 flex-1">{!isTeacher && <GlobalSearch />}</div>
         <div className="flex shrink-0 items-center gap-2 pl-4">
           <LanguageSwitcher />
           <ThemeToggle />
@@ -158,6 +160,13 @@ export function Layout({ children }: SidebarProps) {
           </div>
           {/* Nav */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+            {isTeacher ? (
+              <>
+                <NavButton active={current.startsWith('/school/home')} onClick={() => handleNav('/school/home')} icon={<LayoutDashboard size={20} />} label={t.school.nav.home} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/grades')} onClick={() => handleNav('/school/grades')} icon={<ClipboardList size={20} />} label={t.school.nav.grades} collapsed={desktopCollapsed} />
+              </>
+            ) : (
+              <>
             <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label={t.nav.dashboard} collapsed={desktopCollapsed} />
 
             <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label={t.nav.students} collapsed={desktopCollapsed} />
@@ -221,7 +230,21 @@ export function Layout({ children }: SidebarProps) {
               </div>
             )}
 
+            {isSchool && (
+              <>
+                {!desktopCollapsed && (
+                  <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-slate-400">{t.nav.school}</p>
+                )}
+                <NavButton active={current.startsWith('/school/curriculum')} onClick={() => handleNav('/school/curriculum')} icon={<BookMarked size={20} />} label={t.nav.curriculum} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/classes')} onClick={() => handleNav('/school/classes')} icon={<GraduationCap size={20} />} label={t.nav.schoolClasses} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/schedule')} onClick={() => handleNav('/school/schedule')} icon={<CalendarDays size={20} />} label={t.nav.schedule} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/grades')} onClick={() => handleNav('/school/grades')} icon={<ClipboardList size={20} />} label={t.nav.grades} collapsed={desktopCollapsed} />
+              </>
+            )}
+
             <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label={t.nav.settings} collapsed={desktopCollapsed} />
+            </>
+            )}
           </nav>
 
           {/* Collapse button at bottom */}

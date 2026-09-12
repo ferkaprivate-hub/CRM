@@ -49,4 +49,11 @@ export class Student extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'text', array: true, default: () => `'{}'::text[]` })
   subjects: string[];
+
+  /** Per-organization running number, shown as ST-000123. Assigned on create. */
+  @Column({ type: 'integer' })
+  studentNumber: number;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  photoUrl: string | null;
 }

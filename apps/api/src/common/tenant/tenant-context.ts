@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import type { ActorType } from '@edu/contracts';
+import type { ActorType, OrgType, UserRole } from '@edu/contracts';
 
 /**
  * Per-request ambient state: which tenant this work belongs to, who is doing
@@ -20,6 +20,9 @@ export interface TenantStore {
   organizationId: string | null;
   actorType: ActorType | null;
   actorId: string | null;
+  /** The org user's role; null for platform admins and unauthenticated work. */
+  role: UserRole | null;
+  orgType: OrgType | null;
   /** Correlates every log line and error body for one request. */
   requestId: string;
   /**
@@ -90,12 +93,24 @@ export class TenantContext {
     organizationId: string | null;
     actorType: ActorType | null;
     actorId: string | null;
+    role?: UserRole | null;
+    orgType?: OrgType | null;
   }): void {
     const s = storage.getStore();
     if (!s) return;
     s.organizationId = principal.organizationId;
     s.actorType = principal.actorType;
     s.actorId = principal.actorId;
+    s.role = principal.role ?? null;
+    s.orgType = principal.orgType ?? null;
+  }
+
+  get role(): UserRole | null {
+    return storage.getStore()?.role ?? null;
+  }
+
+  get orgType(): OrgType | null {
+    return storage.getStore()?.orgType ?? null;
   }
 
   get actor(): { type: ActorType; id: string } | null {
@@ -136,6 +151,8 @@ export function createTenantStore(init: Partial<TenantStore> & { requestId: stri
     organizationId: null,
     actorType: null,
     actorId: null,
+    role: null,
+    orgType: null,
     manager: undefined,
     auditBuffer: [],
     ...init,

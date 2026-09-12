@@ -59,6 +59,8 @@ export function toStudentDto(s: Student): StudentDto {
     officeId: s.officeId,
     officeName: s.office?.name ?? null,
     subjects: s.subjects ?? [],
+    studentNumber: s.studentNumber,
+    photoUrl: s.photoUrl ?? null,
     createdAt: s.createdAt?.toISOString?.() ?? String(s.createdAt),
   };
 }
@@ -74,6 +76,9 @@ export function toTeacherDto(t: Teacher): TeacherDto {
     subjects: t.subjects ?? [],
     status: t.status,
     notes: t.notes,
+    userId: t.userId ?? null,
+    loginPhone: t.user?.phone ?? null,
+    loginStatus: t.user?.status ?? null,
     createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
   };
 }

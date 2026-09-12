@@ -59,7 +59,8 @@ export function Staff() {
     setForm({
       fullName: s.fullName,
       position: s.position ?? '',
-      role: s.role,
+      // Teacher logins are managed on the Teachers page and never listed here.
+      role: s.role === 'teacher' ? 'member' : s.role,
       officeId: s.officeId ?? '',
       phone: s.phone ?? '',
     });

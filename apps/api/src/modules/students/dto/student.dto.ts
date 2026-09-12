@@ -43,6 +43,10 @@ export class CreateStudentDto {
 
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true })
   subjects?: string[];
+
+  /** Public URL returned by the storage service; null clears it. */
+  @IsOptional() @IsString() @MaxLength(500)
+  photoUrl?: string | null;
 }
 
 export class UpdateStudentDto {
@@ -84,4 +88,8 @@ export class UpdateStudentDto {
 
   @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true })
   subjects?: string[];
+
+  /** Public URL returned by the storage service; null clears it. */
+  @IsOptional() @IsString() @MaxLength(500)
+  photoUrl?: string | null;
 }

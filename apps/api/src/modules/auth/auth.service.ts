@@ -10,7 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
-import type { ActorType, Language } from '@edu/contracts';
+import type { ActorType, Language, OrgType, UserRole } from '@edu/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { Admin, Organization, User } from '../../database/entities';
@@ -287,7 +287,14 @@ export class AuthService {
     actorType: ActorType,
     actorId: string,
   ): Promise<{
-    auth: { id: string; actorType: ActorType; organizationId: string | null; tokenVersion: number };
+    auth: {
+      id: string;
+      actorType: ActorType;
+      organizationId: string | null;
+      tokenVersion: number;
+      role: UserRole | null;
+      orgType: OrgType | null;
+    };
     profile: {
       fullName: string;
       phone: string;
@@ -297,7 +304,11 @@ export class AuthService {
     };
   } | null> {
     if (actorType === 'user') {
-      const user = await this.adminDataSource.getRepository(User).findOne({ where: { id: actorId } });
+      // The organization comes along so the access guard knows the school type
+      // without a second query.
+      const user = await this.adminDataSource
+        .getRepository(User)
+        .findOne({ where: { id: actorId }, relations: { organization: true } });
       if (!user || user.status === 'disabled') return null;
       return {
         auth: {
@@ -305,6 +316,8 @@ export class AuthService {
           actorType: 'user',
           organizationId: user.organizationId,
           tokenVersion: user.tokenVersion,
+          role: user.role,
+          orgType: user.organization?.type ?? null,
         },
         profile: {
           fullName: user.fullName,
@@ -319,7 +332,14 @@ export class AuthService {
     const admin = await this.adminDataSource.getRepository(Admin).findOne({ where: { id: actorId } });
     if (!admin || admin.status === 'disabled') return null;
     return {
-      auth: { id: admin.id, actorType: 'admin', organizationId: null, tokenVersion: admin.tokenVersion },
+      auth: {
+        id: admin.id,
+        actorType: 'admin',
+        organizationId: null,
+        tokenVersion: admin.tokenVersion,
+        role: null,
+        orgType: null,
+      },
       profile: {
         fullName: admin.fullName,
         phone: admin.phone,

@@ -29,7 +29,9 @@ import type { AuthenticatedPrincipal } from './jwt.types';
 import { PasswordService } from './password.service';
 import { ChangePasswordDto, LoginDto, SetupDto, UpdateMeDto } from './dto/auth.dto';
 import { msg } from '../../common/i18n';
+import { TeacherAccess } from '../../common/decorators/access.decorator';
 
+@TeacherAccess()
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -131,6 +133,7 @@ export class AuthController {
       fullName: loaded.profile.fullName,
       phone: loaded.profile.phone,
       mustChangePassword: loaded.profile.mustChangePassword,
+      role: loaded.auth.role,
       // The stored value is already a public URL from the storage service;
       // exposing it as `avatarUrl` keeps key-to-URL logic out of the browser.
       avatarUrl: loaded.profile.avatarImageId,

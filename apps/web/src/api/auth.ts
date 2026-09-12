@@ -1,4 +1,4 @@
-import type { Language } from '@edu/contracts';
+import type { Language, UserRole } from '@edu/contracts';
 import { http } from './http';
 
 export interface Me {
@@ -8,6 +8,8 @@ export interface Me {
   fullName: string;
   phone: string;
   mustChangePassword: boolean;
+  /** `teacher` accounts reach only the school pages meant for them. */
+  role: UserRole | null;
   avatarUrl: string | null;
   /** `null` until the person picks one; the browser's language applies until then. */
   language: Language | null;

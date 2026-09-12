@@ -141,6 +141,7 @@ export const http = {
   get: <T>(path: string, signal?: AbortSignal) => send<T>(path, { method: 'GET', signal }),
   post: <T>(path: string, body?: unknown) => send<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => send<T>(path, { method: 'PATCH', body }),
+  put: <T>(path: string, body?: unknown) => send<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string) => send<T>(path, { method: 'DELETE' }),
   upload: <T>(path: string, formData: FormData) => send<T>(path, { method: 'POST', formData }),
 };

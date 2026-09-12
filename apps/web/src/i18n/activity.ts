@@ -18,7 +18,9 @@ export function describeActivity(
   log: Pick<ActionLogDto, 'entityType' | 'action' | 'entityName' | 'description' | 'metadata'>,
 ): string {
   const byEntity = t.activity.entries as Record<string, Record<string, string> | undefined>;
-  const template = byEntity[log.entityType]?.[log.action];
+  // A student row can describe a school action (a transfer, a Tabel) as well as
+  // an ordinary edit, so those templates live under `<entity>_school`.
+  const template = byEntity[log.entityType]?.[log.action] ?? byEntity[`${log.entityType}_school`]?.[log.action];
   if (!template) return log.description;
 
   const meta = log.metadata ?? {};
@@ -26,13 +28,26 @@ export function describeActivity(
   const month = typeof meta.month === 'string' ? meta.month : null;
   const discount = typeof meta.discountName === 'string' ? meta.discountName : null;
 
+  // Anything else the entry stored (class names, dates, a document number) is
+  // available to the template as-is.
+  const extras: Record<string, string> = {};
+  for (const [key, value] of Object.entries(meta)) {
+    if (typeof value === 'string' || typeof value === 'number') extras[key] = String(value);
+  }
+
   const needs = (slot: string) => template.includes(`{${slot}}`);
   if (needs('name') && !log.entityName) return log.description;
   if (needs('amount') && !Number.isFinite(amount)) return log.description;
   if (needs('month') && !month) return log.description;
   if (needs('discount') && !discount) return log.description;
+  for (const slot of template.match(/\{(\w+)\}/g) ?? []) {
+    const key = slot.slice(1, -1);
+    if (['name', 'amount', 'month', 'discount'].includes(key)) continue;
+    if (extras[key] === undefined) return log.description;
+  }
 
   return interpolate(template, {
+    ...extras,
     name: log.entityName ?? '',
     amount: Number.isFinite(amount) ? formatCurrency(amount) : '',
     month: month ? formatMonth(month.slice(0, 7)) : '',

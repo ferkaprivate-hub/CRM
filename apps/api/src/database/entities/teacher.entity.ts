@@ -1,6 +1,7 @@
-import { Column, Entity, Index } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import type { TeacherStatus } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
+import type { User } from './user.entity';
 
 /**
  * The old table carried both a scalar `subject` and a `subjects` array, which
@@ -29,4 +30,15 @@ export class Teacher extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'text', nullable: true })
   notes: string | null;
+
+  /**
+   * Private schools: the teacher's own sign-in (`users.role = 'teacher'`).
+   * Null until an administrator creates one.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  userId: string | null;
+
+  @ManyToOne('User', { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'user_id' })
+  user: User | null;
 }

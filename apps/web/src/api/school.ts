@@ -1,0 +1,116 @@
+import type {
+  AcademicYearDto,
+  AddClassStudentsDto,
+  ClassMemberDto,
+  ClassSubjectDto,
+  CopyCurriculumDto,
+  CopyCurriculumResultDto,
+  CreateAcademicYearDto,
+  CreateCurriculumDto,
+  CreateGradeDto,
+  CreateLessonDto,
+  CreateSchoolClassDto,
+  CreateTimeSlotDto,
+  CreateTranscriptDto,
+  CurriculumItemDto,
+  FinalGradeDto,
+  GradeDto,
+  GradingPeriodDto,
+  JournalDto,
+  LessonDto,
+  RemoveFromSchoolDto,
+  SchoolClassDto,
+  SchoolSettingsDto,
+  SetFinalGradeDto,
+  StudentAcademicDto,
+  SubjectDto,
+  TeacherAccountResultDto,
+  TeacherHomeDto,
+  TimeSlotDto,
+  TranscriptDto,
+  TransferStudentDto,
+  UpdateAcademicYearDto,
+  UpdateCurriculumDto,
+  UpdateGradeDto,
+  UpdateGradingPeriodDto,
+  UpdateLessonDto,
+  UpdateSchoolClassDto,
+  UpdateTimeSlotDto,
+  UserStatus,
+  YearJournalDto,
+} from '@edu/contracts';
+import { http, qs } from './http';
+
+/** Private-school endpoints. The server refuses all of them for course centers. */
+export const schoolApi = {
+  years: () => http.get<AcademicYearDto[]>('/school/academic-years'),
+  createYear: (body: CreateAcademicYearDto) => http.post<AcademicYearDto>('/school/academic-years', body),
+  updateYear: (id: string, body: UpdateAcademicYearDto) =>
+    http.patch<AcademicYearDto>(`/school/academic-years/${id}`, body),
+  removeYear: (id: string) => http.delete<AcademicYearDto>(`/school/academic-years/${id}`),
+  updatePeriod: (id: string, body: UpdateGradingPeriodDto) =>
+    http.patch<GradingPeriodDto>(`/school/grading-periods/${id}`, body),
+
+  slots: () => http.get<TimeSlotDto[]>('/school/time-slots'),
+  createSlot: (body: CreateTimeSlotDto) => http.post<TimeSlotDto>('/school/time-slots', body),
+  updateSlot: (id: string, body: UpdateTimeSlotDto) => http.patch<TimeSlotDto>(`/school/time-slots/${id}`, body),
+  removeSlot: (id: string) => http.delete<TimeSlotDto>(`/school/time-slots/${id}`),
+  settings: () => http.get<SchoolSettingsDto>('/school/settings'),
+  updateSettings: (body: SchoolSettingsDto) => http.patch<SchoolSettingsDto>('/school/settings', body),
+  subjects: (includeArchived = false) =>
+    http.get<SubjectDto[]>(`/school/subjects${qs({ includeArchived: includeArchived ? 'true' : undefined })}`),
+  updateSubject: (id: string, body: { name?: string; archived?: boolean }) =>
+    http.patch<SubjectDto>(`/school/subjects/${id}`, body),
+
+  classes: (params: { academicYearId?: string; gradeLevel?: number; search?: string }) =>
+    http.get<SchoolClassDto[]>(`/school/classes${qs(params)}`),
+  schoolClass: (id: string) => http.get<SchoolClassDto>(`/school/classes/${id}`),
+  createClass: (body: CreateSchoolClassDto) => http.post<SchoolClassDto>('/school/classes', body),
+  updateClass: (id: string, body: UpdateSchoolClassDto) => http.patch<SchoolClassDto>(`/school/classes/${id}`, body),
+  removeClass: (id: string) => http.delete<SchoolClassDto>(`/school/classes/${id}`),
+  members: (classId: string) => http.get<ClassMemberDto[]>(`/school/classes/${classId}/students`),
+  addStudents: (classId: string, body: AddClassStudentsDto) =>
+    http.post<ClassMemberDto[]>(`/school/classes/${classId}/students`, body),
+  classSubjects: (classId: string) => http.get<ClassSubjectDto[]>(`/school/classes/${classId}/subjects`),
+  updateAssignment: (id: string, teacherId: string | null) =>
+    http.patch<ClassSubjectDto[]>(`/school/assignments/${id}`, { teacherId }),
+  transfer: (studentId: string, body: TransferStudentDto) =>
+    http.post<unknown>(`/school/students/${studentId}/transfer`, body),
+  removeFromSchool: (studentId: string, body: RemoveFromSchoolDto) =>
+    http.post<unknown>(`/school/students/${studentId}/remove`, body),
+  academic: (studentId: string) => http.get<StudentAcademicDto>(`/school/students/${studentId}/academic`),
+
+  curriculum: (params: { academicYearId: string; gradeLevel?: number; includeArchived?: 'true' }) =>
+    http.get<CurriculumItemDto[]>(`/school/curriculum${qs(params)}`),
+  createCurriculum: (body: CreateCurriculumDto) => http.post<CurriculumItemDto>('/school/curriculum', body),
+  updateCurriculum: (id: string, body: UpdateCurriculumDto) =>
+    http.patch<CurriculumItemDto>(`/school/curriculum/${id}`, body),
+  copyCurriculum: (body: CopyCurriculumDto) => http.post<CopyCurriculumResultDto>('/school/curriculum/copy', body),
+
+  lessons: (params: { classId?: string; teacherId?: string; academicYearId?: string }) =>
+    http.get<LessonDto[]>(`/school/lessons${qs(params)}`),
+  createLesson: (body: CreateLessonDto) => http.post<LessonDto>('/school/lessons', body),
+  updateLesson: (id: string, body: UpdateLessonDto) => http.patch<LessonDto>(`/school/lessons/${id}`, body),
+  removeLesson: (id: string) => http.delete<LessonDto>(`/school/lessons/${id}`),
+
+  home: () => http.get<TeacherHomeDto>('/school/me'),
+  journal: (params: { classId: string; subjectId: string; gradingPeriodId: string }) =>
+    http.get<JournalDto>(`/school/journal${qs(params)}`),
+  yearJournal: (params: { classId: string; subjectId: string }) =>
+    http.get<YearJournalDto>(`/school/journal/year${qs(params)}`),
+  createGrade: (body: CreateGradeDto) => http.post<GradeDto>('/school/grades', body),
+  updateGrade: (id: string, body: UpdateGradeDto) => http.patch<GradeDto>(`/school/grades/${id}`, body),
+  voidGrade: (id: string) => http.delete<GradeDto>(`/school/grades/${id}`),
+  setFinal: (body: SetFinalGradeDto) => http.put<FinalGradeDto>('/school/final-grades', body),
+
+  createTranscript: (body: CreateTranscriptDto) => http.post<TranscriptDto>('/school/transcripts', body),
+  transcript: (id: string) => http.get<TranscriptDto>(`/school/transcripts/${id}`),
+  transcripts: (studentId: string) => http.get<TranscriptDto[]>(`/school/transcripts${qs({ studentId })}`),
+
+  createTeacherLogin: (teacherId: string) =>
+    http.post<TeacherAccountResultDto>(`/teachers/${teacherId}/account`, {}),
+  resetTeacherPassword: (teacherId: string) =>
+    http.post<TeacherAccountResultDto>(`/teachers/${teacherId}/account/reset-password`, {}),
+  setTeacherLoginStatus: (teacherId: string, status: UserStatus) =>
+    http.patch<unknown>(`/teachers/${teacherId}/account`, { status }),
+};

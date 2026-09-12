@@ -162,6 +162,9 @@ export interface StudentDto {
   officeId: string | null;
   officeName: string | null;
   subjects: string[];
+  /** Per-organization running number, shown as ST-000123. */
+  studentNumber: number;
+  photoUrl: string | null;
   createdAt: Timestamp;
 }
 
@@ -179,6 +182,7 @@ export interface CreateStudentDto {
   notes?: string | null;
   officeId?: string | null;
   subjects?: string[];
+  photoUrl?: string | null;
 }
 
 export type UpdateStudentDto = Partial<CreateStudentDto>;
@@ -195,6 +199,10 @@ export interface TeacherDto {
   subjects: string[];
   status: TeacherStatus;
   notes: string | null;
+  /** Private schools: the teacher's own sign-in account, if one was created. */
+  userId: string | null;
+  loginPhone: string | null;
+  loginStatus: UserStatus | null;
   createdAt: Timestamp;
 }
 

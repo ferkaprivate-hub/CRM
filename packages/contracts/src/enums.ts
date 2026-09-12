@@ -10,7 +10,8 @@
  * a `<select>`, a migration seed) can iterate the same source of truth.
  */
 
-export const STUDENT_STATUSES = ['active', 'inactive', 'graduated'] as const;
+/** `transferred` = left for another school; the record is archived, never deleted. */
+export const STUDENT_STATUSES = ['active', 'inactive', 'graduated', 'transferred'] as const;
 export type StudentStatus = (typeof STUDENT_STATUSES)[number];
 
 export const GENDERS = ['male', 'female', 'other'] as const;
@@ -48,10 +49,11 @@ export const REGISTRATION_STATUSES = ['pending', 'approved', 'rejected'] as cons
 export type RegistrationStatus = (typeof REGISTRATION_STATUSES)[number];
 
 /**
- * Stored on every org user but NOT enforced yet — each org member still has
- * full access to their organization, exactly as before the rewrite.
+ * `admin` and `member` both have full access to their organization. `teacher`
+ * exists only in private schools and is enforced server-side: a teacher reaches
+ * only the routes marked for them, and only their own classes and subjects.
  */
-export const USER_ROLES = ['admin', 'member'] as const;
+export const USER_ROLES = ['admin', 'member', 'teacher'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const USER_STATUSES = ['active', 'disabled'] as const;
@@ -98,3 +100,35 @@ export type Language = (typeof LANGUAGES)[number];
 export function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
 }
+
+// ── Private schools ─────────────────────────────────────────────────────────
+
+/** How an academic year is split into grading periods; chosen per year. */
+export const PERIOD_TYPES = ['quarter', 'semester'] as const;
+export type PeriodType = (typeof PERIOD_TYPES)[number];
+
+export const ACADEMIC_YEAR_STATUSES = ['planned', 'active', 'closed'] as const;
+export type AcademicYearStatus = (typeof ACADEMIC_YEAR_STATUSES)[number];
+
+export const GRADE_TYPES = ['current', 'test', 'exam'] as const;
+export type GradeType = (typeof GRADE_TYPES)[number];
+
+/** The Uzbek 5-point scale as schools use it: 2 is the lowest mark given. */
+export const GRADE_MIN = 2;
+export const GRADE_MAX = 5;
+
+/** ISO weekday numbers: 1 = Monday … 7 = Sunday. */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/** Why a class membership ended. */
+export const CLASS_END_REASONS = ['transfer', 'removed', 'year_end'] as const;
+export type ClassEndReason = (typeof CLASS_END_REASONS)[number];
+
+/**
+ * A student's overall result from their final grades: every final 5 is
+ * excellent, all 4–5 is good, any 3 is satisfactory, any 2 is unsatisfactory.
+ * `incomplete` while some subject has no final yet.
+ */
+export const OVERALL_RESULTS = ['excellent', 'good', 'satisfactory', 'unsatisfactory', 'incomplete'] as const;
+export type OverallResult = (typeof OVERALL_RESULTS)[number];
