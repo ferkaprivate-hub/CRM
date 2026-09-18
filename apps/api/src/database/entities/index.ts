@@ -9,12 +9,15 @@
  */
 import { ActionLog } from './action-log.entity';
 import { AcademicYear } from './academic-year.entity';
+import { Attendance } from './attendance.entity';
 import { ClassSubjectAssignment } from './class-subject-assignment.entity';
 import { CurriculumItem } from './curriculum-item.entity';
 import { FinalGrade } from './final-grade.entity';
 import { Grade } from './grade.entity';
 import { GradingPeriod } from './grading-period.entity';
 import { Lesson } from './lesson.entity';
+import { LessonSession } from './lesson-session.entity';
+import { LessonType } from './lesson-type.entity';
 import { SchoolClass } from './school-class.entity';
 import { StudentClassHistory } from './student-class-history.entity';
 import { StudentExit } from './student-exit.entity';
@@ -46,12 +49,15 @@ export * from './base.entity';
 export {
   ActionLog,
   AcademicYear,
+  Attendance,
   ClassSubjectAssignment,
   CurriculumItem,
   FinalGrade,
   Grade,
   GradingPeriod,
   Lesson,
+  LessonSession,
+  LessonType,
   SchoolClass,
   StudentClassHistory,
   StudentExit,
@@ -83,12 +89,15 @@ export {
 export const entities = [
   ActionLog,
   AcademicYear,
+  Attendance,
   ClassSubjectAssignment,
   CurriculumItem,
   FinalGrade,
   Grade,
   GradingPeriod,
   Lesson,
+  LessonSession,
+  LessonType,
   SchoolClass,
   StudentClassHistory,
   StudentExit,

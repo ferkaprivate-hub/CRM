@@ -25,6 +25,9 @@ import { SchoolGrades } from '@/pages/school/SchoolGrades';
 import { SchoolSchedule } from '@/pages/school/SchoolSchedule';
 import { TabelPrint } from '@/pages/school/TabelPrint';
 import { TeacherHome } from '@/pages/school/TeacherHome';
+import { LessonJournal } from '@/pages/school/LessonJournal';
+import { LessonSession } from '@/pages/school/LessonSession';
+import { SchoolMonitoring } from '@/pages/school/SchoolMonitoring';
 
 function FullPageSpinner() {
   return (
@@ -144,6 +147,9 @@ export const router = createBrowserRouter([
               { path: '/school/home', element: <TeacherHome /> },
               { path: '/school/grades', element: <SchoolGrades /> },
               { path: '/school/my-schedule', element: <TeacherHome /> },
+              // The journal and one open lesson are a teacher's daily work.
+              { path: '/school/journal', element: <LessonJournal /> },
+              { path: '/school/lesson/:id', element: <LessonSession /> },
               {
                 element: <RequireNotTeacher />,
                 children: [
@@ -151,6 +157,7 @@ export const router = createBrowserRouter([
                   { path: '/school/classes', element: <SchoolClasses /> },
                   { path: '/school/classes/:id', element: <SchoolClassDetail /> },
                   { path: '/school/schedule', element: <SchoolSchedule /> },
+                  { path: '/school/monitoring', element: <SchoolMonitoring /> },
                 ],
               },
             ],

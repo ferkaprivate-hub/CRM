@@ -458,6 +458,16 @@ export const MESSAGES = {
     uz: 'Tabel topilmadi.',
     ru: 'Табель не найден.',
   },
+  'notFound.lessonSession': {
+    en: 'Lesson not found.',
+    uz: 'Dars topilmadi.',
+    ru: 'Урок не найден.',
+  },
+  'notFound.lessonType': {
+    en: 'Lesson type not found.',
+    uz: 'Dars turi topilmadi.',
+    ru: 'Тип урока не найден.',
+  },
   'notFound.assignment': {
     en: 'Subject assignment not found.',
     uz: 'Fan biriktiruvi topilmadi.',
@@ -639,9 +649,9 @@ export const MESSAGES = {
     ru: 'У этого ученика есть учебные записи, его нельзя удалить. Используйте «Отчислить из школы».',
   },
   'school.gradeRange': {
-    en: 'Grades go from 2 to 5.',
-    uz: 'Baholar 2 dan 5 gacha bo‘ladi.',
-    ru: 'Оценки ставятся от 2 до 5.',
+    en: 'Grades go from 1 to 5.',
+    uz: 'Baholar 1 dan 5 gacha bo‘ladi.',
+    ru: 'Оценки ставятся от 1 до 5.',
   },
   'school.gradeDateOutsidePeriod': {
     en: 'The date must fall within {period} ({start} – {end}).',
@@ -687,6 +697,63 @@ export const MESSAGES = {
     en: 'That period belongs to a different academic year.',
     uz: 'Bu davr boshqa o‘quv yiliga tegishli.',
     ru: 'Этот период относится к другому учебному году.',
+  },
+
+  // ── Attendance & lesson sessions ──────────────────────────────────
+  'school.lessonTypeExists': {
+    en: 'There is already a lesson type with that name.',
+    uz: 'Bunday nomli dars turi allaqachon bor.',
+    ru: 'Тип урока с таким названием уже есть.',
+  },
+  'school.lessonTypeBuiltin': {
+    en: 'A built-in lesson type can be renamed or hidden, but not deleted.',
+    uz: 'Tizimdagi dars turini nomini o‘zgartirish yoki yashirish mumkin, lekin o‘chirib bo‘lmaydi.',
+    ru: 'Встроенный тип урока можно переименовать или скрыть, но не удалить.',
+  },
+  'school.lessonTypeInUse': {
+    en: 'This lesson type is used by the curriculum or by existing grades.',
+    uz: 'Bu dars turi o‘quv reja yoki mavjud baholarda ishlatilgan.',
+    ru: 'Этот тип урока используется в учебном плане или в оценках.',
+  },
+  'school.sessionDateWrongDay': {
+    en: 'This lesson is not on the timetable for that day.',
+    uz: 'Bu dars o‘sha kunning jadvalida yo‘q.',
+    ru: 'Этого урока нет в расписании на этот день.',
+  },
+  'school.sessionDateOutsideYear': {
+    en: 'That date is outside the academic year.',
+    uz: 'Bu sana o‘quv yilidan tashqarida.',
+    ru: 'Эта дата вне учебного года.',
+  },
+  'school.sessionFuture': {
+    en: 'A lesson can be opened from its own date onwards, not before.',
+    uz: 'Darsni faqat o‘z sanasidan boshlab ochish mumkin.',
+    ru: 'Урок можно открыть не раньше его даты.',
+  },
+  'school.sessionCancelled': {
+    en: 'This lesson is cancelled. Reopen it before recording anything.',
+    uz: 'Bu dars bekor qilingan. Yozuv kiritishdan avval uni qayta oching.',
+    ru: 'Урок отменён. Чтобы вносить данные, сначала верните его.',
+  },
+  'school.attendanceStudentNotInClass': {
+    en: 'Attendance can only be taken for students in the class on that date.',
+    uz: 'Davomat faqat o‘sha sanada sinfda bo‘lgan o‘quvchilar uchun olinadi.',
+    ru: 'Посещаемость отмечается только для учеников класса на эту дату.',
+  },
+  'school.dateRangeTooWide': {
+    en: 'Choose a shorter range — at most {days} days at a time.',
+    uz: 'Qisqaroq oraliq tanlang — ko‘pi bilan {days} kun.',
+    ru: 'Выберите период короче — не более {days} дней.',
+  },
+  'school.dateRangeOrder': {
+    en: 'The end date cannot be before the start date.',
+    uz: 'Tugash sanasi boshlanish sanasidan oldin bo‘la olmaydi.',
+    ru: 'Дата окончания не может быть раньше даты начала.',
+  },
+  'school.roomTaken': {
+    en: 'Room {room} is also used by {class} at this time.',
+    uz: '{room} xonasi shu vaqtda {class} tomonidan ham band.',
+    ru: 'Кабинет {room} в это время занят классом {class}.',
   },
 
   // ── SMS ──────────────────────────────────────────────────────────────────

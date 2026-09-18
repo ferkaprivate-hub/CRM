@@ -5,9 +5,17 @@ import { schoolApi } from '@/api/school';
 import { ApiError } from '@/api/http';
 import { Button, EmptyState, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
-import { useAcademicYears, useCurriculum, useSchoolClasses, useSchoolSubjects, pickDefaultYear } from '@/queries/school';
+import {
+  pickDefaultYear,
+  useAcademicYears,
+  useCurriculum,
+  useLessonTypes,
+  useSchoolClasses,
+  useSchoolSubjects,
+} from '@/queries/school';
 import { useRefresh, useTeachers } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { lessonTypeLabel } from '@/lib/school';
 
 const GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
 
@@ -40,6 +48,7 @@ export function SchoolCurriculum() {
   }, [years, yearId]);
 
   const { data: items, isLoading } = useCurriculum({ academicYearId: yearId, gradeLevel: grade || undefined });
+  const { data: lessonTypes } = useLessonTypes();
   const { data: classes } = useSchoolClasses({ academicYearId: yearId });
   const { data: subjects } = useSchoolSubjects();
   const { data: teacherData } = useTeachers({ pageSize: 200 });
@@ -53,6 +62,7 @@ export function SchoolCurriculum() {
     subjectId: '',
     subjectName: '',
     weeklyHours: 1,
+    lessonTypeId: '',
     classIds: [] as string[],
     teacherId: '',
   });
@@ -66,7 +76,15 @@ export function SchoolCurriculum() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ gradeLevel: grade || 1, subjectId: '', subjectName: '', weeklyHours: 1, classIds: [], teacherId: '' });
+    setForm({
+      gradeLevel: grade || 1,
+      subjectId: '',
+      subjectName: '',
+      weeklyHours: 1,
+      lessonTypeId: '',
+      classIds: [],
+      teacherId: '',
+    });
     setError(null);
     setModalOpen(true);
   };
@@ -78,6 +96,7 @@ export function SchoolCurriculum() {
       subjectId: item.subjectId,
       subjectName: '',
       weeklyHours: item.weeklyHours,
+      lessonTypeId: item.lessonTypeId ?? '',
       classIds: item.assignments.map((a) => a.classId),
       teacherId: item.assignments.find((a) => a.teacherId)?.teacherId ?? '',
     });
@@ -95,6 +114,7 @@ export function SchoolCurriculum() {
       if (editing) {
         await schoolApi.updateCurriculum(editing.id, {
           weeklyHours: Number(form.weeklyHours),
+          lessonTypeId: form.lessonTypeId || null,
           classIds: form.classIds,
           teacherId: form.teacherId || null,
         });
@@ -105,6 +125,7 @@ export function SchoolCurriculum() {
           subjectId: form.subjectId || undefined,
           subjectName: form.subjectId ? undefined : form.subjectName,
           weeklyHours: Number(form.weeklyHours),
+          lessonTypeId: form.lessonTypeId || null,
           classIds: form.classIds,
           teacherId: form.teacherId || null,
         });
@@ -208,6 +229,7 @@ export function SchoolCurriculum() {
                   <th className="px-6 py-3">{t.school.common.grade}</th>
                   <th className="px-6 py-3">{t.school.common.subject}</th>
                   <th className="px-6 py-3">{t.school.common.weeklyHours}</th>
+                  <th className="px-6 py-3">{t.school.session.lessonType}</th>
                   <th className="px-6 py-3">{t.school.common.teacher}</th>
                   <th className="px-6 py-3">{t.school.common.classes}</th>
                   <th className="px-6 py-3 text-right">{t.common.actions}</th>
@@ -219,6 +241,9 @@ export function SchoolCurriculum() {
                     <td className="px-6 py-4 text-sm text-slate-600">{t.school.common.gradeN(item.gradeLevel)}</td>
                     <td className="px-6 py-4 font-medium text-slate-900">{item.subjectName}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{item.weeklyHours}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">
+                      {lessonTypeLabel(t, item) || <span className="text-slate-400">—</span>}
+                    </td>
                     <td className="px-6 py-4 text-sm text-slate-600">
                       {[...new Set(item.assignments.map((a) => a.teacherName).filter(Boolean))].join(', ') || (
                         <span className="text-slate-400">{t.school.common.noTeacher}</span>
@@ -339,6 +364,22 @@ export function SchoolCurriculum() {
               </div>
             )}
           </div>
+
+          <Select
+            label={t.school.session.lessonType}
+            value={form.lessonTypeId}
+            onChange={(e) => setForm({ ...form, lessonTypeId: e.target.value })}
+          >
+            {(lessonTypes ?? []).map((type) => (
+              <option key={type.id} value={type.id}>
+                {lessonTypeLabel(t, {
+                  lessonTypeId: type.id,
+                  lessonTypeCode: type.code,
+                  lessonTypeName: type.name,
+                })}
+              </option>
+            ))}
+          </Select>
 
           <div>
             <Select label={t.school.common.teacher} value={form.teacherId} onChange={(e) => setForm({ ...form, teacherId: e.target.value })}>

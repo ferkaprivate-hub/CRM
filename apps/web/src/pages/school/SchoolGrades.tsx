@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ClipboardList, Lock, Plus, X } from 'lucide-react';
-import type { GradeDto, GradeType } from '@edu/contracts';
+import type { GradeDto } from '@edu/contracts';
 import { schoolApi } from '@/api/school';
 import { ApiError } from '@/api/http';
 import { Button, EmptyState, Input, Modal, PageHeader, Select, Spinner, Textarea } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
-import { GRADE_VALUES, gradeTone, periodLabel, studentNumber } from '@/lib/school';
+import { GRADE_VALUES, gradeTone, lessonTypeLabel, periodLabel, studentNumber } from '@/lib/school';
 import {
   pickDefaultYear,
   useAcademicYears,
   useClassSubjects,
   useJournal,
+  useLessonTypes,
   useSchoolClasses,
   useTeacherHome,
   useYearJournal,
@@ -44,6 +45,7 @@ export function SchoolGrades() {
   }, [years, yearId]);
 
   const { data: home } = useTeacherHome(isTeacher);
+  const { data: lessonTypes } = useLessonTypes();
   const { data: classes } = useSchoolClasses({ academicYearId: isTeacher ? undefined : yearId });
 
   const classId = params.get('classId') ?? '';
@@ -88,7 +90,7 @@ export function SchoolGrades() {
   const { data: yearJournal } = useYearJournal({ classId, subjectId }, isYearView);
 
   const [gradeModal, setGradeModal] = useState<{ studentId: string; name: string; grade: GradeDto | null } | null>(null);
-  const [gradeForm, setGradeForm] = useState({ value: 5, gradeType: 'current' as GradeType, gradeDate: '', comment: '' });
+  const [gradeForm, setGradeForm] = useState({ value: 5, lessonTypeId: '', gradeDate: '', comment: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finals, setFinals] = useState<Record<string, string>>({});
@@ -99,7 +101,7 @@ export function SchoolGrades() {
     const within = period && today >= period.startDate && today <= period.endDate ? today : period?.startDate ?? today;
     setGradeForm({
       value: grade?.value ?? 5,
-      gradeType: grade?.gradeType ?? 'current',
+      lessonTypeId: grade?.lessonTypeId ?? '',
       gradeDate: grade?.gradeDate ?? within,
       comment: grade?.comment ?? '',
     });
@@ -116,7 +118,7 @@ export function SchoolGrades() {
       if (gradeModal.grade) {
         await schoolApi.updateGrade(gradeModal.grade.id, {
           value: Number(gradeForm.value),
-          gradeType: gradeForm.gradeType,
+          lessonTypeId: gradeForm.lessonTypeId || null,
           gradeDate: gradeForm.gradeDate,
           comment: gradeForm.comment || null,
         });
@@ -127,7 +129,7 @@ export function SchoolGrades() {
           classId,
           gradingPeriodId: journal.period.id,
           value: Number(gradeForm.value),
-          gradeType: gradeForm.gradeType,
+          lessonTypeId: gradeForm.lessonTypeId || null,
           gradeDate: gradeForm.gradeDate,
           comment: gradeForm.comment || null,
         });
@@ -319,7 +321,7 @@ export function SchoolGrades() {
                                 <button
                                   key={g.id}
                                   onClick={() => journal.canEdit && openGrade(row.studentId, row.fullName, g)}
-                                  title={`${t.school.grades.types[g.gradeType]} · ${formatDate(g.gradeDate)}${g.comment ? ` · ${g.comment}` : ''}`}
+                                  title={`${lessonTypeLabel(t, g) || t.school.grades.lessonType} · ${formatDate(g.gradeDate)}${g.comment ? ` · ${g.comment}` : ''}`}
                                   className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-sm font-semibold ring-1 ring-inset ${gradeTone(g.value)} ${
                                     journal.canEdit ? 'hover:ring-2' : 'cursor-default'
                                   }`}
@@ -376,13 +378,21 @@ export function SchoolGrades() {
                 ))}
               </Select>
               <Select
-                label={t.school.grades.type}
-                value={gradeForm.gradeType}
-                onChange={(e) => setGradeForm({ ...gradeForm, gradeType: e.target.value as GradeType })}
+                label={t.school.grades.lessonType}
+                value={gradeForm.lessonTypeId}
+                onChange={(e) => setGradeForm({ ...gradeForm, lessonTypeId: e.target.value })}
               >
-                <option value="current">{t.school.grades.types.current}</option>
-                <option value="test">{t.school.grades.types.test}</option>
-                <option value="exam">{t.school.grades.types.exam}</option>
+                {/* Empty means "whatever the curriculum plans for this subject". */}
+                <option value="">—</option>
+                {(lessonTypes ?? []).map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {lessonTypeLabel(t, {
+                      lessonTypeId: type.id,
+                      lessonTypeCode: type.code,
+                      lessonTypeName: type.name,
+                    })}
+                  </option>
+                ))}
               </Select>
             </div>
             <Input

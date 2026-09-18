@@ -13,17 +13,21 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
   ACADEMIC_YEAR_STATUSES,
+  ATTENDANCE_STATUSES,
   GRADE_MAX,
   GRADE_MIN,
-  GRADE_TYPES,
+  LESSON_SESSION_STATUSES,
   PERIOD_TYPES,
   WEEKDAYS,
   type AcademicYearStatus,
-  type GradeType,
+  type AttendanceStatus,
+  type LessonSessionStatus,
   type PeriodType,
   type Weekday,
 } from '@edu/contracts';
@@ -112,6 +116,22 @@ export class CreateSubjectDto {
 export class UpdateSubjectDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100)
   name?: string;
+
+  @IsOptional() @IsBoolean()
+  archived?: boolean;
+}
+
+export class CreateLessonTypeDto {
+  @IsString() @MinLength(1) @MaxLength(100)
+  name: string;
+}
+
+export class UpdateLessonTypeDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(100)
+  name?: string;
+
+  @IsOptional() @IsInt() @Min(0) @Max(999)
+  sequence?: number;
 
   @IsOptional() @IsBoolean()
   archived?: boolean;
@@ -218,6 +238,9 @@ export class CreateCurriculumDto {
 
   @IsOptional() @IsUUID()
   teacherId?: string | null;
+
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
 }
 
 export class UpdateCurriculumDto {
@@ -229,6 +252,9 @@ export class UpdateCurriculumDto {
 
   @IsOptional() @IsUUID()
   teacherId?: string | null;
+
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
 
   @IsOptional() @IsBoolean()
   archived?: boolean;
@@ -276,6 +302,27 @@ export class CreateLessonDto {
 
   @IsOptional() @IsUUID()
   teacherId?: string | null;
+
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
+}
+
+export class RoomConflictQueryDto {
+  @IsUUID()
+  academicYearId: string;
+
+  @IsUUID()
+  timeSlotId: string;
+
+  @IsIn(WEEKDAYS) @Type(() => Number)
+  dayOfWeek: Weekday;
+
+  @IsString() @MaxLength(50)
+  room: string;
+
+  /** The lesson being edited, so it does not clash with itself. */
+  @IsOptional() @IsUUID()
+  exceptId?: string;
 }
 
 export class UpdateLessonDto {
@@ -293,6 +340,9 @@ export class UpdateLessonDto {
 
   @IsOptional() @IsUUID()
   teacherId?: string | null;
+
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
 }
 
 // ── Grades ──────────────────────────────────────────────────────────────────
@@ -332,8 +382,8 @@ export class CreateGradeDto {
   @IsInt() @Min(GRADE_MIN) @Max(GRADE_MAX)
   value: number;
 
-  @IsIn(GRADE_TYPES)
-  gradeType: GradeType;
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
 
   @IsIsoDate()
   gradeDate: string;
@@ -346,8 +396,8 @@ export class UpdateGradeDto {
   @IsOptional() @IsInt() @Min(GRADE_MIN) @Max(GRADE_MAX)
   value?: number;
 
-  @IsOptional() @IsIn(GRADE_TYPES)
-  gradeType?: GradeType;
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
 
   @IsOptional() @IsIsoDate()
   gradeDate?: string;
@@ -389,4 +439,135 @@ export class CreateTranscriptDto {
 export class TranscriptQueryDto {
   @IsUUID()
   studentId: string;
+}
+
+// ── Lesson sessions ─────────────────────────────────────────────────────
+
+export class SessionQueryDto {
+  @IsIsoDate()
+  from: string;
+
+  @IsIsoDate()
+  to: string;
+
+  @IsOptional() @IsUUID()
+  classId?: string;
+
+  @IsOptional() @IsUUID()
+  subjectId?: string;
+
+  @IsOptional() @IsUUID()
+  teacherId?: string;
+
+  @IsOptional() @IsIn(['all', 'pending', 'done'])
+  state?: 'all' | 'pending' | 'done';
+}
+
+export class DayQueryDto {
+  @IsIsoDate()
+  date: string;
+
+  @IsOptional() @IsUUID()
+  classId?: string;
+
+  @IsOptional() @IsUUID()
+  teacherId?: string;
+}
+
+export class OpenLessonSessionDto {
+  @IsUUID()
+  lessonId: string;
+
+  @IsIsoDate()
+  date: string;
+}
+
+export class UpdateLessonSessionDto {
+  @IsOptional() @IsString() @MaxLength(300)
+  topic?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(2000)
+  homework?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(2000)
+  notes?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(50)
+  room?: string | null;
+
+  @IsOptional() @IsUUID()
+  lessonTypeId?: string | null;
+
+  @IsOptional() @IsIn(LESSON_SESSION_STATUSES)
+  status?: LessonSessionStatus;
+}
+
+export class AttendanceEntryDto {
+  @IsUUID()
+  studentId: string;
+
+  @IsIn(ATTENDANCE_STATUSES)
+  status: AttendanceStatus;
+
+  @IsOptional() @IsString() @MaxLength(300)
+  reason?: string | null;
+}
+
+export class SaveAttendanceDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AttendanceEntryDto)
+  entries: AttendanceEntryDto[];
+
+  @IsOptional() @IsBoolean()
+  complete?: boolean;
+}
+
+export class SessionGradeEntryDto {
+  @IsUUID()
+  studentId: string;
+
+  // Null is meaningful — it removes the student's mark for this lesson — so
+  // `@IsOptional()` (which also skips null) would let it through unchecked.
+  @ValidateIf((o: SessionGradeEntryDto) => o.value !== null)
+  @IsInt() @Min(GRADE_MIN) @Max(GRADE_MAX)
+  value: number | null;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  comment?: string | null;
+}
+
+export class SaveSessionGradesDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => SessionGradeEntryDto)
+  entries: SessionGradeEntryDto[];
+
+  @IsOptional() @IsBoolean()
+  complete?: boolean;
+}
+
+// ── Reports ────────────────────────────────────────────────────────────
+
+export class AttendanceReportQueryDto {
+  @IsUUID()
+  classId: string;
+
+  @IsIsoDate()
+  from: string;
+
+  @IsIsoDate()
+  to: string;
+}
+
+export class StudentAttendanceQueryDto {
+  @IsIsoDate()
+  from: string;
+
+  @IsIsoDate()
+  to: string;
+}
+
+export class GradeReportQueryDto {
+  @IsUUID()
+  classId: string;
+
+  @IsUUID()
+  gradingPeriodId: string;
 }

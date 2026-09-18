@@ -12,6 +12,7 @@ import { labelOf } from '@/i18n/text';
 import { useAuth } from '@/lib/auth';
 import { SchoolYearsSettings } from '@/pages/school/SchoolYearsSettings';
 import { SchoolTimetableSettings } from '@/pages/school/SchoolTimetableSettings';
+import { SchoolLessonTypes } from '@/pages/school/SchoolLessonTypes';
 
 /** Office names are flattened onto student and group rows. */
 const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
@@ -44,7 +45,9 @@ export function Settings() {
     await settingsApi.update(patch);
     await refreshSettings();
   };
-  const [tab, setTab] = useState<'offices' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes'>('offices');
+  const [tab, setTab] = useState<
+    'offices' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes'
+  >('offices');
 
   // Office modal
   const [officeModalOpen, setOfficeModalOpen] = useState(false);
@@ -231,6 +234,7 @@ export function Settings() {
       ? [
           { key: 'years' as const, label: t.settings.tabs.years, icon: <CalendarRange size={16} /> },
           { key: 'lessonTimes' as const, label: t.settings.tabs.lessonTimes, icon: <Clock size={16} /> },
+          { key: 'lessonTypes' as const, label: t.settings.tabs.lessonTypes, icon: <Tag size={16} /> },
         ]
       : []),
   ];
@@ -409,6 +413,7 @@ export function Settings() {
 
       {tab === 'years' && <SchoolYearsSettings />}
       {tab === 'lessonTimes' && <SchoolTimetableSettings />}
+      {tab === 'lessonTypes' && <SchoolLessonTypes />}
 
       {/* Office Modal */}
       <Modal open={officeModalOpen} onClose={() => setOfficeModalOpen(false)} title={editingOffice ? t.settings.editOffice : t.settings.addOffice} size="sm">

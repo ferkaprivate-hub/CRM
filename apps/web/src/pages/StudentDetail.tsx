@@ -6,7 +6,7 @@ import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { ArrowLeft, Wallet, BookOpen, History, UserPlus, Trash2, Pencil, User, Plus, CheckCircle, Calendar, ChevronDown, ClipboardList } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -14,7 +14,12 @@ import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useAuth } from '@/lib/auth';
 import { useStudentAcademic } from '@/queries/school';
 import { studentNumber } from '@/lib/school';
-import { AcademicHistoryTab, SchoolGradesTab, SchoolStudentActions } from '@/pages/school/StudentSchoolPanel';
+import {
+  AcademicHistoryTab,
+  SchoolGradesTab,
+  SchoolStudentActions,
+  StudentAttendanceTab,
+} from '@/pages/school/StudentSchoolPanel';
 
 interface StudentDetailProps {
   studentId: string;
@@ -42,7 +47,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const settings = (settingsData ?? null) as unknown as SettingsType | null;
   const refresh = useRefresh(FINANCE_KEYS);
 
-  const [tab, setTab] = useState<'groups' | 'payments' | 'months' | 'logs' | 'history' | 'schoolGrades'>('groups');
+  const [tab, setTab] = useState<
+    'groups' | 'payments' | 'months' | 'logs' | 'history' | 'schoolGrades' | 'attendance'
+  >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
   const [saving, setSaving] = useState(false);
@@ -231,6 +238,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             icon: <ClipboardList size={16} />,
             count: academic?.years.length ?? 0,
           },
+          {
+            key: 'attendance' as const,
+            label: t.school.attendance.tab,
+            icon: <UserCheck size={16} />,
+          },
         ]
       : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
@@ -324,6 +336,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
       {tab === 'history' && <AcademicHistoryTab studentId={studentId} />}
       {tab === 'schoolGrades' && <SchoolGradesTab studentId={studentId} />}
+      {tab === 'attendance' && <StudentAttendanceTab studentId={studentId} />}
 
       {/* Groups tab */}
       {tab === 'groups' && (

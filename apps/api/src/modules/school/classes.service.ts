@@ -25,7 +25,7 @@ import type {
   UpdateSchoolClassDto,
 } from './dto/school.dto';
 import { SchoolAccessService } from './school-access.service';
-import { className, teacherName } from './school.serializers';
+import { className, lessonTypeRef, teacherName } from './school.serializers';
 
 const fullName = (s: Pick<Student, 'firstName' | 'lastName'>) => `${s.firstName} ${s.lastName}`.trim();
 
@@ -296,10 +296,13 @@ export class ClassesService {
     const c = await this.requireClass(classId);
     const [assignments, curriculum, lessons] = await Promise.all([
       this.assignments.find({ where: { classId }, relations: { subject: true, teacher: true } }),
-      this.curriculum.find({ where: { academicYearId: c.academicYearId, gradeLevel: c.gradeLevel } }),
+      this.curriculum.find({
+        where: { academicYearId: c.academicYearId, gradeLevel: c.gradeLevel },
+        relations: { lessonType: true },
+      }),
       this.lessons.find({ where: { classId } }),
     ]);
-    const hours = new Map(curriculum.map((ci) => [ci.subjectId, ci.weeklyHours]));
+    const planned = new Map(curriculum.map((ci) => [ci.subjectId, ci]));
     return assignments
       .map((a) => ({
         assignmentId: a.id,
@@ -307,8 +310,12 @@ export class ClassesService {
         subjectName: a.subject?.name ?? '',
         teacherId: a.teacherId,
         teacherName: teacherName(a.teacher),
-        weeklyHours: hours.get(a.subjectId) ?? 0,
+        weeklyHours: planned.get(a.subjectId)?.weeklyHours ?? 0,
         scheduledCount: lessons.filter((l) => l.subjectId === a.subjectId).length,
+        ...lessonTypeRef(
+          planned.get(a.subjectId)?.lessonTypeId ?? null,
+          planned.get(a.subjectId)?.lessonType,
+        ),
       }))
       .sort((x, y) => x.subjectName.localeCompare(y.subjectName));
   }

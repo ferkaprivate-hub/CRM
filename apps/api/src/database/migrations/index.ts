@@ -9,6 +9,7 @@ import { InitialSchema1787905432009 } from './1787905432009-InitialSchema';
 import { Constraints1787905500000 } from './1787905500000-Constraints';
 import { Language1789000000000 } from './1789000000000-Language';
 import { School1789100000000 } from './1789100000000-School';
+import { SchoolAttendance1789200000000 } from './1789200000000-SchoolAttendance';
 
 export const migrations = [
   Extensions1787900000000,
@@ -16,4 +17,5 @@ export const migrations = [
   Constraints1787905500000,
   Language1789000000000,
   School1789100000000,
+  SchoolAttendance1789200000000,
 ];

@@ -1,15 +1,30 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRightLeft, FileText, History, UserMinus } from 'lucide-react';
+import { ArrowRightLeft, CalendarX, FileText, History, UserMinus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { StudentAcademicDto } from '@edu/contracts';
 import { schoolApi } from '@/api/school';
 import { ApiError } from '@/api/http';
-import { Badge, Button, EmptyState, Modal, Select, Spinner } from '@/components/ui';
+import { Badge, Button, EmptyState, Input, Modal, Select, Spinner } from '@/components/ui';
 import { RemoveFromSchoolModal, TransferModal } from '@/components/school/StudentMovementModals';
 import { useI18n } from '@/i18n';
 import { formatDate } from '@/lib/format';
-import { gradeTone, overallLabel, overallTone, periodLabel } from '@/lib/school';
-import { useAcademicYears, useSchoolClasses, useStudentAcademic, useTranscripts } from '@/queries/school';
+import {
+  addDays,
+  attendanceLabel,
+  attendanceTone,
+  gradeTone,
+  overallLabel,
+  overallTone,
+  periodLabel,
+  todayIso,
+} from '@/lib/school';
+import {
+  useAcademicYears,
+  useSchoolClasses,
+  useStudentAcademic,
+  useStudentAttendance,
+  useTranscripts,
+} from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 
@@ -276,6 +291,89 @@ export function SchoolGradesTab({ studentId }: { studentId: string }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * One student's attendance over a stretch of days: the totals first, then
+ * every line a teacher recorded. Absences a school accepted are counted apart
+ * from unexcused ones, because that distinction is what a parent is told.
+ */
+export function StudentAttendanceTab({ studentId }: { studentId: string }) {
+  const { t } = useI18n();
+  const [from, setFrom] = useState(addDays(todayIso(), -29));
+  const [to, setTo] = useState(todayIso());
+  const { data, isLoading } = useStudentAttendance(studentId, { from, to });
+
+  const summary = data?.summary;
+  const cards = [
+    { label: t.school.attendance.statuses.present, value: summary?.present ?? 0, tone: 'text-emerald-600' },
+    { label: t.school.attendance.statuses.late, value: summary?.late ?? 0, tone: 'text-amber-600' },
+    { label: t.school.attendance.statuses.excused, value: summary?.excused ?? 0, tone: 'text-sky-600' },
+    { label: t.school.attendance.statuses.absent, value: summary?.absent ?? 0, tone: 'text-rose-600' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:max-w-md">
+        <Input type="date" label={t.school.reports.from} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <Input type="date" label={t.school.reports.to} value={to} onChange={(e) => setTo(e.target.value)} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-2xl font-bold text-slate-900">
+            {summary && summary.total > 0 ? `${summary.attendancePercent}%` : '—'}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500">{t.school.attendance.percent}</p>
+        </div>
+        {cards.map((c) => (
+          <div key={c.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className={`text-2xl font-bold ${c.tone}`}>{c.value}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{c.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {isLoading ? (
+        <Spinner />
+      ) : (data?.rows ?? []).length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <EmptyState icon={<CalendarX size={32} />} title={t.school.attendance.title} description={t.school.attendance.none} />
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <th className="px-6 py-3">{t.school.schedule.day}</th>
+                <th className="px-3 py-3">{t.school.journal.lesson}</th>
+                <th className="px-3 py-3">{t.school.common.subject}</th>
+                <th className="px-3 py-3">{t.school.attendance.title}</th>
+                <th className="px-6 py-3">{t.school.attendance.reason}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(data?.rows ?? []).map((row) => (
+                <tr key={row.sessionId + row.date + row.subjectId}>
+                  <td className="whitespace-nowrap px-6 py-3 text-sm text-slate-600">{formatDate(row.date)}</td>
+                  <td className="px-3 py-3 text-sm text-slate-500">{row.lessonNumber ?? '—'}</td>
+                  <td className="px-3 py-3 text-sm text-slate-800">{row.subjectName}</td>
+                  <td className="px-3 py-3">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone(row.status)}`}
+                    >
+                      {attendanceLabel(t, row.status)}
+                    </span>
+                  </td>
+                  <td className="px-6 py-3 text-sm text-slate-500">{row.reason ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

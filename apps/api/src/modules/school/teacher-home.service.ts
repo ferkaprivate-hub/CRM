@@ -4,6 +4,7 @@ import type { TeacherHomeDto } from '@edu/contracts';
 import { msg } from '../../common/i18n';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { ClassSubjectAssignment, Lesson, StudentClassHistory } from '../../database/entities';
+import { LessonSessionsService } from './lesson-sessions.service';
 import { SchoolAccessService } from './school-access.service';
 import { className, toLessonDto } from './school.serializers';
 
@@ -17,6 +18,7 @@ export class TeacherHomeService {
   constructor(
     repos: TenantRepositoryFactory,
     private readonly access: SchoolAccessService,
+    private readonly sessions: LessonSessionsService,
   ) {
     this.assignments = repos.forEntity(ClassSubjectAssignment);
     this.lessons = repos.forEntity(Lesson);
@@ -40,10 +42,13 @@ export class TeacherHomeService {
           this.history.find({ where: { classId: In(classIds), endDate: IsNull() } }),
           this.lessons.find({
             where: { teacherId: teacher.id, classId: In(classIds), id: Not(IsNull()) },
-            relations: { schoolClass: true, subject: true, teacher: true },
+            relations: { schoolClass: true, subject: true, teacher: true, lessonType: true },
           }),
         ])
       : [[], []];
+    // Scoped to this teacher by the session service itself, as every teacher
+    // query is — asking for the day is enough.
+    const today = await this.sessions.day(this.sessions.today());
 
     return {
       teacherId: teacher.id,
@@ -60,6 +65,7 @@ export class TeacherHomeService {
         }))
         .sort((x, y) => x.className.localeCompare(y.className) || x.subjectName.localeCompare(y.subjectName)),
       lessons: lessons.map(toLessonDto),
+      today,
     };
   }
 }

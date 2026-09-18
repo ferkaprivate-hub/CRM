@@ -201,10 +201,41 @@ one per teacher per slot — are unique indexes, not just service checks. Weekly
 *reported* against the curriculum, never enforced: a school may deliberately run more or
 fewer lessons.
 
-Marks are 2–5 (`grades`), and period and year grades (`final_grades`, `grading_period_id`
+Marks are 1–5 (`grades`), and period and year grades (`final_grades`, `grading_period_id`
 null = the year) are only ever **suggested** — `suggest()` rounds the average, a person
 confirms it. A locked period or a closed year is read-only for everyone, teachers and
 administrators alike. Deleting a mark voids it (`voided_at`); nothing is removed.
+
+**A timetable entry is a plan; a `lesson_sessions` row is what happened.** The weekly
+timetable says which dates a lesson falls on, so the journal computes those dates and
+shows a row for each with `id: null`; the database row is written the first time somebody
+opens it. Generating a term in advance would only produce empty rows for the next
+timetable change to orphan, and it would make "a row exists" mean nothing. Class, subject,
+teacher and slot are copied onto the session rather than read through `lesson_id` (which
+is ON DELETE SET NULL), so moving Tuesday's physics to Wednesday cannot rewrite March.
+
+**Attendance and grades belong to the same session and finish separately.**
+`attendance_completed_at` and `grades_completed_at` are independent stamps: the register
+is taken during the lesson, the marks may follow days later, and neither waits for the
+other. Completing is a statement, not a lock — a teacher corrects their own lesson until
+the grading period is locked. Every save returns the `changes` it made
+(`present → absent`), and that is what the activity log records; the response carries them
+because the audit row has to be written from the same transaction as the change.
+
+**Lesson types are data, not an enum.** `lesson_types` is per school: six are created with
+it and carry a `code` the interface translates, and a school's own additions have `code`
+null and show as typed. The type is chosen on the **curriculum** and inherited by the
+timetable, the session and every mark given in it, so reports can group by it. A built-in
+can be renamed or hidden but never deleted — marks already given still name it.
+
+Rooms stay free text and a double booking is **reported, not refused**
+(`GET /school/lessons/room-conflicts`, asked while typing): schools share and split rooms,
+unlike a class or a teacher, whose clashes are unique indexes.
+
+`GET /school/monitoring`, `/school/reports/attendance` and `/school/reports/grades` are
+derived on every request and store nothing, so a correction made this afternoon shows up
+at once. The attendance denominator is each student's own register lines, never the number
+of lessons — a student who joined in March is not marked down for February.
 
 A Tabel stores a `snapshot` of exactly what it printed plus `TR-<year>-<6 digits>`, unique
 per school, so the document can be shown again even after grades move. It prints from the

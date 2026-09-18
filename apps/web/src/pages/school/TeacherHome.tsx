@@ -1,6 +1,7 @@
 import { BookOpen, CalendarDays, ClipboardList, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button, EmptyState, PageHeader, Spinner } from '@/components/ui';
+import { TodaysLessons } from '@/pages/school/LessonJournal';
 import { TimetableGrid } from '@/components/school/TimetableGrid';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
@@ -64,6 +65,13 @@ export function TeacherHome() {
                 <p className="mt-1 text-sm text-slate-500">{s.label}</p>
               </div>
             ))}
+          </div>
+
+          <div>
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+              {t.school.journal.todaysLessons}
+            </h2>
+            <TodaysLessons rows={home?.today ?? []} />
           </div>
 
           <div>

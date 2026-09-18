@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { LayoutDashboard, Users, BookOpen, Wallet, Receipt, GraduationCap, Menu, X, ChevronDown, Settings as SettingsIcon, AlertTriangle, UserCog, LogOut, UserCircle, PanelLeftClose, PanelLeftOpen, UserCircle as StaffIcon, BookMarked, CalendarDays, ClipboardList } from 'lucide-react';
+import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Wallet, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import type { Me } from '@/api/auth';
@@ -15,7 +15,8 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 export type PageKey =
   | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff'
   | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
-  | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule';
+  | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
+  | '/school/journal' | '/school/monitoring';
 
 interface SidebarProps {
   children: ReactNode;
@@ -163,6 +164,7 @@ export function Layout({ children }: SidebarProps) {
             {isTeacher ? (
               <>
                 <NavButton active={current.startsWith('/school/home')} onClick={() => handleNav('/school/home')} icon={<LayoutDashboard size={20} />} label={t.school.nav.home} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/journal') || current.startsWith('/school/lesson')} onClick={() => handleNav('/school/journal')} icon={<CalendarCheck size={20} />} label={t.school.nav.journal} collapsed={desktopCollapsed} />
                 <NavButton active={current.startsWith('/school/grades')} onClick={() => handleNav('/school/grades')} icon={<ClipboardList size={20} />} label={t.school.nav.grades} collapsed={desktopCollapsed} />
               </>
             ) : (
@@ -238,7 +240,9 @@ export function Layout({ children }: SidebarProps) {
                 <NavButton active={current.startsWith('/school/curriculum')} onClick={() => handleNav('/school/curriculum')} icon={<BookMarked size={20} />} label={t.nav.curriculum} collapsed={desktopCollapsed} />
                 <NavButton active={current.startsWith('/school/classes')} onClick={() => handleNav('/school/classes')} icon={<GraduationCap size={20} />} label={t.nav.schoolClasses} collapsed={desktopCollapsed} />
                 <NavButton active={current.startsWith('/school/schedule')} onClick={() => handleNav('/school/schedule')} icon={<CalendarDays size={20} />} label={t.nav.schedule} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/journal') || current.startsWith('/school/lesson')} onClick={() => handleNav('/school/journal')} icon={<CalendarCheck size={20} />} label={t.nav.lessonJournal} collapsed={desktopCollapsed} />
                 <NavButton active={current.startsWith('/school/grades')} onClick={() => handleNav('/school/grades')} icon={<ClipboardList size={20} />} label={t.nav.grades} collapsed={desktopCollapsed} />
+                <NavButton active={current.startsWith('/school/monitoring')} onClick={() => handleNav('/school/monitoring')} icon={<Activity size={20} />} label={t.nav.monitoring} collapsed={desktopCollapsed} />
               </>
             )}
 

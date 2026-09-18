@@ -1,6 +1,7 @@
 import type {
   AcademicYearDto,
   AddClassStudentsDto,
+  AttendanceReportDto,
   ClassMemberDto,
   ClassSubjectDto,
   CopyCurriculumDto,
@@ -9,20 +10,34 @@ import type {
   CreateCurriculumDto,
   CreateGradeDto,
   CreateLessonDto,
+  CreateLessonTypeDto,
   CreateSchoolClassDto,
   CreateTimeSlotDto,
   CreateTranscriptDto,
   CurriculumItemDto,
   FinalGradeDto,
   GradeDto,
+  GradeReportDto,
   GradingPeriodDto,
   JournalDto,
   LessonDto,
+  LessonJournalQuery,
+  LessonSessionDetailDto,
+  LessonSessionDto,
+  LessonTypeDto,
+  OpenLessonSessionDto,
   RemoveFromSchoolDto,
+  RoomConflictDto,
+  SaveAttendanceDto,
+  SaveAttendanceResultDto,
+  SaveGradesResultDto,
+  SaveSessionGradesDto,
   SchoolClassDto,
+  SchoolMonitoringDto,
   SchoolSettingsDto,
   SetFinalGradeDto,
   StudentAcademicDto,
+  StudentAttendanceDto,
   SubjectDto,
   TeacherAccountResultDto,
   TeacherHomeDto,
@@ -34,6 +49,8 @@ import type {
   UpdateGradeDto,
   UpdateGradingPeriodDto,
   UpdateLessonDto,
+  UpdateLessonSessionDto,
+  UpdateLessonTypeDto,
   UpdateSchoolClassDto,
   UpdateTimeSlotDto,
   UserStatus,
@@ -61,6 +78,13 @@ export const schoolApi = {
     http.get<SubjectDto[]>(`/school/subjects${qs({ includeArchived: includeArchived ? 'true' : undefined })}`),
   updateSubject: (id: string, body: { name?: string; archived?: boolean }) =>
     http.patch<SubjectDto>(`/school/subjects/${id}`, body),
+
+  lessonTypes: (includeArchived = false) =>
+    http.get<LessonTypeDto[]>(`/school/lesson-types${qs({ includeArchived: includeArchived ? 'true' : undefined })}`),
+  createLessonType: (body: CreateLessonTypeDto) => http.post<LessonTypeDto>('/school/lesson-types', body),
+  updateLessonType: (id: string, body: UpdateLessonTypeDto) =>
+    http.patch<LessonTypeDto>(`/school/lesson-types/${id}`, body),
+  removeLessonType: (id: string) => http.delete<LessonTypeDto>(`/school/lesson-types/${id}`),
 
   classes: (params: { academicYearId?: string; gradeLevel?: number; search?: string }) =>
     http.get<SchoolClassDto[]>(`/school/classes${qs(params)}`),
@@ -92,6 +116,37 @@ export const schoolApi = {
   createLesson: (body: CreateLessonDto) => http.post<LessonDto>('/school/lessons', body),
   updateLesson: (id: string, body: UpdateLessonDto) => http.patch<LessonDto>(`/school/lessons/${id}`, body),
   removeLesson: (id: string) => http.delete<LessonDto>(`/school/lessons/${id}`),
+  roomConflicts: (params: {
+    academicYearId: string;
+    timeSlotId: string;
+    dayOfWeek: number;
+    room: string;
+    exceptId?: string;
+  }) => http.get<RoomConflictDto[]>(`/school/lessons/room-conflicts${qs(params)}`),
+
+  // Lessons as they happen: the journal, one open lesson, and its two sheets.
+  sessions: (params: LessonJournalQuery) => http.get<LessonSessionDto[]>(`/school/sessions${qs({ ...params })}`),
+  sessionDay: (params: { date: string; classId?: string; teacherId?: string }) =>
+    http.get<LessonSessionDto[]>(`/school/sessions/day${qs(params)}`),
+  session: (id: string) => http.get<LessonSessionDetailDto>(`/school/sessions/${id}`),
+  openSession: (body: OpenLessonSessionDto) =>
+    http.post<LessonSessionDetailDto>('/school/sessions/open', body),
+  updateSession: (id: string, body: UpdateLessonSessionDto) =>
+    http.patch<LessonSessionDetailDto>(`/school/sessions/${id}`, body),
+  saveAttendance: (id: string, body: SaveAttendanceDto) =>
+    http.put<SaveAttendanceResultDto>(`/school/sessions/${id}/attendance`, body),
+  markAllPresent: (id: string) =>
+    http.post<SaveAttendanceResultDto>(`/school/sessions/${id}/attendance/all-present`, {}),
+  saveSessionGrades: (id: string, body: SaveSessionGradesDto) =>
+    http.put<SaveGradesResultDto>(`/school/sessions/${id}/grades`, body),
+
+  monitoring: (date: string) => http.get<SchoolMonitoringDto>(`/school/monitoring${qs({ date })}`),
+  attendanceReport: (params: { classId: string; from: string; to: string }) =>
+    http.get<AttendanceReportDto>(`/school/reports/attendance${qs(params)}`),
+  gradeReport: (params: { classId: string; gradingPeriodId: string }) =>
+    http.get<GradeReportDto>(`/school/reports/grades${qs(params)}`),
+  studentAttendance: (studentId: string, params: { from: string; to: string }) =>
+    http.get<StudentAttendanceDto>(`/school/students/${studentId}/attendance${qs(params)}`),
 
   home: () => http.get<TeacherHomeDto>('/school/me'),
   journal: (params: { classId: string; subjectId: string; gradingPeriodId: string }) =>

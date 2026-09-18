@@ -1,6 +1,7 @@
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import type { Weekday } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
+import type { LessonType } from './lesson-type.entity';
 import type { SchoolClass } from './school-class.entity';
 import type { Subject } from './subject.entity';
 import type { Teacher } from './teacher.entity';
@@ -42,6 +43,13 @@ export class Lesson extends TimestampedOrgOwnedEntity {
   @ManyToOne('TimeSlot', { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'time_slot_id' })
   timeSlot: TimeSlot;
+
+  @Column({ type: 'uuid', nullable: true })
+  lessonTypeId: string | null;
+
+  @ManyToOne('LessonType', { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'lesson_type_id' })
+  lessonType: LessonType | null;
 
   @Column({ type: 'smallint' })
   dayOfWeek: Weekday;

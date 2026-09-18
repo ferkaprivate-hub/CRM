@@ -7,6 +7,7 @@ import {
   ClassSubjectAssignment,
   CurriculumItem,
   Lesson,
+  LessonType,
   SchoolClass,
   Subject,
 } from '../../database/entities';
@@ -18,7 +19,7 @@ import type {
 } from './dto/school.dto';
 import { SchoolAccessService } from './school-access.service';
 import { SchoolConfigService } from './school-config.service';
-import { className, teacherName } from './school.serializers';
+import { className, lessonTypeRef, teacherName } from './school.serializers';
 
 /**
  * What each grade studies and for how many lessons a week — the source of
@@ -35,6 +36,7 @@ export class CurriculumService {
   private readonly classes: TenantRepository<SchoolClass>;
   private readonly lessons: TenantRepository<Lesson>;
   private readonly subjects: TenantRepository<Subject>;
+  private readonly lessonTypes: TenantRepository<LessonType>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -46,6 +48,7 @@ export class CurriculumService {
     this.classes = repos.forEntity(SchoolClass);
     this.lessons = repos.forEntity(Lesson);
     this.subjects = repos.forEntity(Subject);
+    this.lessonTypes = repos.forEntity(LessonType);
   }
 
   async list(query: CurriculumQueryDto): Promise<CurriculumItemDto[]> {
@@ -55,7 +58,7 @@ export class CurriculumService {
         ...(query.gradeLevel ? { gradeLevel: query.gradeLevel } : {}),
         ...(query.includeArchived === 'true' ? {} : { archived: false }),
       },
-      relations: { subject: true },
+      relations: { subject: true, lessonType: true },
       order: { gradeLevel: 'ASC' },
     });
     const classes = await this.classes.find({ where: { academicYearId: query.academicYearId } });
@@ -97,13 +100,14 @@ export class CurriculumService {
         weeklyHours: item.weeklyHours,
         archived: item.archived,
         assignments: rows,
+        ...lessonTypeRef(item.lessonTypeId, item.lessonType),
       });
     }
     return out.sort((a, b) => a.gradeLevel - b.gradeLevel || a.subjectName.localeCompare(b.subjectName));
   }
 
   private async findItem(id: string): Promise<CurriculumItem> {
-    const item = await this.items.findOneById(id, { relations: { subject: true } });
+    const item = await this.items.findOneById(id, { relations: { subject: true, lessonType: true } });
     if (!item) throw new NotFoundException(msg('notFound.curriculum'));
     return item;
   }
@@ -176,19 +180,41 @@ export class CurriculumService {
         gradeLevel: dto.gradeLevel,
         subjectId,
         weeklyHours: dto.weeklyHours,
+        lessonTypeId: await this.resolveLessonType(dto.lessonTypeId),
       }),
     );
     await this.syncAssignments(item, dto.classIds, dto.teacherId ?? null);
     return this.one(item.id);
   }
 
+  /** A type the school actually has, or its plain lesson when none is given. */
+  private async resolveLessonType(id: string | null | undefined): Promise<string | null> {
+    if (!id) return this.config.defaultLessonTypeId();
+    await this.config.requireLessonType(id);
+    return id;
+  }
+
   async update(id: string, dto: UpdateCurriculumDto): Promise<CurriculumItemDto> {
     const item = await this.findItem(id);
     await this.access.assertYearOpen(item.academicYearId);
+    const lessonTypeId = dto.lessonTypeId !== undefined ? await this.resolveLessonType(dto.lessonTypeId) : undefined;
     await this.items.update(id, {
       ...(dto.weeklyHours !== undefined ? { weeklyHours: dto.weeklyHours } : {}),
       ...(dto.archived !== undefined ? { archived: dto.archived } : {}),
+      ...(lessonTypeId !== undefined ? { lessonTypeId } : {}),
     } as Partial<CurriculumItem>);
+
+    // The timetable follows the curriculum: lessons already placed keep
+    // teaching the same kind of lesson they were planned as.
+    if (lessonTypeId !== undefined) {
+      const classes = await this.classes.find({
+        where: { academicYearId: item.academicYearId, gradeLevel: item.gradeLevel },
+      });
+      for (const c of classes) {
+        const placed = await this.lessons.find({ where: { classId: c.id, subjectId: item.subjectId } });
+        for (const l of placed) await this.lessons.update(l.id, { lessonTypeId } as Partial<Lesson>);
+      }
+    }
 
     if (dto.classIds !== undefined) {
       await this.classesFor(item.academicYearId, item.gradeLevel, dto.classIds);
@@ -246,6 +272,7 @@ export class CurriculumService {
           gradeLevel: s.gradeLevel,
           subjectId: s.subjectId,
           weeklyHours: s.weeklyHours,
+          lessonTypeId: s.lessonTypeId,
         }),
       );
       created++;

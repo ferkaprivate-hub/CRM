@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { AcademicYearDto } from '@edu/contracts';
+import type { AcademicYearDto, LessonJournalQuery } from '@edu/contracts';
 import { schoolApi } from '@/api/school';
 import { qk } from './keys';
 
@@ -16,6 +16,12 @@ export function pickDefaultYear(years: AcademicYearDto[] | undefined): AcademicY
 export const useTimeSlots = () => useQuery({ queryKey: qk.school.slots, queryFn: schoolApi.slots });
 
 export const useSchoolSettings = () => useQuery({ queryKey: qk.school.settings, queryFn: schoolApi.settings });
+
+export const useLessonTypes = (includeArchived = false) =>
+  useQuery({
+    queryKey: qk.school.lessonTypes({ includeArchived }),
+    queryFn: () => schoolApi.lessonTypes(includeArchived),
+  });
 
 export const useSchoolSubjects = (includeArchived = false) =>
   useQuery({
@@ -93,3 +99,56 @@ export const useTranscripts = (studentId: string | undefined, enabled = true) =>
 
 export const useTranscript = (id: string | undefined) =>
   useQuery({ queryKey: qk.school.transcript(id ?? ''), queryFn: () => schoolApi.transcript(id!), enabled: Boolean(id) });
+
+// ── Lessons as they happen ─────────────────────────────────────────────
+
+export const useLessonJournal = (params: LessonJournalQuery, enabled = true) =>
+  useQuery({
+    queryKey: qk.school.sessions({ ...params }),
+    queryFn: () => schoolApi.sessions(params),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+
+export const useLessonSession = (id: string | undefined) =>
+  useQuery({
+    queryKey: qk.school.session(id ?? ''),
+    queryFn: () => schoolApi.session(id!),
+    enabled: Boolean(id),
+  });
+
+export const useSchoolMonitoring = (date: string, enabled = true) =>
+  useQuery({
+    queryKey: qk.school.monitoring(date),
+    queryFn: () => schoolApi.monitoring(date),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+
+export const useAttendanceReport = (params: { classId?: string; from: string; to: string }) =>
+  useQuery({
+    queryKey: qk.school.attendanceReport(params),
+    queryFn: () => schoolApi.attendanceReport({ classId: params.classId!, from: params.from, to: params.to }),
+    enabled: Boolean(params.classId),
+    placeholderData: keepPreviousData,
+  });
+
+export const useGradeReport = (params: { classId?: string; gradingPeriodId?: string }) =>
+  useQuery({
+    queryKey: qk.school.gradeReport(params),
+    queryFn: () =>
+      schoolApi.gradeReport({ classId: params.classId!, gradingPeriodId: params.gradingPeriodId! }),
+    enabled: Boolean(params.classId && params.gradingPeriodId),
+    placeholderData: keepPreviousData,
+  });
+
+export const useStudentAttendance = (
+  studentId: string | undefined,
+  params: { from: string; to: string },
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: qk.school.studentAttendance(studentId ?? '', params),
+    queryFn: () => schoolApi.studentAttendance(studentId!, params),
+    enabled: enabled && Boolean(studentId),
+  });

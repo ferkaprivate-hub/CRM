@@ -1,6 +1,8 @@
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
-import type { ActorType, GradeType } from '@edu/contracts';
+import type { ActorType } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
+import type { LessonSession } from './lesson-session.entity';
+import type { LessonType } from './lesson-type.entity';
 import type { Teacher } from './teacher.entity';
 
 /**
@@ -32,11 +34,23 @@ export class Grade extends TimestampedOrgOwnedEntity {
   @JoinColumn({ name: 'teacher_id' })
   teacher: Teacher | null;
 
+  /** The dated lesson it was given in; null for a mark added from the journal. */
+  @Column({ type: 'uuid', nullable: true })
+  lessonSessionId: string | null;
+
+  @ManyToOne('LessonSession', { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'lesson_session_id' })
+  lessonSession: LessonSession | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  lessonTypeId: string | null;
+
+  @ManyToOne('LessonType', { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'lesson_type_id' })
+  lessonType: LessonType | null;
+
   @Column({ type: 'smallint' })
   value: number;
-
-  @Column({ type: 'varchar', length: 20 })
-  gradeType: GradeType;
 
   @Column({ type: 'date' })
   gradeDate: string;

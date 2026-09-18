@@ -3,14 +3,19 @@ import { AcademicYearsService } from './academic-years.service';
 import { ClassesService } from './classes.service';
 import { CurriculumService } from './curriculum.service';
 import { GradesService } from './grades.service';
+import { LessonSessionsService } from './lesson-sessions.service';
 import { ScheduleService } from './schedule.service';
 import { SchoolAccessService } from './school-access.service';
 import { SchoolConfigService } from './school-config.service';
+import { SchoolReportsService } from './school-reports.service';
+import { ClockService } from '../../common/services/clock.service';
 import {
   CurriculumController,
   GradesController,
+  LessonSessionsController,
   ScheduleController,
   SchoolClassesController,
+  SchoolReportsController,
   SchoolSetupController,
   TranscriptsController,
 } from './school.controller';
@@ -26,9 +31,12 @@ import { TranscriptsService } from './transcripts.service';
     CurriculumController,
     ScheduleController,
     GradesController,
+    LessonSessionsController,
+    SchoolReportsController,
     TranscriptsController,
   ],
   providers: [
+    ClockService,
     SchoolAccessService,
     AcademicYearsService,
     SchoolConfigService,
@@ -36,6 +44,8 @@ import { TranscriptsService } from './transcripts.service';
     CurriculumService,
     ScheduleService,
     GradesService,
+    LessonSessionsService,
+    SchoolReportsService,
     StudentRecordsService,
     TranscriptsService,
     TeacherHomeService,

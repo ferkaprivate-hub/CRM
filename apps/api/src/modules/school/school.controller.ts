@@ -4,6 +4,10 @@ import type {
   FinalGradeDto,
   GradeDto,
   LessonDto,
+  LessonSessionDetailDto,
+  LessonTypeDto,
+  SaveAttendanceResultDto,
+  SaveGradesResultDto,
   SchoolClassDto,
   TranscriptDto,
 } from '@edu/contracts';
@@ -14,21 +18,31 @@ import { ClassesService, type RemovalResult, type TransferResult } from './class
 import { CurriculumService } from './curriculum.service';
 import {
   AddClassStudentsDto,
+  AttendanceReportQueryDto,
   ClassListQueryDto,
   CopyCurriculumDto,
   CreateAcademicYearDto,
   CreateCurriculumDto,
   CreateGradeDto,
   CreateLessonDto,
+  CreateLessonTypeDto,
   CreateSchoolClassDto,
   CreateSubjectDto,
   CreateTimeSlotDto,
   CreateTranscriptDto,
   CurriculumQueryDto,
+  DayQueryDto,
+  GradeReportQueryDto,
   JournalQueryDto,
   LessonQueryDto,
+  OpenLessonSessionDto,
   RemoveFromSchoolDto,
+  RoomConflictQueryDto,
+  SaveAttendanceDto,
+  SaveSessionGradesDto,
+  SessionQueryDto,
   SetFinalGradeDto,
+  StudentAttendanceQueryDto,
   TranscriptQueryDto,
   TransferStudentDto,
   UpdateAcademicYearDto,
@@ -37,6 +51,8 @@ import {
   UpdateGradeDto,
   UpdateGradingPeriodDto,
   UpdateLessonDto,
+  UpdateLessonSessionDto,
+  UpdateLessonTypeDto,
   UpdateSchoolClassDto,
   UpdateSchoolSettingsDto,
   UpdateSubjectDto,
@@ -44,8 +60,10 @@ import {
   YearJournalQueryDto,
 } from './dto/school.dto';
 import { GradesService } from './grades.service';
+import { LessonSessionsService } from './lesson-sessions.service';
 import { ScheduleService } from './schedule.service';
 import { SchoolConfigService } from './school-config.service';
+import { SchoolReportsService } from './school-reports.service';
 import { StudentRecordsService } from './student-records.service';
 import { TeacherHomeService } from './teacher-home.service';
 import { TranscriptsService } from './transcripts.service';
@@ -145,6 +163,45 @@ export class SchoolSetupController {
   @Patch('subjects/:id')
   updateSubject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSubjectDto) {
     return this.config.updateSubject(id, dto);
+  }
+
+  @Get('lesson-types')
+  @TeacherAccess()
+  listLessonTypes(@Query('includeArchived') includeArchived?: string) {
+    return this.config.listLessonTypes(includeArchived === 'true');
+  }
+
+  @Post('lesson-types')
+  @AuditLog({
+    entityType: 'lesson_type',
+    action: 'create',
+    describe: (t: LessonTypeDto) => ({
+      entityId: t.id,
+      entityName: t.name,
+      description: `Added lesson type ${t.name}`,
+    }),
+  })
+  createLessonType(@Body() dto: CreateLessonTypeDto) {
+    return this.config.createLessonType(dto);
+  }
+
+  @Patch('lesson-types/:id')
+  updateLessonType(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLessonTypeDto) {
+    return this.config.updateLessonType(id, dto);
+  }
+
+  @Delete('lesson-types/:id')
+  @AuditLog({
+    entityType: 'lesson_type',
+    action: 'delete',
+    describe: (t: LessonTypeDto) => ({
+      entityId: t.id,
+      entityName: t.name,
+      description: `Deleted lesson type ${t.name}`,
+    }),
+  })
+  removeLessonType(@Param('id', ParseUUIDPipe) id: string) {
+    return this.config.removeLessonType(id);
   }
 }
 
@@ -311,6 +368,12 @@ export class ScheduleController {
     return this.schedule.list(query);
   }
 
+  /** Asked before saving: what else is in this room at this time. */
+  @Get('room-conflicts')
+  roomConflicts(@Query() query: RoomConflictQueryDto) {
+    return this.schedule.roomConflicts(query);
+  }
+
   @Post()
   @AuditLog({ entityType: 'lesson', action: 'create', describe: lessonAudit('Added') })
   create(@Body() dto: CreateLessonDto) {
@@ -333,7 +396,7 @@ export class ScheduleController {
 const gradeAudit = (verb: string) => (g: GradeDto) => ({
   entityId: g.id,
   entityName: null,
-  description: `${verb} grade ${g.value} (${g.gradeType}, ${g.gradeDate})`,
+  description: `${verb} grade ${g.value} (${g.lessonTypeName ?? 'lesson'}, ${g.gradeDate})`,
   metadata: { studentId: g.studentId, subjectId: g.subjectId, classId: g.classId, value: g.value },
 });
 
@@ -429,5 +492,149 @@ export class TranscriptsController {
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.transcripts.findOne(id);
+  }
+}
+
+const sessionLabel = (s: { className: string; subjectName: string; date: string }) =>
+  `${s.className} ${s.subjectName} (${s.date})`;
+
+/**
+ * Lessons as they happen. Every route here is a teacher's daily work, so all
+ * of them are `@TeacherAccess()`; the service is what keeps a teacher to their
+ * own classes.
+ */
+@Controller('school/sessions')
+@SchoolOnly()
+@TeacherAccess()
+export class LessonSessionsController {
+  constructor(private readonly sessions: LessonSessionsService) {}
+
+  @Get()
+  journal(@Query() query: SessionQueryDto) {
+    return this.sessions.journal(query);
+  }
+
+  @Get('day')
+  day(@Query() query: DayQueryDto) {
+    return this.sessions.day(query.date, { classId: query.classId, teacherId: query.teacherId });
+  }
+
+  @Post('open')
+  @AuditLog({
+    entityType: 'lesson_session',
+    action: 'open',
+    describe: (s: LessonSessionDetailDto) => ({
+      entityId: s.id,
+      entityName: sessionLabel(s),
+      description: `Opened lesson ${sessionLabel(s)}`,
+      metadata: { classId: s.classId, subjectId: s.subjectId, date: s.date },
+    }),
+  })
+  open(@Body() dto: OpenLessonSessionDto) {
+    return this.sessions.open(dto);
+  }
+
+  @Get(':id')
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.detail(id);
+  }
+
+  @Patch(':id')
+  @AuditLog({
+    entityType: 'lesson_session',
+    action: 'update',
+    describe: (s: LessonSessionDetailDto) => ({
+      entityId: s.id,
+      entityName: sessionLabel(s),
+      description: `Updated lesson ${sessionLabel(s)}`,
+      metadata: { topic: s.topic, status: s.status },
+    }),
+  })
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLessonSessionDto) {
+    return this.sessions.update(id, dto);
+  }
+
+  @Put(':id/attendance')
+  @AuditLog({
+    entityType: 'lesson_session',
+    action: 'attendance',
+    // Old → new for every line that moved: "Aziz Karimov: present → absent".
+    describe: (r: SaveAttendanceResultDto) => ({
+      entityId: r.session.id,
+      entityName: sessionLabel(r.session),
+      description: r.changes.length
+        ? `Attendance for ${sessionLabel(r.session)}: ${r.changes
+            .map((c) => `${c.fullName} ${c.from ?? '—'} → ${c.to}`)
+            .join(', ')}`
+        : `Attendance for ${sessionLabel(r.session)} confirmed unchanged`,
+      metadata: { changes: r.changes, completed: r.completed },
+    }),
+  })
+  saveAttendance(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SaveAttendanceDto) {
+    return this.sessions.saveAttendance(id, dto);
+  }
+
+  @Post(':id/attendance/all-present')
+  @AuditLog({
+    entityType: 'lesson_session',
+    action: 'attendance',
+    describe: (r: SaveAttendanceResultDto) => ({
+      entityId: r.session.id,
+      entityName: sessionLabel(r.session),
+      description: `Marked ${r.changes.length} present in ${sessionLabel(r.session)}`,
+      metadata: { changes: r.changes },
+    }),
+  })
+  markAllPresent(@Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.markAllPresent(id);
+  }
+
+  @Put(':id/grades')
+  @AuditLog({
+    entityType: 'lesson_session',
+    action: 'grades',
+    describe: (r: SaveGradesResultDto) => ({
+      entityId: r.session.id,
+      entityName: sessionLabel(r.session),
+      description: r.changes.length
+        ? `Grades for ${sessionLabel(r.session)}: ${r.changes
+            .map((c) => `${c.fullName} ${c.from ?? '—'} → ${c.to ?? '—'}`)
+            .join(', ')}`
+        : `Grades for ${sessionLabel(r.session)} confirmed unchanged`,
+      metadata: { changes: r.changes, completed: r.completed },
+    }),
+  })
+  saveGrades(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SaveSessionGradesDto) {
+    return this.sessions.saveGrades(id, dto);
+  }
+}
+
+/**
+ * Reading, not doing: the day across the school and the two reports. Closed to
+ * teachers — these deliberately cross every class.
+ */
+@Controller('school')
+@SchoolOnly()
+export class SchoolReportsController {
+  constructor(private readonly reports: SchoolReportsService) {}
+
+  @Get('monitoring')
+  monitoring(@Query() query: DayQueryDto) {
+    return this.reports.monitoring(query.date);
+  }
+
+  @Get('reports/attendance')
+  attendance(@Query() query: AttendanceReportQueryDto) {
+    return this.reports.attendanceReport(query);
+  }
+
+  @Get('reports/grades')
+  grades(@Query() query: GradeReportQueryDto) {
+    return this.reports.gradeReport(query);
+  }
+
+  @Get('students/:id/attendance')
+  studentAttendance(@Param('id', ParseUUIDPipe) id: string, @Query() query: StudentAttendanceQueryDto) {
+    return this.reports.studentAttendance(id, query);
   }
 }

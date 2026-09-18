@@ -12,6 +12,7 @@ import { msg } from '../../common/i18n';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import {
   ClassSubjectAssignment,
+  CurriculumItem,
   FinalGrade,
   Grade,
   GradingPeriod,
@@ -27,13 +28,14 @@ import type {
   YearJournalQueryDto,
 } from './dto/school.dto';
 import { SchoolAccessService } from './school-access.service';
+import { SchoolConfigService } from './school-config.service';
 import { className, teacherName, toFinalGradeDto, toGradeDto, toPeriodDto } from './school.serializers';
 
 /** Rounded average, halves up (4.5 → 5): the suggestion a teacher confirms. */
 export function suggest(values: number[]): number | null {
   if (values.length === 0) return null;
   const avg = values.reduce((a, b) => a + b, 0) / values.length;
-  return Math.min(5, Math.max(2, Math.floor(avg + 0.5)));
+  return Math.min(5, Math.max(1, Math.floor(avg + 0.5)));
 }
 
 /**
@@ -53,10 +55,12 @@ export class GradesService {
   private readonly periods: TenantRepository<GradingPeriod>;
   private readonly subjects: TenantRepository<Subject>;
   private readonly assignments: TenantRepository<ClassSubjectAssignment>;
+  private readonly curriculum: TenantRepository<CurriculumItem>;
 
   constructor(
     repos: TenantRepositoryFactory,
     private readonly access: SchoolAccessService,
+    private readonly config: SchoolConfigService,
   ) {
     this.grades = repos.forEntity(Grade);
     this.finals = repos.forEntity(FinalGrade);
@@ -65,6 +69,27 @@ export class GradesService {
     this.periods = repos.forEntity(GradingPeriod);
     this.subjects = repos.forEntity(Subject);
     this.assignments = repos.forEntity(ClassSubjectAssignment);
+    this.curriculum = repos.forEntity(CurriculumItem);
+  }
+
+  /**
+   * The kind of lesson a mark belongs to: the one asked for, else the kind the
+   * curriculum plans for this subject, else the school's plain lesson. A mark
+   * always names a type, so every report can group by one.
+   */
+  private async resolveLessonType(
+    c: SchoolClass,
+    subjectId: string,
+    asked: string | null | undefined,
+  ): Promise<string | null> {
+    if (asked) {
+      await this.config.requireLessonType(asked);
+      return asked;
+    }
+    const planned = await this.curriculum.findOne({
+      where: { academicYearId: c.academicYearId, gradeLevel: c.gradeLevel, subjectId },
+    });
+    return planned?.lessonTypeId ?? (await this.config.defaultLessonTypeId());
   }
 
   private async requireClass(id: string): Promise<SchoolClass> {
@@ -136,7 +161,7 @@ export class GradesService {
               voidedAt: IsNull(),
               studentId: In(ids),
             },
-            relations: { teacher: true },
+            relations: { teacher: true, lessonType: true },
             order: { gradeDate: 'ASC', createdAt: 'ASC' },
           }),
           this.finals.find({ where: { subjectId: subject.id, gradingPeriodId: period.id, studentId: In(ids) } }),
@@ -222,7 +247,10 @@ export class GradesService {
   }
 
   private async requireGrade(id: string): Promise<Grade> {
-    const g = await this.grades.findOne({ where: { id, voidedAt: IsNull() }, relations: { teacher: true } });
+    const g = await this.grades.findOne({
+      where: { id, voidedAt: IsNull() },
+      relations: { teacher: true, lessonType: true },
+    });
     if (!g) throw new NotFoundException(msg('notFound.grade'));
     return g;
   }
@@ -244,7 +272,7 @@ export class GradesService {
         gradingPeriodId: period.id,
         teacherId: assignment?.teacherId ?? null,
         value: dto.value,
-        gradeType: dto.gradeType,
+        lessonTypeId: await this.resolveLessonType(c, dto.subjectId, dto.lessonTypeId),
         gradeDate: dto.gradeDate,
         comment: dto.comment?.trim() || null,
         enteredByType: actor.type,
@@ -264,9 +292,10 @@ export class GradesService {
         throw new BadRequestException(msg('school.studentNotInClassOnDate'));
       }
     }
+    if (dto.lessonTypeId) await this.config.requireLessonType(dto.lessonTypeId);
     await this.grades.update(id, {
       ...(dto.value !== undefined ? { value: dto.value } : {}),
-      ...(dto.gradeType !== undefined ? { gradeType: dto.gradeType } : {}),
+      ...(dto.lessonTypeId !== undefined ? { lessonTypeId: dto.lessonTypeId } : {}),
       ...(dto.gradeDate !== undefined ? { gradeDate: dto.gradeDate } : {}),
       ...(dto.comment !== undefined ? { comment: dto.comment?.trim() || null } : {}),
     } as Partial<Grade>);

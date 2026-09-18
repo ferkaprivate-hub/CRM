@@ -1,8 +1,10 @@
 import type { DateOnly, Timestamp } from './common';
 import type {
   AcademicYearStatus,
+  AttendanceStatus,
+  BuiltinLessonType,
   ClassEndReason,
-  GradeType,
+  LessonSessionStatus,
   OverallResult,
   PeriodType,
   StudentStatus,
@@ -102,6 +104,38 @@ export interface UpdateSubjectDto {
   archived?: boolean;
 }
 
+/**
+ * A kind of lesson: a plain lesson, a control work, a laboratory. Each school
+ * keeps its own list; the curriculum picks one per subject, the timetable and
+ * every lesson session inherit it, and a mark carries the type it was given
+ * under. The six created with the school carry a `code` and are translated;
+ * a school's own additions have none and show as typed.
+ */
+export interface LessonTypeDto {
+  id: string;
+  code: BuiltinLessonType | null;
+  name: string;
+  sequence: number;
+  archived: boolean;
+}
+
+export interface CreateLessonTypeDto {
+  name: string;
+}
+
+export interface UpdateLessonTypeDto {
+  name?: string;
+  sequence?: number;
+  archived?: boolean;
+}
+
+/** The three fields every row carrying a lesson type repeats. */
+export interface LessonTypeRef {
+  lessonTypeId: string | null;
+  lessonTypeCode: BuiltinLessonType | null;
+  lessonTypeName: string | null;
+}
+
 // ── Classes & membership ────────────────────────────────────────────────────
 
 export interface SchoolClassDto {
@@ -193,7 +227,7 @@ export interface CurriculumAssignmentDto {
   scheduledCount: number;
 }
 
-export interface CurriculumItemDto {
+export interface CurriculumItemDto extends LessonTypeRef {
   id: string;
   academicYearId: string;
   gradeLevel: number;
@@ -214,6 +248,8 @@ export interface CreateCurriculumDto {
   weeklyHours: number;
   classIds: string[];
   teacherId?: string | null;
+  /** Defaults to the school's plain "Lesson" type. */
+  lessonTypeId?: string | null;
 }
 
 export interface UpdateCurriculumDto {
@@ -221,6 +257,7 @@ export interface UpdateCurriculumDto {
   classIds?: string[];
   /** Applied to every selected class; a class can be changed alone afterwards. */
   teacherId?: string | null;
+  lessonTypeId?: string | null;
   archived?: boolean;
 }
 
@@ -240,7 +277,7 @@ export interface CopyCurriculumResultDto {
 }
 
 /** A subject as one class sees it. */
-export interface ClassSubjectDto {
+export interface ClassSubjectDto extends LessonTypeRef {
   assignmentId: string;
   subjectId: string;
   subjectName: string;
@@ -256,7 +293,7 @@ export interface UpdateAssignmentDto {
 
 // ── Timetable ───────────────────────────────────────────────────────────────
 
-export interface LessonDto {
+export interface LessonDto extends LessonTypeRef {
   id: string;
   academicYearId: string;
   classId: string;
@@ -278,20 +315,34 @@ export interface CreateLessonDto {
   room?: string | null;
   /** Defaults to the teacher assigned to this subject in this class. */
   teacherId?: string | null;
+  /** Defaults to the type the curriculum gives this subject. */
+  lessonTypeId?: string | null;
 }
 
 export type UpdateLessonDto = Partial<Omit<CreateLessonDto, 'classId'>>;
 
+/**
+ * Another lesson already in the same room at the same time. Rooms are free
+ * text, and schools genuinely share and split them, so this is shown as a
+ * warning before saving rather than enforced like a class or teacher clash.
+ */
+export interface RoomConflictDto {
+  lessonId: string;
+  className: string;
+  subjectName: string;
+}
+
 // ── Grades ──────────────────────────────────────────────────────────────────
 
-export interface GradeDto {
+export interface GradeDto extends LessonTypeRef {
   id: string;
   studentId: string;
   subjectId: string;
   classId: string;
   gradingPeriodId: string;
+  /** The dated lesson it was given in, when it came from one. */
+  lessonSessionId: string | null;
   value: number;
-  gradeType: GradeType;
   gradeDate: DateOnly;
   comment: string | null;
   teacherId: string | null;
@@ -305,14 +356,14 @@ export interface CreateGradeDto {
   classId: string;
   gradingPeriodId: string;
   value: number;
-  gradeType: GradeType;
+  lessonTypeId?: string | null;
   gradeDate: DateOnly;
   comment?: string | null;
 }
 
 export interface UpdateGradeDto {
   value?: number;
-  gradeType?: GradeType;
+  lessonTypeId?: string | null;
   gradeDate?: DateOnly;
   comment?: string | null;
 }
@@ -471,4 +522,249 @@ export interface TeacherHomeDto {
   fullName: string;
   assignments: TeacherAssignmentDto[];
   lessons: LessonDto[];
+  /** Today's lessons, each with its own attendance and grading progress. */
+  today: LessonSessionDto[];
+}
+
+// ── Lesson sessions ──────────────────────────────────────────────────
+
+/**
+ * One lesson on one date — the thing attendance and grades both belong to.
+ *
+ * A timetable entry repeats every week, so the journal shows a row for every
+ * date it falls on; `id` is null until somebody opens it, and the row is
+ * written the moment attendance, grades or lesson notes are saved. Because
+ * `attendanceDone` and `gradesDone` are separate flags, a teacher can finish
+ * the register in the first minute of the lesson and enter marks days later.
+ */
+export interface LessonSessionDto extends LessonTypeRef {
+  /** Null while the lesson exists only in the timetable. */
+  id: string | null;
+  /** The timetable entry it came from; null once that entry is removed. */
+  lessonId: string | null;
+  date: DateOnly;
+  academicYearId: string;
+  gradingPeriodId: string | null;
+  gradingPeriodName: string | null;
+  classId: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  teacherId: string | null;
+  teacherName: string | null;
+  timeSlotId: string | null;
+  lessonNumber: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  dayOfWeek: Weekday;
+  room: string | null;
+  topic: string | null;
+  homework: string | null;
+  status: LessonSessionStatus;
+  attendanceDone: boolean;
+  gradesDone: boolean;
+  studentCount: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+  gradeCount: number;
+  /** False in a closed year or a locked period, and for another teacher's lesson. */
+  canEdit: boolean;
+}
+
+export interface SessionAttendanceDto {
+  status: AttendanceStatus;
+  reason: string | null;
+  recordedByName: string | null;
+  updatedAt: Timestamp;
+}
+
+/** One student as the open lesson shows them: their register line and marks. */
+export interface SessionStudentDto {
+  studentId: string;
+  fullName: string;
+  studentNumber: number;
+  attendance: SessionAttendanceDto | null;
+  grades: GradeDto[];
+}
+
+export interface LessonSessionDetailDto extends LessonSessionDto {
+  id: string;
+  notes: string | null;
+  students: SessionStudentDto[];
+}
+
+/** Which dates the journal covers, and what to show from them. */
+export interface LessonJournalQuery {
+  from: DateOnly;
+  to: DateOnly;
+  classId?: string;
+  subjectId?: string;
+  teacherId?: string;
+  /** `pending` = attendance still not taken on a lesson already held. */
+  state?: 'all' | 'pending' | 'done';
+}
+
+export interface OpenLessonSessionDto {
+  lessonId: string;
+  date: DateOnly;
+}
+
+export interface UpdateLessonSessionDto {
+  topic?: string | null;
+  homework?: string | null;
+  notes?: string | null;
+  room?: string | null;
+  lessonTypeId?: string | null;
+  status?: LessonSessionStatus;
+}
+
+export interface AttendanceEntryDto {
+  studentId: string;
+  status: AttendanceStatus;
+  reason?: string | null;
+}
+
+export interface SaveAttendanceDto {
+  entries: AttendanceEntryDto[];
+  /** Mark the register finished. Grades are untouched either way. */
+  complete?: boolean;
+}
+
+export interface SessionGradeEntryDto {
+  studentId: string;
+  /** Null removes this student's mark for the lesson (it is voided, not erased). */
+  value: number | null;
+  comment?: string | null;
+}
+
+export interface SaveSessionGradesDto {
+  entries: SessionGradeEntryDto[];
+  complete?: boolean;
+}
+
+/**
+ * What a save actually changed, alongside the lesson as it now stands.
+ *
+ * The changes travel back rather than being worked out from the response,
+ * because this is what the activity log records: an attendance correction is
+ * only meaningful as "present → absent", and the row that says so has to be
+ * written from the same transaction that made the change.
+ */
+export interface AttendanceChangeDto {
+  studentId: string;
+  fullName: string;
+  from: AttendanceStatus | null;
+  to: AttendanceStatus;
+}
+
+export interface SaveAttendanceResultDto {
+  session: LessonSessionDetailDto;
+  changes: AttendanceChangeDto[];
+  completed: boolean | null;
+}
+
+export interface GradeChangeDto {
+  studentId: string;
+  fullName: string;
+  from: number | null;
+  to: number | null;
+}
+
+export interface SaveGradesResultDto {
+  session: LessonSessionDetailDto;
+  changes: GradeChangeDto[];
+  completed: boolean | null;
+}
+
+// ── Attendance records & reports ───────────────────────────────────────
+
+export interface AttendanceSummaryDto {
+  studentId: string;
+  fullName: string;
+  studentNumber: number;
+  /** Lessons whose register was taken while the student was in the class. */
+  total: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  /** Present or late, over the total, rounded to one decimal. */
+  attendancePercent: number;
+}
+
+export interface StudentAttendanceRowDto {
+  sessionId: string;
+  date: DateOnly;
+  lessonNumber: number | null;
+  subjectId: string;
+  subjectName: string;
+  status: AttendanceStatus;
+  reason: string | null;
+}
+
+export interface StudentAttendanceDto {
+  studentId: string;
+  from: DateOnly;
+  to: DateOnly;
+  summary: AttendanceSummaryDto;
+  rows: StudentAttendanceRowDto[];
+}
+
+export interface AttendanceReportDto {
+  classId: string;
+  className: string;
+  from: DateOnly;
+  to: DateOnly;
+  sessions: number;
+  rows: AttendanceSummaryDto[];
+}
+
+export interface GradeReportRowDto {
+  subjectId: string;
+  subjectName: string;
+  teacherName: string | null;
+  /** Mark value (`"1"`…`"5"`) → how many were given. */
+  counts: Record<string, number>;
+  marks: number;
+  average: number | null;
+  /** Confirmed period grades of 3 or more, over those confirmed. */
+  passRate: number | null;
+}
+
+export interface GradeReportDto {
+  classId: string;
+  className: string;
+  gradingPeriodId: string;
+  periodName: string;
+  rows: GradeReportRowDto[];
+}
+
+// ── Administrator monitoring ─────────────────────────────────────────
+
+export interface MonitoringRowDto {
+  id: string;
+  name: string;
+  lessons: number;
+  attendanceDone: number;
+  gradesDone: number;
+  absent: number;
+  late: number;
+}
+
+export interface SchoolMonitoringDto {
+  date: DateOnly;
+  lessons: number;
+  attendanceDone: number;
+  gradesDone: number;
+  expectedStudents: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  classes: MonitoringRowDto[];
+  teachers: MonitoringRowDto[];
+  /** Lessons whose time has passed with no register taken. */
+  missing: LessonSessionDto[];
 }

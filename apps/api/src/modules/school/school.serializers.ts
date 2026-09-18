@@ -5,6 +5,8 @@ import type {
   GradeDto,
   GradingPeriodDto,
   LessonDto,
+  LessonTypeDto,
+  LessonTypeRef,
   StudentExitDto,
   SubjectDto,
   TimeSlotDto,
@@ -17,6 +19,7 @@ import type {
   Grade,
   GradingPeriod,
   Lesson,
+  LessonType,
   SchoolClass,
   StudentClassHistory,
   StudentExit,
@@ -72,6 +75,24 @@ export function toSubjectDto(s: Subject): SubjectDto {
   return { id: s.id, name: s.name, archived: s.archived };
 }
 
+export function toLessonTypeDto(t: LessonType): LessonTypeDto {
+  return { id: t.id, code: t.code, name: t.name, sequence: t.sequence, archived: t.archived };
+}
+
+/**
+ * The three fields every row carrying a lesson type repeats. The name travels
+ * with the id so a list never needs a second lookup, and the code travels with
+ * both so the browser can translate the six built-in types.
+ */
+export const lessonTypeRef = (
+  id: string | null,
+  type: Pick<LessonType, 'code' | 'name'> | null | undefined,
+): LessonTypeRef => ({
+  lessonTypeId: id,
+  lessonTypeCode: type?.code ?? null,
+  lessonTypeName: type?.name ?? null,
+});
+
 export function toHistoryDto(h: StudentClassHistory, yearName: string): ClassHistoryDto {
   return {
     id: h.id,
@@ -111,6 +132,7 @@ export function toLessonDto(l: Lesson): LessonDto {
     timeSlotId: l.timeSlotId,
     dayOfWeek: l.dayOfWeek as Weekday,
     room: l.room,
+    ...lessonTypeRef(l.lessonTypeId, l.lessonType),
   };
 }
 
@@ -121,8 +143,9 @@ export function toGradeDto(g: Grade, enteredByName: string | null = null): Grade
     subjectId: g.subjectId,
     classId: g.classId,
     gradingPeriodId: g.gradingPeriodId,
+    lessonSessionId: g.lessonSessionId,
     value: g.value,
-    gradeType: g.gradeType,
+    ...lessonTypeRef(g.lessonTypeId, g.lessonType),
     gradeDate: g.gradeDate,
     comment: g.comment,
     teacherId: g.teacherId,

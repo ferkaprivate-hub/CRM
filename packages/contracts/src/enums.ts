@@ -110,12 +110,42 @@ export type PeriodType = (typeof PERIOD_TYPES)[number];
 export const ACADEMIC_YEAR_STATUSES = ['planned', 'active', 'closed'] as const;
 export type AcademicYearStatus = (typeof ACADEMIC_YEAR_STATUSES)[number];
 
-export const GRADE_TYPES = ['current', 'test', 'exam'] as const;
-export type GradeType = (typeof GRADE_TYPES)[number];
+/**
+ * What kind of lesson a mark belongs to. This is *data*, not a closed set: each
+ * school keeps its own list in Settings and picks one when building the
+ * curriculum. The six below are created for every new school so nobody starts
+ * from an empty list, and they carry a `code` so the interface can translate
+ * them; a school's own additions have no code and show exactly as typed.
+ */
+export const BUILTIN_LESSON_TYPES = [
+  'lesson',
+  'control_work',
+  'practical',
+  'laboratory',
+  'test',
+  'exam',
+] as const;
+export type BuiltinLessonType = (typeof BUILTIN_LESSON_TYPES)[number];
 
-/** The Uzbek 5-point scale as schools use it: 2 is the lowest mark given. */
-export const GRADE_MIN = 2;
+/** The 5-point scale. Marks run 1–5; 1 and 2 are both failing. */
+export const GRADE_MIN = 1;
 export const GRADE_MAX = 5;
+
+/**
+ * Attendance on one lesson. `late` still counts as attended; `excused` is an
+ * absence the school accepted (illness, a family reason) and is reported apart
+ * from an unexcused `absent`.
+ */
+export const ATTENDANCE_STATUSES = ['present', 'absent', 'late', 'excused'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+/**
+ * A lesson that actually happened, on a date. `scheduled` is one the timetable
+ * promises and nobody has opened yet; `cancelled` keeps the record without
+ * expecting attendance or grades.
+ */
+export const LESSON_SESSION_STATUSES = ['scheduled', 'held', 'cancelled'] as const;
+export type LessonSessionStatus = (typeof LESSON_SESSION_STATUSES)[number];
 
 /** ISO weekday numbers: 1 = Monday … 7 = Sunday. */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -127,7 +157,8 @@ export type ClassEndReason = (typeof CLASS_END_REASONS)[number];
 
 /**
  * A student's overall result from their final grades: every final 5 is
- * excellent, all 4–5 is good, any 3 is satisfactory, any 2 is unsatisfactory.
+ * excellent, all 4–5 is good, any 3 is satisfactory, any 1 or 2 is
+ * unsatisfactory.
  * `incomplete` while some subject has no final yet.
  */
 export const OVERALL_RESULTS = ['excellent', 'good', 'satisfactory', 'unsatisfactory', 'incomplete'] as const;

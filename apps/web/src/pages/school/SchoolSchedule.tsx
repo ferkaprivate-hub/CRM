@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarDays, Printer, Trash2 } from 'lucide-react';
-import type { LessonDto, Weekday } from '@edu/contracts';
+import type { LessonDto, RoomConflictDto, Weekday } from '@edu/contracts';
 import { schoolApi } from '@/api/school';
 import { ApiError } from '@/api/http';
 import { Button, EmptyState, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
@@ -54,18 +54,53 @@ export function SchoolSchedule() {
   const [form, setForm] = useState({ subjectId: '', teacherId: '', room: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [roomClash, setRoomClash] = useState<RoomConflictDto[]>([]);
 
   const openEmpty = (day: Weekday, slotId: string) => {
     setModal({ lesson: null, day, slotId });
     setForm({ subjectId: (subjects ?? [])[0]?.subjectId ?? '', teacherId: '', room: '' });
     setError(null);
+    setRoomClash([]);
   };
 
   const openLesson = (lesson: LessonDto) => {
     setModal({ lesson, day: lesson.dayOfWeek, slotId: lesson.timeSlotId });
     setForm({ subjectId: lesson.subjectId, teacherId: lesson.teacherId ?? '', room: lesson.room ?? '' });
     setError(null);
+    setRoomClash([]);
   };
+
+  /**
+   * Rooms are free text and schools genuinely share them, so a double booking
+   * is shown as a warning while typing rather than refused on save. A class or
+   * teacher clash is a different matter — the database refuses those.
+   */
+  useEffect(() => {
+    const room = form.room.trim();
+    if (!modal || !room || !yearId) {
+      setRoomClash([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      schoolApi
+        .roomConflicts({
+          academicYearId: yearId,
+          timeSlotId: modal.slotId,
+          dayOfWeek: modal.day,
+          room,
+          exceptId: modal.lesson?.id,
+        })
+        .then((rows) => {
+          if (!cancelled) setRoomClash(rows);
+        })
+        .catch(() => setRoomClash([]));
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form.room, modal, yearId]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -229,6 +264,11 @@ export function SchoolSchedule() {
               ))}
             </Select>
             <Input label={t.school.schedule.room} value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} />
+            {roomClash.length > 0 && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {roomClash.map((c) => `${c.className} · ${c.subjectName}`).join(', ')}
+              </p>
+            )}
             {error && <p className="text-sm text-rose-600">{error}</p>}
             <div className="flex justify-between gap-3 pt-2">
               {modal.lesson ? (
