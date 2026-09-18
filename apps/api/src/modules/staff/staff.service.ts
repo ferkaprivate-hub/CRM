@@ -119,7 +119,7 @@ export class StaffService {
     // Disabling someone must end their sessions immediately, not whenever their
     // 15-minute access token happens to expire.
     if (dto.status === 'disabled') {
-      await this.revokeSessions(id);
+      await this.updateAndRevoke(id, {});
     }
 
     return this.findOne(id);
@@ -133,27 +133,38 @@ export class StaffService {
    */
   async remove(id: string): Promise<User> {
     const user = await this.findOne(id);
-    await this.repo.update(id, { status: 'disabled' } as Partial<User>);
-    await this.revokeSessions(id);
+    await this.updateAndRevoke(id, { status: 'disabled' } as Partial<User>);
     return { ...user, status: 'disabled' } as User;
   }
 
   async resetPassword(id: string): Promise<{ user: User; tempPassword: string }> {
     const user = await this.findOne(id);
     const tempPassword = this.passwords.generateTempPassword();
-    await this.repo.update(id, {
+    await this.updateAndRevoke(id, {
       passwordHash: await this.passwords.hash(tempPassword),
       mustChangePassword: true,
     } as Partial<User>);
-    await this.revokeSessions(id);
     return { user, tempPassword };
   }
 
-  /** Bump tokenVersion (kills live access tokens) and revoke refresh families. */
-  private async revokeSessions(userId: string): Promise<void> {
-    await this.adminDataSource
-      .getRepository(User)
-      .increment({ id: userId }, 'tokenVersion', 1);
+  /**
+   * Update a user and end their live sessions in the same breath.
+   *
+   * The `token_version` bump rides on this statement rather than following on
+   * the admin connection. The tenant write runs inside the request's
+   * transaction and holds the row lock; a second connection updating the same
+   * row would wait for a transaction that is itself waiting for that query.
+   * Postgres sees no deadlock — one side is merely idle in transaction — so
+   * the request hangs until the client gives up, holding a pool connection.
+   *
+   * Refresh tokens are a different table the transaction has not touched, so
+   * revoking those afterwards is safe.
+   */
+  private async updateAndRevoke(userId: string, patch: Partial<User>): Promise<void> {
+    await this.repo.update(userId, {
+      ...patch,
+      tokenVersion: () => '"token_version" + 1',
+    } as unknown as Partial<User>);
     await this.refreshTokens.revokeAllForActor('user', userId);
   }
 }

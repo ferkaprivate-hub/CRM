@@ -72,19 +72,21 @@ export class TeacherAccountsService {
   async resetPassword(teacherId: string): Promise<TeacherAccountResultDto> {
     const user = await this.requireAccount(teacherId);
     const tempPassword = this.passwords.generateTempPassword();
-    await this.users.update(user.id, {
+    await this.updateAndRevoke(user.id, {
       passwordHash: await this.passwords.hash(tempPassword),
       mustChangePassword: true,
     } as Partial<User>);
-    await this.revokeSessions(user.id);
     return { teacherId, phone: user.phone, tempPassword };
   }
 
   async setStatus(teacherId: string, status: UserStatus): Promise<void> {
     const user = await this.requireAccount(teacherId);
-    await this.users.update(user.id, { status } as Partial<User>);
     // Disabling must end live sessions now, not when the access token expires.
-    if (status === 'disabled') await this.revokeSessions(user.id);
+    if (status === 'disabled') {
+      await this.updateAndRevoke(user.id, { status } as Partial<User>);
+    } else {
+      await this.users.update(user.id, { status } as Partial<User>);
+    }
   }
 
   private async requireAccount(teacherId: string): Promise<User> {
@@ -94,8 +96,24 @@ export class TeacherAccountsService {
     return user;
   }
 
-  private async revokeSessions(userId: string): Promise<void> {
-    await this.adminDataSource.getRepository(User).increment({ id: userId }, 'tokenVersion', 1);
+  /**
+   * Update a user and end their live sessions in the same breath.
+   *
+   * The `token_version` bump rides on this statement rather than following on
+   * the admin connection. The tenant write runs inside the request's
+   * transaction and holds the row lock; a second connection updating the same
+   * row would wait for a transaction that is itself waiting for that query.
+   * Postgres sees no deadlock — one side is merely idle in transaction — so
+   * the request hangs until the client gives up, holding a pool connection.
+   *
+   * Refresh tokens are a different table the transaction has not touched, so
+   * revoking those afterwards is safe.
+   */
+  private async updateAndRevoke(userId: string, patch: Partial<User>): Promise<void> {
+    await this.users.update(userId, {
+      ...patch,
+      tokenVersion: () => '"token_version" + 1',
+    } as unknown as Partial<User>);
     await this.refreshTokens.revokeAllForActor('user', userId);
   }
 }
