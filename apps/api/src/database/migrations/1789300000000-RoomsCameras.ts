@@ -76,12 +76,17 @@ interface ParsedSchedule {
 /**
  * Turn "Du, Chor, Juma 15:00-16:30" into days and a time range.
  *
- * Deliberately strict: it converts only when it finds at least one day AND
- * both ends of a time range. A lone start time would mean inventing a lesson
- * length, and an invented end time is what would make the camera button appear
- * at the wrong moment — so those stay as text for a person to fix.
+ * Deliberately strict about times: it converts only when it finds both ends of
+ * a range. A lone start time would mean inventing a lesson length, and an
+ * invented end time is what would make the camera button appear at the wrong
+ * moment — so those stay as text for a person to fix.
+ *
+ * Days are read as a list *or* a range. "Dushanba-Shanba" is one span of six
+ * days, not the two days at its ends, and reading it as a list is worse than
+ * refusing: it silently deletes the four days in the middle. Only a dash
+ * between two day names makes a range; a comma keeps them separate.
  */
-function parseSchedule(raw: string): ParsedSchedule | null {
+export function parseSchedule(raw: string): ParsedSchedule | null {
   const text = raw.toLowerCase();
 
   const times = [...text.matchAll(/(\d{1,2})[:.](\d{2})/g)].map(
@@ -92,18 +97,38 @@ function parseSchedule(raw: string): ParsedSchedule | null {
   if (endTime <= startTime) return null;
 
   // Strip the times before hunting for days, so "15:00" cannot contribute
-  // letters to a day match, and blank each word out as it is consumed.
-  let hunt = text.replace(/\d{1,2}[:.]\d{2}/g, ' ');
-  const days = new Set<number>();
+  // letters to a day match.
+  const stripped = text.replace(/\d{1,2}[:.]\d{2}/g, ' ');
+
+  // Each word is blanked out as it is consumed, so a long name cannot be
+  // matched again by one of its own prefixes. Positions are kept because
+  // whether two days are a list or a range is a question about what sits
+  // between them.
+  let hunt = stripped;
+  const found: { day: number; at: number; end: number }[] = [];
   for (const [word, day] of DAY_WORDS) {
     let at = hunt.indexOf(word);
     while (at !== -1) {
-      days.add(day);
+      found.push({ day, at, end: at + word.length });
       hunt = hunt.slice(0, at) + ' '.repeat(word.length) + hunt.slice(at + word.length);
       at = hunt.indexOf(word);
     }
   }
-  if (days.size === 0) return null;
+  if (found.length === 0) return null;
+  found.sort((a, b) => a.at - b.at);
+
+  const days = new Set<number>();
+  for (const [i, match] of found.entries()) {
+    days.add(match.day);
+
+    const next = found[i + 1];
+    if (!next) continue;
+    // A dash and nothing else between two day names: everything from one to
+    // the other, wrapping through Sunday if it has to.
+    if (!/^\s*[-–—]\s*$/.test(stripped.slice(match.end, next.at))) continue;
+    for (let day = match.day; day !== next.day; day = (day % 7) + 1) days.add(day);
+    days.add(next.day);
+  }
 
   return { days: [...days].sort((a, b) => a - b), startTime, endTime };
 }
