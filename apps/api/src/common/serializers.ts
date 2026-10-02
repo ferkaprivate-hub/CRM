@@ -124,6 +124,7 @@ export function toCourseSessionDto(s: CourseSession): CourseSessionDto {
   return {
     id: s.id,
     dayOfWeek: s.dayOfWeek,
+    officeId: s.room?.officeId ?? null,
     startTime: hhmm(s.startTime),
     endTime: hhmm(s.endTime),
     roomId: s.roomId,
@@ -142,7 +143,7 @@ export function toRoomDto(r: Room): RoomDto {
     id: r.id,
     name: r.name,
     officeId: r.officeId,
-    officeName: r.office?.name ?? null,
+    officeName: r.office?.name ?? '',
     isActive: r.isActive,
     hasCamera: r.cameraConfigured,
     cameraNote: r.cameraNote,

@@ -108,6 +108,19 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     setModalOpen(true);
   };
 
+  /**
+   * Moving a group to another branch takes its lessons with it.
+   *
+   * The rooms already picked are in the old building, so they are cleared
+   * rather than left to be saved and refused — the day and time are the part
+   * worth keeping.
+   */
+  const changeOffice = (officeId: string | null) => {
+    setForm({ ...form, officeId });
+    const kept = new Set(rooms.filter((r) => r.officeId === officeId).map((r) => r.id));
+    setSessions((rows) => rows.map((row) => (row.roomId && kept.has(row.roomId) ? row : { ...row, roomId: null })));
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -306,7 +319,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             </Select>
             <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
             <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
-            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
+            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => changeOffice(e.target.value || null)}>
               <option value="">{t.common.noOffice}</option>
               {offices.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
@@ -324,7 +337,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </div>
 
-          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} />
+          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} officeId={form.officeId ?? null} />
 
           {/* Only shown when there is one: a line the conversion could not read. */}
           {form.schedule ? (

@@ -772,6 +772,16 @@ export const MESSAGES = {
     uz: 'Bu xona guruh jadvalida ishlatilyapti, uni o‘chirib bo‘lmaydi. Avval o‘sha darslardan olib tashlang.',
     ru: 'Этот кабинет используется в расписании группы и не может быть удалён. Сначала уберите его из этих занятий.',
   },
+  'room.officeRequired': {
+    en: 'Choose which branch the room is in.',
+    uz: 'Xona qaysi filialda ekanini tanlang.',
+    ru: 'Выберите, в каком филиале находится кабинет.',
+  },
+  'session.roomNotInOffice': {
+    en: 'Room {room} is in another branch. A group’s lessons can only use rooms in its own branch.',
+    uz: '{room} boshqa filialda. Guruh darslari faqat o‘z filialidagi xonalarda bo‘ladi.',
+    ru: 'Кабинет {room} находится в другом филиале. Занятия группы проходят только в кабинетах своего филиала.',
+  },
   'camera.notConfigured': {
     en: 'This room has no camera yet.',
     uz: 'Bu xonada hali kamera yo‘q.',

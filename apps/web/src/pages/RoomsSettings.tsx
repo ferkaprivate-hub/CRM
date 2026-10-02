@@ -65,12 +65,11 @@ export function RoomsSettings() {
     }
   }
 
-  // Branches in their own order, with the unassigned rooms last so the list
-  // never opens on a heading that means "nowhere in particular".
-  const groups: { id: string | null; name: string; rooms: RoomDto[] }[] = [
-    ...offices.map((o) => ({ id: o.id, name: o.name, rooms: rooms.filter((r) => r.officeId === o.id) })),
-    { id: null, name: t.cameras.noOffice, rooms: rooms.filter((r) => !r.officeId) },
-  ].filter((g) => g.rooms.length > 0);
+  // Branches in their own order. Every room has one, so there is no
+  // "nowhere in particular" heading to fall through to.
+  const groups = offices
+    .map((o) => ({ id: o.id, name: o.name, rooms: rooms.filter((r) => r.officeId === o.id) }))
+    .filter((g) => g.rooms.length > 0);
 
   const openAdd = () => {
     setEditing(null);
@@ -109,7 +108,7 @@ export function RoomsSettings() {
       ) : (
         <div className="space-y-5">
           {groups.map((group) => (
-            <div key={group.id ?? 'none'}>
+            <div key={group.id}>
               <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
                 {group.name}
                 <span className="ml-2 font-normal normal-case tracking-normal text-slate-400">

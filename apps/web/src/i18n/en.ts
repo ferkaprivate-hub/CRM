@@ -464,6 +464,8 @@ export const en = {
   },
 
   groups: {
+    roomsInOffice: 'Only rooms in this group’s branch are listed.',
+    chooseOfficeForRooms: 'Choose a branch for the group to narrow the room list.',
     title: 'Groups',
     subtitle: 'Manage course groups, schedules, and tuition fees.',
     add: 'Add Group',
@@ -796,6 +798,7 @@ export const en = {
 
   /** Private schools only. Course centers never see any of this. */
   rooms: {
+    needOffice: 'Create a branch first, under Settings → Branches. Every room belongs to one.',
     add: 'Add room',
     emptyTitle: 'No rooms yet',
     emptyBody: 'Add the rooms you teach in. Each one can carry a camera, and a group’s weekly schedule picks the room its lessons are held in.',
@@ -806,6 +809,14 @@ export const en = {
   },
 
   cameras: {
+    editCamera: 'Change camera',
+    removeCamera: 'Remove camera',
+    confirmRemoveCamera: (room: string) => `Remove the camera from ${room}? The room and its lessons stay.`,
+    room: 'Room',
+    chooseOffice: 'Choose a branch…',
+    chooseRoom: 'Choose a room…',
+    alreadyHasCamera: 'has a camera',
+    noRoomsInOffice: 'This branch has no rooms yet. Add one under Settings → Rooms.',
     title: 'Cameras',
     subtitle: 'Watch a room, and see which group is in it.',
     addRoom: 'Add camera',

@@ -9,6 +9,8 @@ interface Props {
   value: CourseSessionInput[];
   onChange: (next: CourseSessionInput[]) => void;
   rooms: RoomDto[];
+  /** The group's branch. Only its rooms are offered. */
+  officeId: string | null;
 }
 
 /**
@@ -17,9 +19,15 @@ interface Props {
  * The room is per row rather than per group because a group genuinely moves —
  * the lab on Monday, an ordinary classroom on Thursday — and the camera has to
  * follow the lesson rather than the group.
+ *
+ * Only the branch's own rooms are offered. A group taught in one building
+ * cannot hold a lesson in another, and offering every room in the
+ * organization is how somebody picks the right name in the wrong place. The
+ * API refuses it too — this list is the convenience, not the rule.
  */
-export function CourseSessionsEditor({ value, onChange, rooms }: Props) {
+export function CourseSessionsEditor({ value, onChange, rooms, officeId }: Props) {
   const { t } = useI18n();
+  const available = officeId ? rooms.filter((r) => r.officeId === officeId) : rooms;
 
   const patch = (index: number, change: Partial<CourseSessionInput>) =>
     onChange(value.map((row, i) => (i === index ? { ...row, ...change } : row)));
@@ -47,7 +55,10 @@ export function CourseSessionsEditor({ value, onChange, rooms }: Props) {
           <Plus size={14} /> {t.groups.addSession}
         </Button>
       </div>
-      <p className="mt-1 text-xs text-slate-500">{t.groups.sessionsHint}</p>
+      <p className="mt-1 text-xs text-slate-500">
+        {t.groups.sessionsHint}
+        {officeId ? ` ${t.groups.roomsInOffice}` : ` ${t.groups.chooseOfficeForRooms}`}
+      </p>
 
       {value.length === 0 ? (
         <p className="mt-3 rounded-lg border border-dashed border-slate-300 px-3 py-4 text-center text-sm text-slate-400">
@@ -100,7 +111,7 @@ export function CourseSessionsEditor({ value, onChange, rooms }: Props) {
                   className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                 >
                   <option value="">{t.groups.noRoom}</option>
-                  {rooms.map((room) => (
+                  {available.map((room) => (
                     <option key={room.id} value={room.id}>
                       {room.name}
                       {room.hasCamera ? ' 🎥' : ''}

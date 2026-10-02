@@ -11,6 +11,7 @@ import { Language1789000000000 } from './1789000000000-Language';
 import { School1789100000000 } from './1789100000000-School';
 import { SchoolAttendance1789200000000 } from './1789200000000-SchoolAttendance';
 import { RoomsCameras1789300000000 } from './1789300000000-RoomsCameras';
+import { RoomOfficeRequired1789400000000 } from './1789400000000-RoomOfficeRequired';
 
 export const migrations = [
   Extensions1787900000000,
@@ -20,4 +21,5 @@ export const migrations = [
   School1789100000000,
   SchoolAttendance1789200000000,
   RoomsCameras1789300000000,
+  RoomOfficeRequired1789400000000,
 ];

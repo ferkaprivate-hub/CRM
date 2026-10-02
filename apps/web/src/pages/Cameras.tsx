@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2, Video, VideoOff } from 'lucide-react';
+import { Pencil, Plus, Video, VideoOff, X } from 'lucide-react';
 import type { LiveRoomDto, RoomDto } from '@edu/contracts';
 import { roomsApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
 import { useCameraLive, useRefresh, useRooms } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { CameraView } from '@/components/CameraView';
-import { RoomFormModal } from '@/components/RoomFormModal';
+import { CameraFormModal } from '@/components/CameraFormModal';
 import { Badge, Button, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 
@@ -15,9 +15,14 @@ const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 /**
  * Rooms and their cameras: the list on the left, one live picture on the right.
  *
- * One at a time on purpose. A wall of six streams is six cameras dialled at
- * once over whatever connection the office has, to show five pictures nobody
- * is looking at.
+ * One picture at a time on purpose. A wall of six streams is six cameras
+ * dialled at once over whatever connection the office has, to show five
+ * pictures nobody is looking at.
+ *
+ * This screen only ever says *which room has a camera*. Creating, renaming and
+ * deleting rooms lives in Settings, where the branch they belong to is edited
+ * too — so the buttons here attach, change and remove a camera, and the room
+ * itself outlives all three.
  */
 export function Cameras() {
   const { t } = useI18n();
@@ -49,10 +54,11 @@ export function Cameras() {
     setModalOpen(true);
   };
 
-  const handleDelete = async (room: RoomDto) => {
-    if (!confirm(t.cameras.confirmDelete)) return;
+  /** Takes the camera off the room; the room stays, and so does its timetable. */
+  const removeCamera = async (room: RoomDto) => {
+    if (!confirm(t.cameras.confirmRemoveCamera(room.name))) return;
     try {
-      await roomsApi.remove(room.id);
+      await roomsApi.update(room.id, { cameraUrl: null, cameraNote: null });
       await refresh();
     } catch (err) {
       alert(err instanceof ApiError ? err.message : t.cameras.saveFailed);
@@ -121,17 +127,19 @@ export function Cameras() {
                     <button
                       onClick={() => openEdit(room)}
                       className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                      title={t.common.edit}
+                      title={room.hasCamera ? t.cameras.editCamera : t.cameras.addRoom}
                     >
                       <Pencil size={15} />
                     </button>
-                    <button
-                      onClick={() => handleDelete(room)}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                      title={t.common.delete}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {room.hasCamera && (
+                      <button
+                        onClick={() => removeCamera(room)}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                        title={t.cameras.removeCamera}
+                      >
+                        <X size={15} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -164,7 +172,7 @@ export function Cameras() {
         </div>
       )}
 
-      <RoomFormModal
+      <CameraFormModal
         open={modalOpen}
         room={editing}
         onClose={() => setModalOpen(false)}

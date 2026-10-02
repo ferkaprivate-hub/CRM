@@ -448,6 +448,8 @@ export const uz: Dictionary = {
   },
 
   groups: {
+    roomsInOffice: 'Faqat shu guruh filialidagi xonalar ko‘rsatiladi.',
+    chooseOfficeForRooms: 'Xonalar ro‘yxati qisqarishi uchun guruhga filial tanlang.',
     title: 'Guruhlar',
     subtitle: 'Guruhlar, dars jadvali va oylik to‘lovlarni boshqaring.',
     add: 'Guruh qo‘shish',
@@ -784,6 +786,7 @@ export const uz: Dictionary = {
   },
 
   rooms: {
+    needOffice: 'Avval Sozlamalar → Filiallar bo‘limida filial yarating. Har bir xona bitta filialga tegishli.',
     add: 'Xona qo‘shish',
     emptyTitle: 'Hali xona yo‘q',
     emptyBody: 'Dars o‘tiladigan xonalarni qo‘shing. Har biriga kamera biriktirish mumkin, guruhning haftalik jadvali esa dars qaysi xonada bo‘lishini tanlaydi.',
@@ -794,6 +797,14 @@ export const uz: Dictionary = {
   },
 
   cameras: {
+    editCamera: 'Kamerani o‘zgartirish',
+    removeCamera: 'Kamerani olib tashlash',
+    confirmRemoveCamera: (room: string) => `${room} dan kamera olib tashlansinmi? Xona va uning darslari qoladi.`,
+    room: 'Xona',
+    chooseOffice: 'Filialni tanlang…',
+    chooseRoom: 'Xonani tanlang…',
+    alreadyHasCamera: 'kamerasi bor',
+    noRoomsInOffice: 'Bu filialda hali xona yo‘q. Sozlamalar → Xonalar bo‘limida qo‘shing.',
     title: 'Kameralar',
     subtitle: 'Xonani kuzating va unda qaysi guruh borligini ko‘ring.',
     addRoom: 'Kamera qo‘shish',

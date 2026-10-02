@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { CameraTestResult, RoomDto } from '@edu/contracts';
 import { camerasApi, roomsApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -16,13 +16,13 @@ interface Props {
 
 interface Form {
   name: string;
-  officeId: string | null;
+  officeId: string;
   isActive: boolean;
   cameraUrl: string;
   cameraNote: string;
 }
 
-const EMPTY: Form = { name: '', officeId: null, isActive: true, cameraUrl: '', cameraNote: '' };
+const EMPTY: Form = { name: '', officeId: '', isActive: true, cameraUrl: '', cameraNote: '' };
 
 /**
  * Add or edit a room and its camera.
@@ -36,7 +36,10 @@ const EMPTY: Form = { name: '', officeId: null, isActive: true, cameraUrl: '', c
 export function RoomFormModal({ open, room, onClose, onSaved }: Props) {
   const { t } = useI18n();
   const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
+  // Memoized because this feeds a `useEffect` that resets the form: `?? []`
+  // hands back a new array on every render until the query settles, which
+  // would re-run the effect and wipe what is being typed.
+  const offices = useMemo(() => officeData?.items ?? [], [officeData]);
 
   const [form, setForm] = useState<Form>(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -57,11 +60,12 @@ export function RoomFormModal({ open, room, onClose, onSaved }: Props) {
             cameraUrl: '',
             cameraNote: room.cameraNote ?? '',
           }
-        : EMPTY,
+        // One branch means there is nothing to choose; preselect it.
+        : { ...EMPTY, officeId: offices.length === 1 ? offices[0].id : '' },
     );
     setError(null);
     setTestResult(null);
-  }, [open, room]);
+  }, [open, room, offices]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -69,7 +73,7 @@ export function RoomFormModal({ open, room, onClose, onSaved }: Props) {
     setError(null);
     const body = {
       name: form.name,
-      officeId: form.officeId || null,
+      officeId: form.officeId,
       isActive: form.isActive,
       cameraNote: form.cameraNote || null,
       // Omitted entirely when left blank on an edit, so saving a note cannot
@@ -114,18 +118,24 @@ export function RoomFormModal({ open, room, onClose, onSaved }: Props) {
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
         />
-        <Select
-          label={t.cameras.office}
-          value={form.officeId ?? ''}
-          onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}
-        >
-          <option value="">{t.cameras.noOffice}</option>
-          {offices.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </Select>
+        <div>
+          <Select
+            label={`${t.cameras.office} *`}
+            required
+            value={form.officeId}
+            onChange={(e) => setForm({ ...form, officeId: e.target.value })}
+          >
+            <option value="">{t.cameras.chooseOffice}</option>
+            {offices.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </Select>
+          {/* A room has to be somewhere, so with no branches there is nothing
+              to add it to — say where to go rather than failing on save. */}
+          {offices.length === 0 && <p className="mt-1 text-xs text-amber-700">{t.rooms.needOffice}</p>}
+        </div>
 
         <div>
           <Input
@@ -176,7 +186,7 @@ export function RoomFormModal({ open, room, onClose, onSaved }: Props) {
           <Button type="button" variant="secondary" onClick={onClose}>
             {t.common.cancel}
           </Button>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || !form.officeId}>
             {saving ? t.common.saving : room ? t.common.saveChanges : t.cameras.addRoom}
           </Button>
         </div>

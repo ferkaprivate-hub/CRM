@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { FindManyOptions } from 'typeorm';
 import { CrudService } from '../../common/services/crud.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, CourseSession } from '../../database/entities';
+import { Course, CourseSession, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import type { CourseSessionInputDto, CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
 
@@ -10,6 +10,7 @@ import type { CourseSessionInputDto, CreateCourseDto, UpdateCourseDto } from './
 @Injectable()
 export class CoursesService extends CrudService<Course> {
   private readonly sessions: TenantRepository<CourseSession>;
+  private readonly rooms: TenantRepository<Room>;
 
   constructor(repos: TenantRepositoryFactory) {
     super(repos, Course, 'notFound.group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
@@ -17,6 +18,7 @@ export class CoursesService extends CrudService<Course> {
       dir: 'ASC',
     });
     this.sessions = repos.forEntity(CourseSession);
+    this.rooms = repos.forEntity(Room);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -62,6 +64,7 @@ export class CoursesService extends CrudService<Course> {
    */
   private async replaceSessions(courseId: string, input: CourseSessionInputDto[]): Promise<void> {
     this.assertNoOverlap(input);
+    await this.assertRoomsInOffice(courseId, input);
     const existing = await this.sessions.find({ where: { courseId } });
     for (const row of existing) await this.sessions.delete(row.id);
 
@@ -77,6 +80,31 @@ export class CoursesService extends CrudService<Course> {
         }),
       ),
     );
+  }
+
+  /**
+   * A group's lessons stay in its own branch.
+   *
+   * The editor only offers rooms from the right branch, but that is a
+   * convenience, not a rule: without this a stale form or a direct call could
+   * put Monday's lesson in a room on the other side of the city, and the
+   * camera button would then offer a picture of somewhere nobody is.
+   *
+   * A group with no branch is left alone — it has no branch to disagree with.
+   */
+  private async assertRoomsInOffice(courseId: string, input: CourseSessionInputDto[]): Promise<void> {
+    const roomIds = [...new Set(input.map((s) => s.roomId).filter((id): id is string => Boolean(id)))];
+    if (roomIds.length === 0) return;
+
+    const course = await this.findOne(courseId);
+    if (!course.officeId) return;
+
+    const rooms = await this.rooms.find({ where: roomIds.map((id) => ({ id })) });
+    for (const room of rooms) {
+      if (room.officeId !== course.officeId) {
+        throw new BadRequestException(msg('session.roomNotInOffice', { room: room.name }));
+      }
+    }
   }
 
   /**
