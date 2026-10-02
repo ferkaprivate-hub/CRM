@@ -644,6 +644,7 @@ export const uz: Dictionary = {
     subtitle: 'Filiallar, to‘lov turlari va guruh darajalarini boshqaring.',
     tabs: {
       offices: 'Filiallar',
+      rooms: 'Xonalar',
       payment: 'To‘lov turlari',
       levels: 'Guruh darajalari',
       subjects: 'Fanlar',
@@ -780,6 +781,16 @@ export const uz: Dictionary = {
     noThreads: 'Hozircha suhbatlar yo‘q.',
     anonymous: 'Noma’lum',
     noPhone: 'Telefon yo‘q',
+  },
+
+  rooms: {
+    add: 'Xona qo‘shish',
+    emptyTitle: 'Hali xona yo‘q',
+    emptyBody: 'Dars o‘tiladigan xonalarni qo‘shing. Har biriga kamera biriktirish mumkin, guruhning haftalik jadvali esa dars qaysi xonada bo‘lishini tanlaydi.',
+    count: (n: number) => `${n} ta xona`,
+    cameraOn: 'Kamera bor',
+    noClasses: 'Bu yerda dars rejalashtirilmagan',
+    hint: 'Xona faqat unda hech qanday dars qolmaganda o‘chiriladi. Maktab dars jadvalidagi xonalar jadvalning o‘zida yoziladi va bu ro‘yxatdan alohida.',
   },
 
   cameras: {

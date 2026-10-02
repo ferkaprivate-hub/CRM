@@ -5,7 +5,7 @@ import { FINANCE_KEYS, qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
-import { Building2, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock } from 'lucide-react';
+import { Building2, DoorOpen, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock } from 'lucide-react';
 import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/auth';
 import { SchoolYearsSettings } from '@/pages/school/SchoolYearsSettings';
 import { SchoolTimetableSettings } from '@/pages/school/SchoolTimetableSettings';
 import { SchoolLessonTypes } from '@/pages/school/SchoolLessonTypes';
+import { RoomsSettings } from '@/pages/RoomsSettings';
 
 /** Office names are flattened onto student and group rows. */
 const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
@@ -46,7 +47,7 @@ export function Settings() {
     await refreshSettings();
   };
   const [tab, setTab] = useState<
-    'offices' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes'
+    'offices' | 'rooms' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes'
   >('offices');
 
   // Office modal
@@ -225,6 +226,9 @@ export function Settings() {
 
   const tabs = [
     { key: 'offices' as const, label: t.settings.tabs.offices, icon: <Building2 size={16} /> },
+    // Rooms sit next to offices because that is what they belong to, and
+    // they are not school-only: a course centre books rooms too.
+    { key: 'rooms' as const, label: t.settings.tabs.rooms, icon: <DoorOpen size={16} /> },
     { key: 'payment' as const, label: t.settings.tabs.payment, icon: <CreditCard size={16} /> },
     { key: 'levels' as const, label: t.settings.tabs.levels, icon: <BarChart3 size={16} /> },
     { key: 'subjects' as const, label: t.settings.tabs.subjects, icon: <BookMarked size={16} /> },
@@ -411,6 +415,7 @@ export function Settings() {
         </div>
       )}
 
+      {tab === 'rooms' && <RoomsSettings />}
       {tab === 'years' && <SchoolYearsSettings />}
       {tab === 'lessonTimes' && <SchoolTimetableSettings />}
       {tab === 'lessonTypes' && <SchoolLessonTypes />}

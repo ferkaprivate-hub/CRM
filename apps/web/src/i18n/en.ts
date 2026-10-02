@@ -660,6 +660,7 @@ export const en = {
     subtitle: 'Manage offices, payment types, and group levels.',
     tabs: {
       offices: 'Offices',
+      rooms: 'Rooms',
       payment: 'Payment Types',
       levels: 'Group Levels',
       subjects: 'Subjects',
@@ -794,6 +795,16 @@ export const en = {
   },
 
   /** Private schools only. Course centers never see any of this. */
+  rooms: {
+    add: 'Add room',
+    emptyTitle: 'No rooms yet',
+    emptyBody: 'Add the rooms you teach in. Each one can carry a camera, and a group’s weekly schedule picks the room its lessons are held in.',
+    count: (n: number) => `${n} room${n === 1 ? '' : 's'}`,
+    cameraOn: 'Camera',
+    noClasses: 'No lessons scheduled here',
+    hint: 'A room is removed only once no lesson uses it. School timetable rooms are typed on the timetable itself and are separate from this list.',
+  },
+
   cameras: {
     title: 'Cameras',
     subtitle: 'Watch a room, and see which group is in it.',
