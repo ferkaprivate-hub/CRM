@@ -253,6 +253,18 @@ to hang on something stable: the school timetable's `schedule_lessons.room` is
 still free text, and matching a camera to a typed string is a typo away from
 nothing. Names are unique per organization, case-insensitively.
 
+**Office → room → camera, and nothing skips a step.** `rooms.office_id` is NOT
+NULL: "which 101-xona?" is unanswerable the moment a second branch exists, and
+a camera on a room nobody can place is worse than no camera. Its foreign key is
+RESTRICT — `SET NULL` cannot survive a NOT NULL column, and CASCADE would let
+deleting a branch quietly take its rooms, their cameras and every lesson's
+location. **A group's sessions may only use rooms in the group's own branch**;
+the editor offers no others and clears the ones it had when the branch changes,
+and `CoursesService.assertRoomsInOffice` refuses the rest, because the filtered
+list is a convenience and not the rule. Rooms are created and deleted in
+Settings → Rooms, where their branch is edited; the Cameras screen only
+attaches, changes and removes a camera on a room that already exists.
+
 **`course_sessions` replaced the free-text `courses.schedule`.** "Is a lesson
 happening in this room right now" cannot be answered by the string
 `Du, Chor, Juma 15:00`, so a group's week is rows of day + start + end + room.
