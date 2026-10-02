@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import type { CourseSessionInput } from '@edu/contracts';
 import { coursesApi } from '@/api/resources';
-import { useCourses, useEnrollments, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
+import { useCourses, useEnrollments, useOffices, useRefresh, useRooms, useSettings, useTeachers } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
-import { BookPlus, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
+import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
+import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
+import { scheduleSummary } from '@/lib/sessions';
 import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 
@@ -40,6 +43,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const offices = officeData?.items ?? [];
   const { data: teacherData } = useTeachers({ pageSize: 100 });
   const teachers = teacherData?.items ?? [];
+  const { data: roomData } = useRooms({ pageSize: 100 });
+  const rooms = roomData?.items ?? [];
   const { data: settings } = useSettings();
   // A group's monthly fee is the base of every bill on it, so changing one
   // moves debtors and the dashboard as well as this list.
@@ -48,6 +53,10 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
   const [form, setForm] = useState<CourseInsert>(emptyForm);
+  // The schedule is edited beside the form rather than inside it: it is a list,
+  // and `setForm({ ...form, sessions })` on every keystroke of every row reads
+  // far worse than one piece of state that owns the rows.
+  const [sessions, setSessions] = useState<CourseSessionInput[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -64,6 +73,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const openAdd = () => {
     setEditing(null);
     setForm(emptyForm);
+    setSessions([]);
     setError(null);
     setModalOpen(true);
   };
@@ -86,6 +96,14 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       isActive: c.isActive,
       officeId: c.officeId,
     });
+    setSessions(
+      c.sessions.map((s) => ({
+        dayOfWeek: s.dayOfWeek,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        roomId: s.roomId,
+      })),
+    );
     setError(null);
     setModalOpen(true);
   };
@@ -98,6 +116,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     const _selectedTeacher = teachers.find((teacher) => teacher.id === form.teacherId);
     const payload = {
       ...form,
+      sessions,
       startDate: form.startDate || null,
       endDate: form.endDate || null,
       description: form.description || null,
@@ -227,8 +246,14 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                       {c.teacherName}
                     </div>
                   )}
+                  {scheduleSummary(t, c.sessions).map((line) => (
+                    <div key={line} className="flex items-center gap-2 text-slate-600">
+                      <CalendarDays size={15} className="text-slate-400" />
+                      {line}
+                    </div>
+                  ))}
                   {c.schedule && (
-                    <div className="flex items-center gap-2 text-slate-600">
+                    <div className="flex items-center gap-2 text-slate-500">
                       <BookOpen size={15} className="text-slate-400" />
                       {c.schedule}
                     </div>
@@ -279,7 +304,6 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                   <option key={teacher.id} value={teacher.id}>{teacher.firstName} {teacher.lastName}</option>
                 ))}
             </Select>
-            <Input label={t.groups.schedule} value={form.schedule ?? ''} onChange={(e) => setForm({ ...form, schedule: e.target.value })} />
             <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
             <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
             <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
@@ -299,6 +323,20 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
             <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </div>
+
+          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} />
+
+          {/* Only shown when there is one: a line the conversion could not read. */}
+          {form.schedule ? (
+            <div>
+              <Input
+                label={t.groups.oldSchedule}
+                value={form.schedule}
+                onChange={(e) => setForm({ ...form, schedule: e.target.value })}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groups.oldScheduleHint}</p>
+            </div>
+          ) : null}
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-3 pt-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>

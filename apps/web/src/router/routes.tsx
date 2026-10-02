@@ -3,6 +3,7 @@ import { Layout } from '@/components/Layout';
 import { useAuth } from '@/lib/auth';
 import { Spinner } from '@/components/ui';
 import { AdminDashboard } from '@/pages/AdminDashboard';
+import { Cameras } from '@/pages/Cameras';
 import { Courses } from '@/pages/Courses';
 import { Dashboard } from '@/pages/Dashboard';
 import { Debtors } from '@/pages/Debtors';
@@ -173,6 +174,7 @@ export const router = createBrowserRouter([
           { path: '/staff', element: <Staff /> },
           { path: '/groups', element: <Courses /> },
           { path: '/groups/:id', element: <Courses /> },
+          { path: '/cameras', element: <Cameras /> },
           { path: '/finance/payments', element: <Payments /> },
           { path: '/finance/debtors', element: <Debtors /> },
           { path: '/finance/expenses', element: <Expenses /> },

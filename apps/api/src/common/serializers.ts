@@ -1,11 +1,13 @@
 import type {
   CourseDto,
+  CourseSessionDto,
   EnrollmentDto,
   ExpenseDto,
   OfficeDto,
   OrganizationDto,
   Paginated,
   PaymentDto,
+  RoomDto,
   SettingsDto,
   StudentDto,
   TeacherDto,
@@ -13,11 +15,13 @@ import type {
 } from '@edu/contracts';
 import type {
   Course,
+  CourseSession,
   Enrollment,
   Expense,
   Office,
   Organization,
   Payment,
+  Room,
   Settings,
   Student,
   Teacher,
@@ -95,6 +99,12 @@ export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
     // column, which went stale the moment a teacher was renamed.
     teacherName: c.teacher ? name(c.teacher.firstName, c.teacher.lastName) : null,
     schedule: c.schedule,
+    // Ordered here rather than relied on from the relation: TypeORM gives no
+    // ordering guarantee on a one-to-many, and a schedule in random order
+    // reads as a bug on every screen that shows it.
+    sessions: [...(c.sessions ?? [])]
+      .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startTime.localeCompare(b.startTime))
+      .map(toCourseSessionDto),
     capacity: c.capacity,
     monthlyFee: Number(c.monthlyFee),
     startDate: c.startDate,
@@ -104,6 +114,39 @@ export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
     officeName: c.office?.name ?? null,
     enrolledCount,
     createdAt: c.createdAt?.toISOString?.() ?? String(c.createdAt),
+  };
+}
+
+/** `HH:MM:SS` from Postgres `time`, trimmed to what a person reads. */
+const hhmm = (t: string): string => t.slice(0, 5);
+
+export function toCourseSessionDto(s: CourseSession): CourseSessionDto {
+  return {
+    id: s.id,
+    dayOfWeek: s.dayOfWeek,
+    startTime: hhmm(s.startTime),
+    endTime: hhmm(s.endTime),
+    roomId: s.roomId,
+    roomName: s.room?.name ?? null,
+    roomHasCamera: s.room?.cameraConfigured ?? false,
+  };
+}
+
+/**
+ * The camera's source URL is absent on purpose — it carries the camera's own
+ * credentials. `hasCamera` is all the browser needs to decide whether to offer
+ * a picture, and it comes from a generated column rather than the secret.
+ */
+export function toRoomDto(r: Room): RoomDto {
+  return {
+    id: r.id,
+    name: r.name,
+    officeId: r.officeId,
+    officeName: r.office?.name ?? null,
+    isActive: r.isActive,
+    hasCamera: r.cameraConfigured,
+    cameraNote: r.cameraNote,
+    createdAt: r.createdAt?.toISOString?.() ?? String(r.createdAt),
   };
 }
 

@@ -756,6 +756,48 @@ export const MESSAGES = {
     ru: 'Кабинет {room} в это время занят классом {class}.',
   },
 
+  // ── Rooms and cameras ──────────────────────────────────────
+  'notFound.room': {
+    en: 'Room not found.',
+    uz: 'Xona topilmadi.',
+    ru: 'Кабинет не найден.',
+  },
+  'room.nameExists': {
+    en: 'A room with that name already exists.',
+    uz: 'Bu nomdagi xona allaqachon mavjud.',
+    ru: 'Кабинет с таким названием уже существует.',
+  },
+  'room.inUse': {
+    en: 'This room is used by a group’s schedule and can’t be deleted. Remove it from those lessons first.',
+    uz: 'Bu xona guruh jadvalida ishlatilyapti, uni o‘chirib bo‘lmaydi. Avval o‘sha darslardan olib tashlang.',
+    ru: 'Этот кабинет используется в расписании группы и не может быть удалён. Сначала уберите его из этих занятий.',
+  },
+  'camera.notConfigured': {
+    en: 'This room has no camera yet.',
+    uz: 'Bu xonada hali kamera yo‘q.',
+    ru: 'В этом кабинете ещё нет камеры.',
+  },
+  'camera.gatewayMissing': {
+    en: 'Video is not set up on this server yet.',
+    uz: 'Bu serverda video hali sozlanmagan.',
+    ru: 'Видео на этом сервере ещё не настроено.',
+  },
+  'camera.badSource': {
+    en: 'The camera address must start with rtsp://, rtsps://, http:// or https://.',
+    uz: 'Kamera manzili rtsp://, rtsps://, http:// yoki https:// bilan boshlanishi kerak.',
+    ru: 'Адрес камеры должен начинаться с rtsp://, rtsps://, http:// или https://.',
+  },
+  'session.overlap': {
+    en: 'Two of this group’s lessons overlap on the same day.',
+    uz: 'Bu guruhning ikki darsi bir kunda ustma-ust tushyapti.',
+    ru: 'Два занятия этой группы пересекаются в один день.',
+  },
+  'session.times': {
+    en: 'A lesson must end after it starts.',
+    uz: 'Dars boshlanganidan keyin tugashi kerak.',
+    ru: 'Занятие должно заканчиваться позже начала.',
+  },
+
   // ── SMS ──────────────────────────────────────────────────────────────────
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which

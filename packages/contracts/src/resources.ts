@@ -1,4 +1,5 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
+import type { CourseSessionDto, CourseSessionInput } from './rooms';
 import type {
   ActorType,
   DiscountApplyTo,
@@ -229,7 +230,13 @@ export interface CourseDto {
   /** Derived from the teacher relation — never a denormalized column. */
   teacherId: string | null;
   teacherName: string | null;
+  /**
+   * The old free-text schedule, kept only where it could not be read as
+   * weekday + times. `sessions` is the real schedule.
+   */
   schedule: string | null;
+  /** The group's weekly sessions, each in its own room. */
+  sessions: CourseSessionDto[];
   capacity: number | null;
   monthlyFee: number;
   startDate: DateOnly | null;
@@ -248,6 +255,8 @@ export interface CreateCourseDto {
   subject?: string | null;
   teacherId?: string | null;
   schedule?: string | null;
+  /** Replaces the group's whole weekly schedule when present. */
+  sessions?: CourseSessionInput[];
   capacity?: number | null;
   monthlyFee: number;
   startDate?: DateOnly | null;

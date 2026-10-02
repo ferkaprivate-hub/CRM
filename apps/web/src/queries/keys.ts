@@ -30,6 +30,14 @@ export const qk = {
     all: ['offices'] as const,
     list: (filters: Record<string, unknown>) => ['offices', 'list', filters] as const,
   },
+  rooms: {
+    all: ['rooms'] as const,
+    list: (filters: Record<string, unknown>) => ['rooms', 'list', filters] as const,
+  },
+  cameras: {
+    all: ['cameras'] as const,
+    live: ['cameras', 'live'] as const,
+  },
   staff: {
     all: ['staff'] as const,
     list: (filters: Record<string, unknown>) => ['staff', 'list', filters] as const,

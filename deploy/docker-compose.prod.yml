@@ -53,6 +53,8 @@ services:
       DATABASE_URL: postgres://crm_app:${DB_APP_PASSWORD:?set DB_APP_PASSWORD}@db:5432/crm
       DATABASE_ADMIN_URL: postgres://crm_admin:${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD}@db:5432/crm
       DATABASE_MIGRATION_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/crm
+      # Ichki manzil, sir emas — shuning uchun .env'da emas, shu yerda.
+      CAMERA_GATEWAY_URL: http://camera:1984
     depends_on:
       db:
         condition: service_healthy
@@ -69,6 +71,22 @@ services:
     networks:
       caddy_net:
         aliases: [eduway-web-prod]
+    logging: *logging
+
+  # Kameralar shlyuzi: RTSP'ni brauzer o'ynaydigan fragmentli MP4'ga aylantiradi.
+  # `caddy_net`'da ATAYLAB yo'q va port publish qilmaydi — tashqaridan unga yo'l
+  # yo'q. Unga faqat api konteyneri `internal` orqali murojaat qiladi, ya'ni
+  # kameraga kirish huquqi har safar JWT va tashkilot bo'yicha tekshiriladi.
+  camera:
+    image: alexxit/go2rtc:1.9.14
+    restart: unless-stopped
+    # Faqat HTTP API kerak: RTSP va WebRTC tinglovchilari o'chirilgan,
+    # chunki brauzerga video shu API orqali, Nest proksisi bilan boradi.
+    command:
+      - 'go2rtc'
+      - '-c'
+      - '{"api":{"listen":":1984"},"rtsp":{"listen":""},"webrtc":{"listen":""},"srtp":{"listen":""},"log":{"level":"warn"}}'
+    networks: [internal]
     logging: *logging
 
 networks:

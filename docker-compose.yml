@@ -26,5 +26,20 @@ services:
       timeout: 5s
       retries: 20
 
+  # Turns a camera's RTSP into fragmented MP4 the browser can play. Bound to
+  # loopback because in development the API runs on the host, not in Docker,
+  # so it has to reach this through a published port rather than over a
+  # compose network — and nothing outside this machine should reach it.
+  camera:
+    image: alexxit/go2rtc:1.9.14
+    container_name: edu_crm_camera
+    restart: unless-stopped
+    command:
+      - 'go2rtc'
+      - '-c'
+      - '{"api":{"listen":":1984"},"rtsp":{"listen":""},"webrtc":{"listen":""},"srtp":{"listen":""},"log":{"level":"warn"}}'
+    ports:
+      - '127.0.0.1:1984:1984'
+
 volumes:
   db_data:

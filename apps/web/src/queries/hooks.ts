@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   activityApi,
   adminApi,
+  camerasApi,
   coursesApi,
   discountsApi,
   enrollmentsApi,
@@ -17,6 +18,7 @@ import {
   notificationsApi,
   officesApi,
   paymentsApi,
+  roomsApi,
   searchApi,
   settingsApi,
   staffApi,
@@ -115,6 +117,26 @@ export const useCourseDetail = (id: string | null) =>
 
 export const useOffices = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.offices.list(params), queryFn: () => officesApi.list(params), ...listOptions });
+
+export const useRooms = (params: ListParams = {}) =>
+  useQuery({ queryKey: qk.rooms.list(params), queryFn: () => roomsApi.list(params), ...listOptions });
+
+/**
+ * What is in each room right now.
+ *
+ * Polled rather than computed in the browser: which lesson is live depends on
+ * the organization's clock, and a laptop with the wrong time — or simply left
+ * open since yesterday — would put the camera button on the wrong room. Thirty
+ * seconds is fine for a schedule measured in forty-five-minute lessons.
+ */
+export const useCameraLive = (enabled = true) =>
+  useQuery({
+    queryKey: qk.cameras.live,
+    queryFn: () => camerasApi.live(),
+    enabled,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
 
 export const useStaff = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.staff.list(params), queryFn: () => staffApi.list(params), ...listOptions });

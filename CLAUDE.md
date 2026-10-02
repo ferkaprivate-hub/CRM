@@ -246,6 +246,60 @@ created from the Teachers page. They never appear on Staff. `overallResult()` is
 convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and
 `incomplete` while a subject has no final.
 
+## Rooms and cameras
+
+A `rooms` row is a place with a camera on it. Rooms exist because a camera has
+to hang on something stable: the school timetable's `schedule_lessons.room` is
+still free text, and matching a camera to a typed string is a typo away from
+nothing. Names are unique per organization, case-insensitively.
+
+**`course_sessions` replaced the free-text `courses.schedule`.** "Is a lesson
+happening in this room right now" cannot be answered by the string
+`Du, Chor, Juma 15:00`, so a group's week is rows of day + start + end + room.
+The migration converted every schedule it could read with confidence — a day
+*and* both ends of a time range — and left the rest in `schedule`, which the
+group form now shows as a note to be cleared. **The room is on the session, not
+the course**, because a group genuinely moves between rooms during the week and
+the camera has to follow the lesson. Sessions are saved as one whole list with
+the group: they carry nothing that outlives them, so there is no identity a
+stable row id would protect. Overlapping sessions on one day are refused — both
+would be "live now", and the camera button would have to guess.
+
+**The camera URL never leaves the server.** `rooms.camera_url` carries the
+camera's own credentials, so it is AES-256-GCM encrypted (the same
+`EncryptedTransformer` as the Telegram token) and `select: false`.
+`camera_configured` is a Postgres *generated* column over it, so the room list
+can say which rooms have a camera without loading the secret, and the flag
+cannot drift from the thing it describes. No DTO carries the URL, and an empty
+box on the edit form means "keep the camera you have".
+
+**go2rtc translates RTSP; the API is the only thing that talks to it.** The
+`camera` container is on the `internal` network with no alias on `caddy_net`
+and no published port, so nothing outside can reach it. The browser asks
+`GET /api/cameras/:roomId/stream`, which checks the cookie and the tenant, then
+pipes fragmented MP4 back from the gateway. MP4 over HTTP rather than WebRTC:
+WebRTC wants UDP ports on a host that deliberately publishes none, and this
+arrives through the same reverse proxy, already authenticated, for the price of
+a second of latency. Every gateway call passes `src` (the URL) **and** `name`
+(an opaque id from the room). go2rtc resolves that pair itself — reusing the
+stream under that name, re-pointing it when the URL changed — so there is no
+registration step to go stale, nothing to clean up on an edit, and a gateway
+restart heals on the next request. The name still matters: without it every
+viewer would dial the camera separately instead of sharing one connection.
+
+`CAMERA_GATEWAY_URL` lives in compose, not `.env` — it is an internal address,
+not a secret. Absent, the API reports `gatewayConfigured: false` and the screen
+says video is not set up rather than failing.
+
+`GET /cameras/live` derives everything on each request from the organization's
+own clock (`currentTime`/`currentWeekday` in `@edu/core`, from `APP_TIMEZONE`).
+The browser never decides what "now" is: a laptop with the wrong time would put
+the camera button on the wrong room. The group detail page finds its own live
+room in that same response, so no second endpoint exists to disagree with it.
+
+None of the camera routes is marked `@TeacherAccess()`, which is what keeps
+teachers out — watching classrooms is for the administration.
+
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.

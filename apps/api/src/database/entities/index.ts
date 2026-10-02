@@ -28,6 +28,7 @@ import { Admin } from './admin.entity';
 import { ChatMessage } from './chat-message.entity';
 import { ChatThread } from './chat-thread.entity';
 import { Course } from './course.entity';
+import { CourseSession } from './course-session.entity';
 import { Discount } from './discount.entity';
 import { Enrollment } from './enrollment.entity';
 import { Expense } from './expense.entity';
@@ -38,6 +39,7 @@ import { PageVisit } from './page-visit.entity';
 import { Payment } from './payment.entity';
 import { RefreshToken } from './refresh-token.entity';
 import { RegistrationRequest } from './registration-request.entity';
+import { Room } from './room.entity';
 import { Settings } from './settings.entity';
 import { Student } from './student.entity';
 import { StudentDiscount } from './student-discount.entity';
@@ -68,6 +70,7 @@ export {
   ChatMessage,
   ChatThread,
   Course,
+  CourseSession,
   Discount,
   Enrollment,
   Expense,
@@ -78,6 +81,7 @@ export {
   Payment,
   RefreshToken,
   RegistrationRequest,
+  Room,
   Settings,
   Student,
   StudentDiscount,
@@ -108,6 +112,7 @@ export const entities = [
   ChatMessage,
   ChatThread,
   Course,
+  CourseSession,
   Discount,
   Enrollment,
   Expense,
@@ -118,6 +123,7 @@ export const entities = [
   Payment,
   RefreshToken,
   RegistrationRequest,
+  Room,
   Settings,
   Student,
   StudentDiscount,

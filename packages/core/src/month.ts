@@ -117,3 +117,33 @@ export function currentDate(timeZone: string, now: Date = new Date()): DateOnly 
     day: '2-digit',
   }).format(now);
 }
+
+/**
+ * The wall-clock time in a named IANA time zone, as `HH:MM`.
+ *
+ * Whether a lesson is happening *now* is decided by the organization's clock,
+ * not the viewer's: a server in UTC and a browser set to another country would
+ * otherwise disagree about which lesson is live, and the camera button would
+ * appear at the wrong hour.
+ */
+export function currentTime(timeZone: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+}
+
+/**
+ * The ISO weekday in a named IANA time zone: 1 = Monday … 7 = Sunday.
+ *
+ * `Date.getUTCDay()` cannot answer this — at 02:00 Tashkent on a Monday it is
+ * still Sunday in UTC, so every Monday-morning lesson would be looked up under
+ * the wrong day.
+ */
+export function currentWeekday(timeZone: string, now: Date = new Date()): number {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(now);
+  const order = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return order.indexOf(day) + 1;
+}

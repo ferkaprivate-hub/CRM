@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
-import { useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
+import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
-import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { CameraView } from '@/components/CameraView';
+import { scheduleSummary } from '@/lib/sessions';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
@@ -34,7 +36,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const { data: discountData } = useDiscounts({ pageSize: 100 });
   const discounts = (discountData?.items ?? []) as unknown as Discount[];
   const refresh = useRefresh(FINANCE_KEYS);
+  // Which room this group is in *right now*, decided by the server's clock.
+  // The browser is not asked: a laptop with the wrong time, or simply left
+  // open since yesterday, would otherwise offer the wrong camera.
+  const { data: live } = useCameraLive();
 
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState('');
@@ -168,6 +175,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   if (loading) return <Spinner />;
   if (!course) return <EmptyState icon={<BookOpen size={32} />} title={t.groupDetail.notFoundTitle} description={t.groupDetail.notFoundBody} />;
 
+  // A room is "this group's" only while this group is the one in it, so the
+  // button appears when the lesson starts and goes when it ends.
+  const liveRoom = live?.rooms.find((r) => r.now?.courseId === course.id) ?? null;
+  const nextRoom = live?.rooms.find((r) => r.next?.courseId === course.id) ?? null;
+  const scheduleLines = scheduleSummary(t, course.sessions ?? []);
+
   const totalExpected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
   const totalCollected = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
   const isFull = course.capacity !== null && activeEnrollments.length >= course.capacity;
@@ -195,15 +208,37 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             </div>
             {course.description && <p className="mt-2 max-w-2xl text-sm text-slate-500">{course.description}</p>}
           </div>
-          <Button variant="secondary" onClick={() => onEdit(course)}>
-            <Pencil size={16} /> {t.groupDetail.edit}
-          </Button>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <div className="flex gap-2">
+              {liveRoom?.hasCamera && (
+                <Button onClick={() => setCameraOpen(true)}>
+                  <Video size={16} /> {t.groupDetail.watchCamera}
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => onEdit(course)}>
+                <Pencil size={16} /> {t.groupDetail.edit}
+              </Button>
+            </div>
+            {liveRoom?.now && (
+              <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                {!liveRoom.hasCamera && <VideoOff size={13} className="text-slate-400" />}
+                {liveRoom.hasCamera
+                  ? t.groupDetail.liveNow(liveRoom.roomName, liveRoom.now.endTime)
+                  : t.groupDetail.noCameraInRoom}
+              </p>
+            )}
+            {!liveRoom && nextRoom?.next && (
+              <p className="text-xs text-slate-500">
+                {t.groupDetail.nextLesson(nextRoom.roomName, nextRoom.next.startTime)}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <InfoItem label={t.common.teacher} value={course.teacherName} />
           <InfoItem label={t.common.subject} value={course.subject} />
-          <InfoItem label={t.groupDetail.schedule} value={course.schedule} />
+          <InfoItem label={t.groupDetail.schedule} value={scheduleLines.join(' · ') || course.schedule} />
           <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
           <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
           <InfoItem label={t.common.office} value={course.officeName ?? null} />
@@ -226,6 +261,15 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={cameraOpen && Boolean(liveRoom)}
+        onClose={() => setCameraOpen(false)}
+        title={liveRoom ? `${course.name} — ${liveRoom.roomName}` : course.name}
+        size="lg"
+      >
+        {liveRoom && <CameraView roomId={liveRoom.roomId} roomName={liveRoom.roomName} autoPlay />}
+      </Modal>
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-slate-200">
