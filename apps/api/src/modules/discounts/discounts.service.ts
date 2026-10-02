@@ -5,12 +5,12 @@ import { CrudService } from '../../common/services/crud.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Discount, StudentDiscount } from '../../database/entities';
-import type { CreateStudentDiscountDto } from './dto/discount.dto';
+import type { CreateStudentDiscountDto, StudentDiscountListQueryDto } from './dto/discount.dto';
 
 @Injectable()
 export class DiscountsService extends CrudService<Discount> {
   constructor(repos: TenantRepositoryFactory) {
-    super(repos, Discount, 'Discount', ['name', 'description'], ['name', 'value', 'createdAt'], {
+    super(repos, Discount, 'notFound.discount', ['name', 'description'], ['name', 'value', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
     });
@@ -20,11 +20,11 @@ export class DiscountsService extends CrudService<Discount> {
 @Injectable()
 export class StudentDiscountsService extends CrudService<StudentDiscount> {
   constructor(repos: TenantRepositoryFactory) {
-    super(repos, StudentDiscount, 'Student discount', [], ['createdAt']);
+    super(repos, StudentDiscount, 'notFound.studentDiscount', [], ['createdAt']);
   }
 
   protected override buildWhere(query: PaginationQueryDto): FindOptionsWhere<StudentDiscount> {
-    const q = query as PaginationQueryDto & { studentId?: string; courseId?: string };
+    const q = query as StudentDiscountListQueryDto;
     const where: FindOptionsWhere<StudentDiscount> = {};
     if (q.studentId) where.studentId = q.studentId;
     if (q.courseId) where.courseId = q.courseId;

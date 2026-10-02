@@ -154,6 +154,7 @@ async function main(): Promise<void> {
           status: 'active',
           officeId: offices[i % offices.length].id,
           subjects: [spec.subjects[i % spec.subjects.length]],
+          studentNumber: i + 1,
         }),
       ),
     );

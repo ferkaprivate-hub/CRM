@@ -1,0 +1,813 @@
+import type { Language } from '@edu/contracts';
+
+/**
+ * Every sentence the API can put in front of a user, in all three languages.
+ *
+ * Keyed rather than written inline at the throw site, so a missing translation
+ * is a compile error here instead of an English sentence surfacing in a Russian
+ * UI. `{name}` placeholders are filled by `translate`.
+ *
+ * Uzbek is Latin script with ‘ for oʻ/gʻ and ’ for the tutuq belgisi — the same
+ * convention as the web app.
+ */
+export const MESSAGES = {
+  // ── Fallbacks per status, used when a message has no key ─────────────────
+  'generic.internal': {
+    en: 'Something went wrong.',
+    uz: 'Nimadir xato ketdi.',
+    ru: 'Что-то пошло не так.',
+  },
+  'generic.validation': {
+    en: 'Some of the submitted values are not valid.',
+    uz: 'Kiritilgan ma’lumotlarning ba’zilari noto‘g‘ri.',
+    ru: 'Некоторые введённые значения некорректны.',
+  },
+  'generic.unauthenticated': {
+    en: 'You are not signed in.',
+    uz: 'Siz tizimga kirmagansiz.',
+    ru: 'Вы не вошли в систему.',
+  },
+  'generic.forbidden': {
+    en: 'You do not have access to this.',
+    uz: 'Bunga ruxsatingiz yo‘q.',
+    ru: 'У вас нет доступа.',
+  },
+  'generic.notFound': {
+    en: 'Not found.',
+    uz: 'Topilmadi.',
+    ru: 'Не найдено.',
+  },
+  'generic.conflict': {
+    en: 'That record already exists.',
+    uz: 'Bunday yozuv allaqachon mavjud.',
+    ru: 'Такая запись уже существует.',
+  },
+  'generic.rateLimited': {
+    en: 'Too many attempts. Please wait a moment and try again.',
+    uz: 'Urinishlar juda ko‘p. Biroz kutib, qayta urinib ko‘ring.',
+    ru: 'Слишком много попыток. Подождите немного и попробуйте снова.',
+  },
+  'generic.payloadTooLarge': {
+    en: 'That file is too large.',
+    uz: 'Fayl juda katta.',
+    ru: 'Файл слишком большой.',
+  },
+  'generic.unprocessable': {
+    en: 'That request could not be processed.',
+    uz: 'So‘rovni bajarib bo‘lmadi.',
+    ru: 'Не удалось обработать запрос.',
+  },
+  'generic.unavailable': {
+    en: 'A service we depend on is unavailable. Please try again later.',
+    uz: 'Tashqi xizmat vaqtincha ishlamayapti. Keyinroq urinib ko‘ring.',
+    ru: 'Внешний сервис временно недоступен. Попробуйте позже.',
+  },
+
+  // ── Sessions ─────────────────────────────────────────────────────────────
+  'auth.csrfMissing': {
+    en: 'Missing security token. Refresh the page and try again.',
+    uz: 'Xavfsizlik tokeni topilmadi. Sahifani yangilab, qayta urinib ko‘ring.',
+    ru: 'Отсутствует токен безопасности. Обновите страницу и попробуйте снова.',
+  },
+  'auth.csrfInvalid': {
+    en: 'Invalid security token. Refresh the page and try again.',
+    uz: 'Xavfsizlik tokeni noto‘g‘ri. Sahifani yangilab, qayta urinib ko‘ring.',
+    ru: 'Недействительный токен безопасности. Обновите страницу и попробуйте снова.',
+  },
+  'auth.sessionExpired': {
+    en: 'Your session has expired. Please sign in again.',
+    uz: 'Sessiya muddati tugadi. Iltimos, qaytadan kiring.',
+    ru: 'Сессия истекла. Пожалуйста, войдите снова.',
+  },
+  'auth.sessionInvalid': {
+    en: 'Your session is no longer valid.',
+    uz: 'Sessiyangiz endi amal qilmaydi.',
+    ru: 'Ваша сессия больше недействительна.',
+  },
+  'auth.noSession': {
+    en: 'No session to refresh.',
+    uz: 'Yangilanadigan sessiya yo‘q.',
+    ru: 'Нет сессии для обновления.',
+  },
+  'auth.adminOnly': {
+    en: 'This area is restricted to platform administrators.',
+    uz: 'Bu bo‘lim faqat platforma administratorlari uchun.',
+    ru: 'Этот раздел доступен только администраторам платформы.',
+  },
+  'auth.badCredentials': {
+    en: 'Incorrect phone number or password.',
+    uz: 'Telefon raqami yoki parol noto‘g‘ri.',
+    ru: 'Неверный номер телефона или пароль.',
+  },
+  'auth.accountDisabled': {
+    en: 'This account has been disabled.',
+    uz: 'Bu hisob o‘chirib qo‘yilgan.',
+    ru: 'Эта учётная запись отключена.',
+  },
+  'auth.orgSuspended': {
+    en: 'This organization has been suspended.',
+    uz: 'Bu tashkilot faoliyati to‘xtatilgan.',
+    ru: 'Деятельность этой организации приостановлена.',
+  },
+  'auth.invalidSetupToken': {
+    en: 'Invalid setup token.',
+    uz: 'O‘rnatish tokeni noto‘g‘ri.',
+    ru: 'Неверный токен установки.',
+  },
+  'auth.wrongCurrentPassword': {
+    en: 'Your current password is incorrect.',
+    uz: 'Joriy parol noto‘g‘ri.',
+    ru: 'Текущий пароль указан неверно.',
+  },
+  'account.phoneTaken': {
+    en: 'An account with that phone number already exists.',
+    uz: 'Bu telefon raqami bilan hisob allaqachon mavjud.',
+    ru: 'Учётная запись с этим номером телефона уже существует.',
+  },
+
+  // ── Field validation ─────────────────────────────────────────────────────
+  'validation.phone': {
+    en: 'Enter a valid Uzbek phone number, e.g. +998 90 123 45 67.',
+    uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',
+    ru: 'Введите корректный номер телефона, например: +998 90 123 45 67.',
+  },
+  'validation.passwordLength': {
+    en: 'Choose a password of at least 10 characters.',
+    uz: 'Parol kamida 10 ta belgidan iborat bo‘lsin.',
+    ru: 'Пароль должен содержать не менее 10 символов.',
+  },
+
+  // ── Not found ────────────────────────────────────────────────────────────
+  'notFound.student': {
+    en: 'Student not found.',
+    uz: 'O‘quvchi topilmadi.',
+    ru: 'Ученик не найден.',
+  },
+  'notFound.group': {
+    en: 'Group not found.',
+    uz: 'Guruh topilmadi.',
+    ru: 'Группа не найдена.',
+  },
+  'notFound.teacher': {
+    en: 'Teacher not found.',
+    uz: 'O‘qituvchi topilmadi.',
+    ru: 'Преподаватель не найден.',
+  },
+  'notFound.office': {
+    en: 'Office not found.',
+    uz: 'Filial topilmadi.',
+    ru: 'Филиал не найден.',
+  },
+  'notFound.payment': {
+    en: 'Payment not found.',
+    uz: 'To‘lov topilmadi.',
+    ru: 'Платёж не найден.',
+  },
+  'notFound.expense': {
+    en: 'Expense not found.',
+    uz: 'Xarajat topilmadi.',
+    ru: 'Расход не найден.',
+  },
+  'notFound.enrollment': {
+    en: 'Enrollment not found.',
+    uz: 'Guruhga yozilish topilmadi.',
+    ru: 'Зачисление не найдено.',
+  },
+  'notFound.discount': {
+    en: 'Discount not found.',
+    uz: 'Chegirma topilmadi.',
+    ru: 'Скидка не найдена.',
+  },
+  'notFound.studentDiscount': {
+    en: 'Student discount not found.',
+    uz: 'O‘quvchi chegirmasi topilmadi.',
+    ru: 'Скидка ученика не найдена.',
+  },
+  'notFound.staff': {
+    en: 'Staff member not found.',
+    uz: 'Xodim topilmadi.',
+    ru: 'Сотрудник не найден.',
+  },
+  'notFound.organization': {
+    en: 'Organization not found.',
+    uz: 'Tashkilot topilmadi.',
+    ru: 'Организация не найдена.',
+  },
+  'notFound.registration': {
+    en: 'Registration request not found.',
+    uz: 'Ro‘yxatdan o‘tish arizasi topilmadi.',
+    ru: 'Заявка на регистрацию не найдена.',
+  },
+  'notFound.conversation': {
+    en: 'Conversation not found.',
+    uz: 'Suhbat topilmadi.',
+    ru: 'Диалог не найден.',
+  },
+
+  // ── Registrations ────────────────────────────────────────────────────────
+  'registration.pendingExists': {
+    en: 'A request with that phone number is already awaiting review.',
+    uz: 'Bu telefon raqami bilan yuborilgan ariza allaqachon ko‘rib chiqilmoqda.',
+    ru: 'Заявка с этим номером телефона уже ожидает рассмотрения.',
+  },
+  'registration.alreadyApproved': {
+    en: 'That request has already been approved.',
+    uz: 'Bu ariza allaqachon tasdiqlangan.',
+    ru: 'Эта заявка уже одобрена.',
+  },
+  'registration.alreadyRejected': {
+    en: 'That request has already been rejected.',
+    uz: 'Bu ariza allaqachon rad etilgan.',
+    ru: 'Эта заявка уже отклонена.',
+  },
+  'registration.rejectedCannotApprove': {
+    en: 'That request was rejected and cannot be approved.',
+    uz: 'Bu ariza rad etilgan, uni tasdiqlab bo‘lmaydi.',
+    ru: 'Эта заявка отклонена, её нельзя одобрить.',
+  },
+
+  // ── Chat, enrollments, uploads ───────────────────────────────────────────
+  'chat.notYours': {
+    en: 'That conversation is not yours.',
+    uz: 'Bu suhbat sizga tegishli emas.',
+    ru: 'Этот диалог вам не принадлежит.',
+  },
+  'enrollment.duplicate': {
+    en: 'That student is already enrolled in this group.',
+    uz: 'Bu o‘quvchi allaqachon shu guruhda o‘qiydi.',
+    ru: 'Этот ученик уже записан в эту группу.',
+  },
+  'storage.noFile': {
+    en: 'No file was uploaded.',
+    uz: 'Fayl yuklanmadi.',
+    ru: 'Файл не был загружен.',
+  },
+  'storage.orgOnly': {
+    en: 'Uploads are scoped to an organization.',
+    uz: 'Fayl yuklash faqat tashkilot hisobidan mumkin.',
+    ru: 'Загрузка файлов доступна только в рамках организации.',
+  },
+  'storage.keyRequired': {
+    en: 'A key is required.',
+    uz: 'Fayl kaliti ko‘rsatilmagan.',
+    ru: 'Не указан ключ файла.',
+  },
+  'storage.notConfigured': {
+    en: 'File storage is not configured on this server.',
+    uz: 'Serverda fayl saqlash sozlanmagan.',
+    ru: 'Хранилище файлов на сервере не настроено.',
+  },
+  'storage.badType': {
+    en: '{type} is not an accepted file type ({allowed}).',
+    uz: '{type} turidagi fayl qabul qilinmaydi ({allowed}).',
+    ru: 'Тип файла {type} не поддерживается ({allowed}).',
+  },
+  'storage.tooLarge': {
+    en: 'That file is {size} MB; the limit is {limit} MB.',
+    uz: 'Fayl hajmi {size} MB, ruxsat etilgani — {limit} MB.',
+    ru: 'Размер файла {size} МБ, допустимо — {limit} МБ.',
+  },
+  'storage.foreignFile': {
+    en: 'That file does not belong to your organization.',
+    uz: 'Bu fayl sizning tashkilotingizga tegishli emas.',
+    ru: 'Этот файл не принадлежит вашей организации.',
+  },
+
+  // ── Payments ─────────────────────────────────────────────────────────────
+  'payment.methodNotAllowed': {
+    en: '"{method}" is not one of this organization’s payment methods ({allowed}).',
+    uz: '"{method}" tashkilotingiz to‘lov usullari ro‘yxatida yo‘q ({allowed}).',
+    ru: '«{method}» нет среди способов оплаты вашей организации ({allowed}).',
+  },
+  'payment.exceedsOwed': {
+    en: 'That payment would exceed the amount owed for {month}. Outstanding: {outstanding}.',
+    uz: 'Bu to‘lov {month} uchun qarzdan oshib ketadi. Qolgan qarz: {outstanding}.',
+    ru: 'Этот платёж превышает долг за {month}. Остаток долга: {outstanding}.',
+  },
+  'payment.notEnrolled': {
+    en: 'That student is not actively enrolled in this group.',
+    uz: 'Bu o‘quvchi hozir shu guruhda o‘qimaydi.',
+    ru: 'Этот ученик сейчас не обучается в этой группе.',
+  },
+  'payment.exceedsBilled': {
+    en: '{month} is billed at {amount}; the payment of {paid} exceeds it.',
+    uz: '{month} uchun hisob — {amount}, {paid} miqdoridagi to‘lov undan oshib ketadi.',
+    ru: 'Начисление за {month} — {amount}, платёж {paid} превышает его.',
+  },
+
+  // ── Database constraints (see pg-error.mapper) ───────────────────────────
+  'db.paymentDuplicate': {
+    en: 'A payment for this student, group and month already exists. Refresh and edit the existing one instead of adding a second.',
+    uz: 'Bu o‘quvchi, guruh va oy uchun to‘lov allaqachon mavjud. Sahifani yangilang va yangisini qo‘shish o‘rniga mavjudini tahrirlang.',
+    ru: 'Платёж за этого ученика, группу и месяц уже существует. Обновите страницу и отредактируйте существующий, а не добавляйте второй.',
+  },
+  'db.telegramDuplicate': {
+    en: 'That Telegram message has already been recorded.',
+    uz: 'Bu Telegram xabari allaqachon saqlangan.',
+    ru: 'Это сообщение Telegram уже сохранено.',
+  },
+  'db.settingsDuplicate': {
+    en: 'This organization already has a settings row.',
+    uz: 'Bu tashkilot sozlamalari allaqachon mavjud.',
+    ru: 'Настройки этой организации уже существуют.',
+  },
+  'db.paymentAmounts': {
+    en: 'The amount paid cannot be negative or exceed the amount owed.',
+    uz: 'To‘langan summa manfiy yoki qarzdan ko‘p bo‘lishi mumkin emas.',
+    ru: 'Оплаченная сумма не может быть отрицательной или превышать долг.',
+  },
+  'db.billingMonthFirst': {
+    en: 'A billing month must be the first day of the month.',
+    uz: 'Hisob oyi oyning birinchi kuni bo‘lishi kerak.',
+    ru: 'Расчётный месяц должен быть первым днём месяца.',
+  },
+  'db.discountValue': {
+    en: 'A percentage discount must be between 0 and 100, and a fixed discount cannot be negative.',
+    uz: 'Foizli chegirma 0 dan 100 gacha bo‘lishi, summali chegirma esa manfiy bo‘lmasligi kerak.',
+    ru: 'Процентная скидка должна быть от 0 до 100, а фиксированная не может быть отрицательной.',
+  },
+  'db.discountTarget': {
+    en: 'Choose a target month for a single-month discount, or leave it empty for an all-months discount.',
+    uz: 'Bir oylik chegirma uchun oyni tanlang yoki barcha oylar uchun bo‘sh qoldiring.',
+    ru: 'Выберите месяц для разовой скидки или оставьте поле пустым для скидки на все месяцы.',
+  },
+  'db.discountMonthFirst': {
+    en: 'A discount target month must be the first day of the month.',
+    uz: 'Chegirma oyi oyning birinchi kuni bo‘lishi kerak.',
+    ru: 'Месяц скидки должен быть первым днём месяца.',
+  },
+  'db.courseDates': {
+    en: 'The start date must not be after the end date.',
+    uz: 'Boshlanish sanasi tugash sanasidan keyin bo‘lmasligi kerak.',
+    ru: 'Дата начала не может быть позже даты окончания.',
+  },
+  'db.courseFee': {
+    en: 'A monthly fee cannot be negative.',
+    uz: 'Oylik to‘lov manfiy bo‘lishi mumkin emas.',
+    ru: 'Ежемесячная оплата не может быть отрицательной.',
+  },
+  'db.expenseAmount': {
+    en: 'An expense amount cannot be negative.',
+    uz: 'Xarajat summasi manfiy bo‘lishi mumkin emas.',
+    ru: 'Сумма расхода не может быть отрицательной.',
+  },
+  'db.enrollmentFee': {
+    en: 'An individual monthly fee cannot be negative.',
+    uz: 'Individual oylik to‘lov manfiy bo‘lishi mumkin emas.',
+    ru: 'Индивидуальная оплата не может быть отрицательной.',
+  },
+  'db.language': {
+    en: 'That language is not supported.',
+    uz: 'Bu til qo‘llab-quvvatlanmaydi.',
+    ru: 'Этот язык не поддерживается.',
+  },
+  'db.foreignStudent': {
+    en: 'That student belongs to a different organization.',
+    uz: 'Bu o‘quvchi boshqa tashkilotga tegishli.',
+    ru: 'Этот ученик относится к другой организации.',
+  },
+  'db.foreignGroup': {
+    en: 'That group belongs to a different organization.',
+    uz: 'Bu guruh boshqa tashkilotga tegishli.',
+    ru: 'Эта группа относится к другой организации.',
+  },
+  'db.foreignDiscount': {
+    en: 'That discount belongs to a different organization.',
+    uz: 'Bu chegirma boshqa tashkilotga tegishli.',
+    ru: 'Эта скидка относится к другой организации.',
+  },
+  'db.fkGeneric': {
+    en: 'That change references a record that does not exist, or is still referenced by other records.',
+    uz: 'Bu o‘zgarish mavjud bo‘lmagan yozuvga bog‘langan yoki bu yozuvga hali boshqa yozuvlar bog‘langan.',
+    ru: 'Изменение ссылается на несуществующую запись, либо на эту запись ещё ссылаются другие.',
+  },
+  'db.checkGeneric': {
+    en: 'That value is not allowed.',
+    uz: 'Bu qiymatga ruxsat berilmagan.',
+    ru: 'Это значение недопустимо.',
+  },
+  'db.required': {
+    en: '"{column}" is required.',
+    uz: '"{column}" maydoni to‘ldirilishi shart.',
+    ru: 'Поле «{column}» обязательно.',
+  },
+  'db.requiredGeneric': {
+    en: 'A required value is missing.',
+    uz: 'Majburiy qiymat kiritilmagan.',
+    ru: 'Не заполнено обязательное значение.',
+  },
+  'db.badFormat': {
+    en: 'A value was not in the expected format.',
+    uz: 'Qiymat kutilgan formatda emas.',
+    ru: 'Значение в неверном формате.',
+  },
+
+  // ── Private schools ──────────────────────────────────────────────────
+  'auth.teacherForbidden': {
+    en: 'Teacher accounts can’t open this.',
+    uz: 'O‘qituvchi hisobi bu bo‘limni ocha olmaydi.',
+    ru: 'Учётной записи преподавателя это недоступно.',
+  },
+  'school.onlySchools': {
+    en: 'This feature is available to private schools only.',
+    uz: 'Bu imkoniyat faqat xususiy maktablar uchun.',
+    ru: 'Эта функция доступна только частным школам.',
+  },
+  'notFound.academicYear': {
+    en: 'Academic year not found.',
+    uz: 'O‘quv yili topilmadi.',
+    ru: 'Учебный год не найден.',
+  },
+  'notFound.gradingPeriod': {
+    en: 'Grading period not found.',
+    uz: 'Baholash davri topilmadi.',
+    ru: 'Учебный период не найден.',
+  },
+  'notFound.schoolClass': {
+    en: 'Class not found.',
+    uz: 'Sinf topilmadi.',
+    ru: 'Класс не найден.',
+  },
+  'notFound.subject': {
+    en: 'Subject not found.',
+    uz: 'Fan topilmadi.',
+    ru: 'Предмет не найден.',
+  },
+  'notFound.curriculum': {
+    en: 'Curriculum item not found.',
+    uz: 'O‘quv reja bandi topilmadi.',
+    ru: 'Пункт учебного плана не найден.',
+  },
+  'notFound.lesson': {
+    en: 'Lesson not found.',
+    uz: 'Dars topilmadi.',
+    ru: 'Урок не найден.',
+  },
+  'notFound.timeSlot': {
+    en: 'Time slot not found.',
+    uz: 'Dars vaqti topilmadi.',
+    ru: 'Время урока не найдено.',
+  },
+  'notFound.grade': {
+    en: 'Grade not found.',
+    uz: 'Baho topilmadi.',
+    ru: 'Оценка не найдена.',
+  },
+  'notFound.transcript': {
+    en: 'Tabel not found.',
+    uz: 'Tabel topilmadi.',
+    ru: 'Табель не найден.',
+  },
+  'notFound.lessonSession': {
+    en: 'Lesson not found.',
+    uz: 'Dars topilmadi.',
+    ru: 'Урок не найден.',
+  },
+  'notFound.lessonType': {
+    en: 'Lesson type not found.',
+    uz: 'Dars turi topilmadi.',
+    ru: 'Тип урока не найден.',
+  },
+  'notFound.assignment': {
+    en: 'Subject assignment not found.',
+    uz: 'Fan biriktiruvi topilmadi.',
+    ru: 'Назначение предмета не найдено.',
+  },
+  'school.yearExists': {
+    en: 'An academic year with that name already exists.',
+    uz: 'Bu nomdagi o‘quv yili allaqachon mavjud.',
+    ru: 'Учебный год с таким названием уже существует.',
+  },
+  'school.yearDates': {
+    en: 'The academic year must end after it starts.',
+    uz: 'O‘quv yili boshlanganidan keyin tugashi kerak.',
+    ru: 'Учебный год должен заканчиваться позже начала.',
+  },
+  'school.yearInUse': {
+    en: 'This academic year already has classes or records and can’t be deleted.',
+    uz: 'Bu o‘quv yilida sinflar yoki yozuvlar bor, uni o‘chirib bo‘lmaydi.',
+    ru: 'В этом учебном году уже есть классы или записи, его нельзя удалить.',
+  },
+  'school.yearClosed': {
+    en: 'This academic year is closed; its records can’t be changed.',
+    uz: 'Bu o‘quv yili yopilgan, yozuvlarini o‘zgartirib bo‘lmaydi.',
+    ru: 'Этот учебный год закрыт, его записи нельзя изменить.',
+  },
+  'school.periodDates': {
+    en: 'A period must end on or after its start date.',
+    uz: 'Davr boshlanish sanasidan oldin tugashi mumkin emas.',
+    ru: 'Период не может заканчиваться раньше начала.',
+  },
+  'school.periodDatesOutsideYear': {
+    en: 'Period dates must fall within the academic year.',
+    uz: 'Davr sanalari o‘quv yili ichida bo‘lishi kerak.',
+    ru: 'Даты периода должны быть в пределах учебного года.',
+  },
+  'school.periodLocked': {
+    en: 'This grading period is locked. An administrator must unlock it first.',
+    uz: 'Bu baholash davri qulflangan. Avval administrator uni ochishi kerak.',
+    ru: 'Этот период закрыт. Сначала администратор должен его открыть.',
+  },
+  'school.classExists': {
+    en: 'That class already exists in this academic year.',
+    uz: 'Bu sinf ushbu o‘quv yilida allaqachon mavjud.',
+    ru: 'Такой класс в этом учебном году уже есть.',
+  },
+  'school.classInUse': {
+    en: 'This class has students, lessons or grades and can’t be deleted.',
+    uz: 'Bu sinfda o‘quvchilar, darslar yoki baholar bor, uni o‘chirib bo‘lmaydi.',
+    ru: 'В этом классе есть ученики, уроки или оценки, его нельзя удалить.',
+  },
+  'school.gradeLevelRange': {
+    en: 'The grade must be between 1 and 12.',
+    uz: 'Sinf darajasi 1 dan 12 gacha bo‘lishi kerak.',
+    ru: 'Параллель должна быть от 1 до 12.',
+  },
+  'school.subjectExists': {
+    en: 'A subject with that name already exists.',
+    uz: 'Bu nomdagi fan allaqachon mavjud.',
+    ru: 'Предмет с таким названием уже существует.',
+  },
+  'school.subjectInUse': {
+    en: 'This subject is used by the curriculum, timetable or grades — archive it instead.',
+    uz: 'Bu fan o‘quv reja, jadval yoki baholarda ishlatilgan — uni arxivlang.',
+    ru: 'Этот предмет используется в плане, расписании или оценках — отправьте его в архив.',
+  },
+  'school.curriculumExists': {
+    en: 'This subject is already in the curriculum for that grade.',
+    uz: 'Bu fan ushbu sinf darajasining o‘quv rejasida allaqachon bor.',
+    ru: 'Этот предмет уже есть в учебном плане этой параллели.',
+  },
+  'school.weeklyHoursRange': {
+    en: 'Weekly hours must be between 1 and 40.',
+    uz: 'Haftalik soat 1 dan 40 gacha bo‘lishi kerak.',
+    ru: 'Часов в неделю должно быть от 1 до 40.',
+  },
+  'school.subjectRequired': {
+    en: 'Choose a subject or type a new one.',
+    uz: 'Fanni tanlang yoki yangisini kiriting.',
+    ru: 'Выберите предмет или введите новый.',
+  },
+  'school.classWrongGrade': {
+    en: 'Class {class} is not in grade {grade} of this academic year.',
+    uz: '{class} sinfi bu o‘quv yilining {grade}-sinf darajasida emas.',
+    ru: 'Класс {class} не относится к {grade}-й параллели этого учебного года.',
+  },
+  'school.copySameYear': {
+    en: 'Choose two different academic years.',
+    uz: 'Ikki xil o‘quv yilini tanlang.',
+    ru: 'Выберите два разных учебных года.',
+  },
+  'school.slotNumberTaken': {
+    en: 'That lesson number already has a time.',
+    uz: 'Bu dars raqamiga vaqt allaqachon belgilangan.',
+    ru: 'Для урока с этим номером время уже задано.',
+  },
+  'school.slotTimeOrder': {
+    en: 'A lesson must end after it starts.',
+    uz: 'Dars boshlanganidan keyin tugashi kerak.',
+    ru: 'Урок должен заканчиваться позже начала.',
+  },
+  'school.slotOverlap': {
+    en: 'This time overlaps lesson {number} ({start}–{end}).',
+    uz: 'Bu vaqt {number}-dars ({start}–{end}) bilan ustma-ust tushadi.',
+    ru: 'Это время пересекается с уроком {number} ({start}–{end}).',
+  },
+  'school.slotInUse': {
+    en: 'This time slot is used in the timetable and can’t be deleted.',
+    uz: 'Bu vaqt jadvalda ishlatilgan, uni o‘chirib bo‘lmaydi.',
+    ru: 'Это время используется в расписании, его нельзя удалить.',
+  },
+  'school.dayNotWorking': {
+    en: 'That day is not one of the school’s working days.',
+    uz: 'Bu kun maktabning ish kunlariga kirmaydi.',
+    ru: 'Этот день не входит в рабочие дни школы.',
+  },
+  'school.subjectNotInClass': {
+    en: '{subject} is not in the curriculum of {class}. Add it in Curriculum first.',
+    uz: '{subject} {class} sinfining o‘quv rejasida yo‘q. Avval uni O‘quv rejaga qo‘shing.',
+    ru: 'Предмета «{subject}» нет в учебном плане {class}. Сначала добавьте его в учебный план.',
+  },
+  'school.classSlotTaken': {
+    en: '{class} already has {subject} at this time.',
+    uz: '{class} sinfida bu vaqtda allaqachon {subject} darsi bor.',
+    ru: 'У {class} в это время уже стоит «{subject}».',
+  },
+  'school.classSlotTakenGeneric': {
+    en: 'This class already has a lesson at this time.',
+    uz: 'Bu sinfda bu vaqtda allaqachon dars bor.',
+    ru: 'У этого класса в это время уже есть урок.',
+  },
+  'school.teacherSlotTaken': {
+    en: '{teacher} already teaches {class} at this time.',
+    uz: '{teacher} bu vaqtda {class} sinfida dars o‘tadi.',
+    ru: '{teacher} в это время уже ведёт урок в {class}.',
+  },
+  'school.teacherSlotTakenGeneric': {
+    en: 'This teacher already has a lesson at this time.',
+    uz: 'Bu o‘qituvchining bu vaqtda darsi bor.',
+    ru: 'У этого преподавателя в это время уже есть урок.',
+  },
+  'school.alreadyInClass': {
+    en: '{student} is already in class {class} this academic year.',
+    uz: '{student} bu o‘quv yilida allaqachon {class} sinfida.',
+    ru: '{student} в этом учебном году уже в классе {class}.',
+  },
+  'school.alreadyInClassGeneric': {
+    en: 'This student is already in a class this academic year.',
+    uz: 'Bu o‘quvchi bu o‘quv yilida allaqachon sinfda.',
+    ru: 'Этот ученик в этом учебном году уже в классе.',
+  },
+  'school.notInClass': {
+    en: 'This student is not in that class.',
+    uz: 'Bu o‘quvchi o‘sha sinfda emas.',
+    ru: 'Этого ученика нет в этом классе.',
+  },
+  'school.transferSameClass': {
+    en: 'The student is already in that class.',
+    uz: 'O‘quvchi allaqachon o‘sha sinfda.',
+    ru: 'Ученик уже в этом классе.',
+  },
+  'school.transferOtherYear': {
+    en: 'A student can only be moved to a class of the same academic year.',
+    uz: 'O‘quvchini faqat shu o‘quv yilidagi sinfga o‘tkazish mumkin.',
+    ru: 'Ученика можно перевести только в класс того же учебного года.',
+  },
+  'school.dateBeforeStart': {
+    en: 'The date can’t be before the student joined the class ({date}).',
+    uz: 'Sana o‘quvchi sinfga qo‘shilgan kundan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Дата не может быть раньше зачисления ученика в класс ({date}).',
+  },
+  'school.studentNotActive': {
+    en: '{student} is not an active student.',
+    uz: '{student} faol o‘quvchi emas.',
+    ru: '{student} не является активным учеником.',
+  },
+  'school.studentHasHistory': {
+    en: 'This student has academic records and can’t be deleted. Use “Remove from school” instead.',
+    uz: 'Bu o‘quvchining o‘quv yozuvlari bor, uni o‘chirib bo‘lmaydi. Buning o‘rniga «Maktabdan chiqarish»dan foydalaning.',
+    ru: 'У этого ученика есть учебные записи, его нельзя удалить. Используйте «Отчислить из школы».',
+  },
+  'school.gradeRange': {
+    en: 'Grades go from 1 to 5.',
+    uz: 'Baholar 1 dan 5 gacha bo‘ladi.',
+    ru: 'Оценки ставятся от 1 до 5.',
+  },
+  'school.gradeDateOutsidePeriod': {
+    en: 'The date must fall within {period} ({start} – {end}).',
+    uz: 'Sana {period} ({start} – {end}) ichida bo‘lishi kerak.',
+    ru: 'Дата должна попадать в период {period} ({start} – {end}).',
+  },
+  'school.studentNotInClassOnDate': {
+    en: 'This student was not in the class on that date.',
+    uz: 'Bu o‘quvchi o‘sha sanada sinfda bo‘lmagan.',
+    ru: 'В эту дату ученика не было в этом классе.',
+  },
+  'school.notYourClass': {
+    en: 'You can only work with the classes and subjects assigned to you.',
+    uz: 'Siz faqat o‘zingizga biriktirilgan sinf va fanlar bilan ishlay olasiz.',
+    ru: 'Вы можете работать только со своими классами и предметами.',
+  },
+  'school.noTeacherProfile': {
+    en: 'This account isn’t linked to a teacher.',
+    uz: 'Bu hisob biror o‘qituvchiga bog‘lanmagan.',
+    ru: 'Эта учётная запись не привязана к преподавателю.',
+  },
+  'school.teacherHasLogin': {
+    en: 'This teacher already has a login.',
+    uz: 'Bu o‘qituvchining hisobi allaqachon bor.',
+    ru: 'У этого преподавателя уже есть учётная запись.',
+  },
+  'school.teacherNoLogin': {
+    en: 'This teacher has no login yet.',
+    uz: 'Bu o‘qituvchining hali hisobi yo‘q.',
+    ru: 'У этого преподавателя ещё нет учётной записи.',
+  },
+  'school.teacherNeedsPhone': {
+    en: 'Add the teacher’s phone number first — it becomes their login.',
+    uz: 'Avval o‘qituvchining telefon raqamini kiriting — u login bo‘ladi.',
+    ru: 'Сначала укажите телефон преподавателя — он станет логином.',
+  },
+  'school.transcriptNoClass': {
+    en: 'This student has no class in that academic year.',
+    uz: 'Bu o‘quvchining o‘sha o‘quv yilida sinfi yo‘q.',
+    ru: 'У этого ученика нет класса в этом учебном году.',
+  },
+  'school.periodOtherYear': {
+    en: 'That period belongs to a different academic year.',
+    uz: 'Bu davr boshqa o‘quv yiliga tegishli.',
+    ru: 'Этот период относится к другому учебному году.',
+  },
+
+  // ── Attendance & lesson sessions ──────────────────────────────────
+  'school.lessonTypeExists': {
+    en: 'There is already a lesson type with that name.',
+    uz: 'Bunday nomli dars turi allaqachon bor.',
+    ru: 'Тип урока с таким названием уже есть.',
+  },
+  'school.lessonTypeBuiltin': {
+    en: 'A built-in lesson type can be renamed or hidden, but not deleted.',
+    uz: 'Tizimdagi dars turini nomini o‘zgartirish yoki yashirish mumkin, lekin o‘chirib bo‘lmaydi.',
+    ru: 'Встроенный тип урока можно переименовать или скрыть, но не удалить.',
+  },
+  'school.lessonTypeInUse': {
+    en: 'This lesson type is used by the curriculum or by existing grades.',
+    uz: 'Bu dars turi o‘quv reja yoki mavjud baholarda ishlatilgan.',
+    ru: 'Этот тип урока используется в учебном плане или в оценках.',
+  },
+  'school.sessionDateWrongDay': {
+    en: 'This lesson is not on the timetable for that day.',
+    uz: 'Bu dars o‘sha kunning jadvalida yo‘q.',
+    ru: 'Этого урока нет в расписании на этот день.',
+  },
+  'school.sessionDateOutsideYear': {
+    en: 'That date is outside the academic year.',
+    uz: 'Bu sana o‘quv yilidan tashqarida.',
+    ru: 'Эта дата вне учебного года.',
+  },
+  'school.sessionFuture': {
+    en: 'A lesson can be opened from its own date onwards, not before.',
+    uz: 'Darsni faqat o‘z sanasidan boshlab ochish mumkin.',
+    ru: 'Урок можно открыть не раньше его даты.',
+  },
+  'school.sessionCancelled': {
+    en: 'This lesson is cancelled. Reopen it before recording anything.',
+    uz: 'Bu dars bekor qilingan. Yozuv kiritishdan avval uni qayta oching.',
+    ru: 'Урок отменён. Чтобы вносить данные, сначала верните его.',
+  },
+  'school.attendanceStudentNotInClass': {
+    en: 'Attendance can only be taken for students in the class on that date.',
+    uz: 'Davomat faqat o‘sha sanada sinfda bo‘lgan o‘quvchilar uchun olinadi.',
+    ru: 'Посещаемость отмечается только для учеников класса на эту дату.',
+  },
+  'school.dateRangeTooWide': {
+    en: 'Choose a shorter range — at most {days} days at a time.',
+    uz: 'Qisqaroq oraliq tanlang — ko‘pi bilan {days} kun.',
+    ru: 'Выберите период короче — не более {days} дней.',
+  },
+  'school.dateRangeOrder': {
+    en: 'The end date cannot be before the start date.',
+    uz: 'Tugash sanasi boshlanish sanasidan oldin bo‘la olmaydi.',
+    ru: 'Дата окончания не может быть раньше даты начала.',
+  },
+  'school.roomTaken': {
+    en: 'Room {room} is also used by {class} at this time.',
+    uz: '{room} xonasi shu vaqtda {class} tomonidan ham band.',
+    ru: 'Кабинет {room} в это время занят классом {class}.',
+  },
+
+  // ── Rooms and cameras ──────────────────────────────────────
+  'notFound.room': {
+    en: 'Room not found.',
+    uz: 'Xona topilmadi.',
+    ru: 'Кабинет не найден.',
+  },
+  'room.nameExists': {
+    en: 'A room with that name already exists.',
+    uz: 'Bu nomdagi xona allaqachon mavjud.',
+    ru: 'Кабинет с таким названием уже существует.',
+  },
+  'room.inUse': {
+    en: 'This room is used by a group’s schedule and can’t be deleted. Remove it from those lessons first.',
+    uz: 'Bu xona guruh jadvalida ishlatilyapti, uni o‘chirib bo‘lmaydi. Avval o‘sha darslardan olib tashlang.',
+    ru: 'Этот кабинет используется в расписании группы и не может быть удалён. Сначала уберите его из этих занятий.',
+  },
+  'camera.notConfigured': {
+    en: 'This room has no camera yet.',
+    uz: 'Bu xonada hali kamera yo‘q.',
+    ru: 'В этом кабинете ещё нет камеры.',
+  },
+  'camera.gatewayMissing': {
+    en: 'Video is not set up on this server yet.',
+    uz: 'Bu serverda video hali sozlanmagan.',
+    ru: 'Видео на этом сервере ещё не настроено.',
+  },
+  'camera.badSource': {
+    en: 'The camera address must start with rtsp://, rtsps://, http:// or https://.',
+    uz: 'Kamera manzili rtsp://, rtsps://, http:// yoki https:// bilan boshlanishi kerak.',
+    ru: 'Адрес камеры должен начинаться с rtsp://, rtsps://, http:// или https://.',
+  },
+  'session.overlap': {
+    en: 'Two of this group’s lessons overlap on the same day.',
+    uz: 'Bu guruhning ikki darsi bir kunda ustma-ust tushyapti.',
+    ru: 'Два занятия этой группы пересекаются в один день.',
+  },
+  'session.times': {
+    en: 'A lesson must end after it starts.',
+    uz: 'Dars boshlanganidan keyin tugashi kerak.',
+    ru: 'Занятие должно заканчиваться позже начала.',
+  },
+
+  // ── SMS ──────────────────────────────────────────────────────────────────
+  // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
+  // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which
+  // cuts a segment from 160 characters to 70. Russian cannot avoid that; the
+  // other two can.
+  'sms.approved': {
+    en: 'Your {org} account is ready. Sign in at eduway.uz with {phone} and the password {password}',
+    uz: '{org} hisobingiz tayyor. eduway.uz saytiga {phone} raqami va {password} paroli bilan kiring',
+    ru: 'Ваш аккаунт {org} готов. Войдите на eduway.uz: логин {phone}, пароль {password}',
+  },
+} as const satisfies Record<string, Record<Language, string>>;
+
+export type MessageKey = keyof typeof MESSAGES;

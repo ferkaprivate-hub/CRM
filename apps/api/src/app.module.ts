@@ -21,6 +21,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { SmsModule } from './modules/integrations/sms/sms.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { CoursesModule } from './modules/courses/courses.module';
+import { CamerasModule } from './modules/cameras/cameras.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DebtorsModule } from './modules/debtors/debtors.module';
 import { FinanceModule } from './modules/finance/finance.module';
@@ -34,8 +35,10 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { StudentsModule } from './modules/students/students.module';
 import { TeachersModule } from './modules/teachers/teachers.module';
+import { SchoolModule } from './modules/school/school.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProbeModule } from './modules/probe/probe.module';
+import { AccessGuard } from './common/guards/access.guard';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -58,6 +61,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     TeachersModule,
     StudentsModule,
     CoursesModule,
+    CamerasModule,
     EnrollmentsModule,
     DiscountsModule,
     ExpensesModule,
@@ -70,6 +74,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     ActivityModule,
     VisitsModule,
     ChatModule,
+    SchoolModule,
     ...(isProduction ? [] : [ProbeModule]),
   ],
   providers: [
@@ -81,6 +86,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     //  3. CsrfGuard  — only meaningful once we know there is a session to abuse.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     // Order matters: TransactionInterceptor is outermost, so it opens the

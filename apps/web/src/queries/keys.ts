@@ -30,6 +30,14 @@ export const qk = {
     all: ['offices'] as const,
     list: (filters: Record<string, unknown>) => ['offices', 'list', filters] as const,
   },
+  rooms: {
+    all: ['rooms'] as const,
+    list: (filters: Record<string, unknown>) => ['rooms', 'list', filters] as const,
+  },
+  cameras: {
+    all: ['cameras'] as const,
+    live: ['cameras', 'live'] as const,
+  },
   staff: {
     all: ['staff'] as const,
     list: (filters: Record<string, unknown>) => ['staff', 'list', filters] as const,
@@ -78,6 +86,38 @@ export const qk = {
     all: ['chat'] as const,
     messages: (threadId: string) => ['chat', 'messages', threadId] as const,
   },
+  /**
+   * Private-school data. Everything sits under one prefix on purpose: a class
+   * change moves members, subjects, the timetable and the journal together, so
+   * invalidating `['school']` is the honest refresh — see SCHOOL_KEYS.
+   */
+  school: {
+    all: ['school'] as const,
+    years: ['school', 'years'] as const,
+    slots: ['school', 'slots'] as const,
+    settings: ['school', 'settings'] as const,
+    subjects: (filters: Record<string, unknown>) => ['school', 'subjects', filters] as const,
+    classes: (filters: Record<string, unknown>) => ['school', 'classes', filters] as const,
+    schoolClass: (id: string) => ['school', 'class', id] as const,
+    members: (id: string) => ['school', 'members', id] as const,
+    classSubjects: (id: string) => ['school', 'classSubjects', id] as const,
+    curriculum: (filters: Record<string, unknown>) => ['school', 'curriculum', filters] as const,
+    lessons: (filters: Record<string, unknown>) => ['school', 'lessons', filters] as const,
+    home: ['school', 'home'] as const,
+    journal: (filters: Record<string, unknown>) => ['school', 'journal', filters] as const,
+    yearJournal: (filters: Record<string, unknown>) => ['school', 'yearJournal', filters] as const,
+    academic: (studentId: string) => ['school', 'academic', studentId] as const,
+    lessonTypes: (filters: Record<string, unknown>) => ['school', 'lessonTypes', filters] as const,
+    sessions: (filters: Record<string, unknown>) => ['school', 'sessions', filters] as const,
+    session: (id: string) => ['school', 'session', id] as const,
+    monitoring: (date: string) => ['school', 'monitoring', date] as const,
+    attendanceReport: (filters: Record<string, unknown>) => ['school', 'attendanceReport', filters] as const,
+    gradeReport: (filters: Record<string, unknown>) => ['school', 'gradeReport', filters] as const,
+    studentAttendance: (studentId: string, filters: Record<string, unknown>) =>
+      ['school', 'studentAttendance', studentId, filters] as const,
+    transcripts: (studentId: string) => ['school', 'transcripts', studentId] as const,
+    transcript: (id: string) => ['school', 'transcript', id] as const,
+  },
   admin: {
     all: ['admin'] as const,
     stats: ['admin', 'stats'] as const,
@@ -93,6 +133,12 @@ export const qk = {
 /**
  * Money and roster data change when a colleague acts, not only when you do, so
  * anything financial is invalidated together.
+ *
+ * Enrolling, withdrawing, changing an individual fee or granting a discount all
+ * rewrite the bill for a student, so `enrollments` belongs here too — and
+ * because a detail view is keyed under its own resource family
+ * (`['students','detail',id]`), invalidating `qk.students.all` refreshes the
+ * open detail panel as well as every list behind it.
  */
 export const FINANCE_KEYS = [
   qk.payments.all,
@@ -100,4 +146,13 @@ export const FINANCE_KEYS = [
   qk.dashboard.all,
   qk.students.all,
   qk.courses.all,
+  qk.enrollments.all,
+  qk.studentDiscounts.all,
 ];
+
+/**
+ * Every school write refreshes all school data plus the student and teacher
+ * lists: a transfer changes a student's status, a teacher login changes the
+ * teachers table.
+ */
+export const SCHOOL_KEYS = [qk.school.all, qk.students.all, qk.teachers.all];

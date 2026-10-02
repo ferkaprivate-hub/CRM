@@ -28,19 +28,19 @@ export class CoursesController {
 
   @Post()
   @AuditLog({ entityType: 'course', action: 'create', describe: describe('Created') })
-  create(@Body() dto: CreateCourseDto) {
-    return this.service.create(dto);
+  async create(@Body() dto: CreateCourseDto) {
+    return toCourseDto(await this.service.createWithSessions(dto));
   }
 
   @Patch(':id')
   @AuditLog({ entityType: 'course', action: 'update', describe: describe('Updated') })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCourseDto) {
-    return this.service.update(id, dto);
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCourseDto) {
+    return toCourseDto(await this.service.updateWithSessions(id, dto));
   }
 
   @Delete(':id')
   @AuditLog({ entityType: 'course', action: 'delete', describe: describe('Deleted') })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    return toCourseDto(await this.service.remove(id));
   }
 }

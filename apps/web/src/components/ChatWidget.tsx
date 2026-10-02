@@ -3,6 +3,7 @@ import { MessageCircle, X, Send, Loader2, Headphones } from 'lucide-react';
 import { chatApi } from '@/api/resources';
 import { useSocket } from '@/lib/socket';
 import { useAuth } from '@/lib/auth';
+import { useI18n } from '@/i18n';
 
 interface ChatMessage {
   id: string;
@@ -29,6 +30,7 @@ interface ChatWidgetProps {
 
 export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetProps) {
   const { user: profile, organization } = useAuth();
+  const { t } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = (v: boolean) => {
@@ -116,7 +118,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
       await chatApi.send(newThreadId, text);
     } catch {
       setInput(text);
-      setMessages([{ id: 'err', sender: 'bot', text: 'Failed to send. Please try again.', createdAt: new Date().toISOString() }]);
+      setMessages([{ id: 'err', sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
     }
     setLoading(false);
   };
@@ -133,7 +135,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     try {
       await chatApi.send(threadId, text);
     } catch {
-      setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: 'Failed to send. Please try again.', createdAt: new Date().toISOString() }]);
+      setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
     }
     setSending(false);
   };
@@ -181,8 +183,8 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
                 <Headphones size={18} />
               </div>
               <div>
-                <p className="text-sm font-semibold">Support Chat</p>
-                <p className="text-xs text-sky-100">We typically reply quickly</p>
+                <p className="text-sm font-semibold">{t.chat.title}</p>
+                <p className="text-xs text-sky-100">{t.chat.subtitle}</p>
               </div>
             </div>
             <button onClick={() => { setOpen(false); }} className="rounded-lg p-1.5 transition hover:bg-white/10">
@@ -195,14 +197,14 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
             {!hasThread ? (
               <div className="flex flex-1 flex-col justify-end bg-slate-50 p-4">
                 <div className="mb-3 rounded-xl border border-sky-100 bg-white p-3 text-xs text-slate-600">
-                  <p className="font-medium text-slate-900">Tell us what you need help with.</p>
-                  <p className="mt-1">Your account details will be sent automatically.</p>
+                  <p className="font-medium text-slate-900">{t.chat.introTitle}</p>
+                  <p className="mt-1">{t.chat.introBody}</p>
                 </div>
                 <div className="rounded-2xl border border-slate-300 bg-white p-2 shadow-sm focus-within:border-sky-500 focus-within:ring-1 focus-within:ring-sky-500">
                   <textarea
                     autoFocus
                     rows={4}
-                    placeholder="Type your message..."
+                    placeholder={t.chat.placeholder}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); startChat(); } }}
@@ -213,13 +215,13 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
                       onClick={startChat}
                       disabled={loading || !input.trim()}
                       className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-600 text-white transition hover:bg-sky-700 disabled:opacity-50"
-                      aria-label="Send message"
+                      aria-label={t.chat.send}
                     >
                       {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                     </button>
                   </div>
                 </div>
-                <p className="mt-2 text-center text-[11px] text-slate-400">Press Enter to send. Use Shift + Enter for a new line.</p>
+                <p className="mt-2 text-center text-[11px] text-slate-400">{t.chat.hint}</p>
               </div>
             ) : (
               <>
@@ -256,7 +258,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
-                      placeholder="Describe your problem..."
+                      placeholder={t.chat.replyPlaceholder}
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') sendMessage(); }}

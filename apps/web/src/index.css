@@ -1,3 +1,17 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Printing a timetable or a Tabel should put the document on the paper, not the
+ * application around it. Anything chrome-like carries `data-print-hide`.
+ */
+@media print {
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+}

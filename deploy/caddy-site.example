@@ -1,0 +1,44 @@
+# Serverdagi MARKAZIY Caddyfile'ga QO'LDA qo'shiladigan bloklar.
+# Bu fayl repoda faqat hujjat sifatida turadi — hech qaysi Caddy uni o'qimaydi.
+#
+# 1. Domenlarni o'zingiznikiga almashtiring.
+# 2. Bloklarni serverdagi markaziy Caddyfile'ga ko'chiring.
+# 3. Har ikki domen uchun DNS A-yozuvi shu server IP'siga qaratilganini tekshiring
+#    (Caddy hal bo'lmaydigan nom uchun sertifikat ololmaydi).
+# 4. `caddy reload`.
+#
+# Markaziy Caddy konteyneri `caddy_net` tarmog'ida bo'lishi SHART, aks holda
+# quyidagi nomlar hal bo'lmaydi.
+#
+# Path KESILMAYDI: API'ning o'zi `/api/...` kutadi (apps/api/src/main.ts:32 —
+# setGlobalPrefix('api')), shuning uchun handle_path yoki uri strip_prefix kerak emas.
+#
+# Websocket uchun alohida sozlama yo'q: reverse_proxy Upgrade sarlavhasini o'zi
+# hal qiladi, ya'ni /socket.io/* shundoq ishlaydi.
+
+eduway.uz {
+	@api path /api/* /socket.io/*
+	handle @api {
+		# API javoblari siqilmagan holda keladi — NestJS'da compression yo'q.
+		# Statik tomonda `encode` ATAYLAB yo'q: web konteyneridagi nginx allaqachon
+		# gzip qiladi va handle bloklari o'zaro istisno, ya'ni ikki marta siqilmaydi.
+		encode zstd gzip
+		reverse_proxy eduway-api-prod:3000
+	}
+
+	handle {
+		reverse_proxy eduway-web-prod:80
+	}
+}
+
+test.eduway.uz {
+	@api path /api/* /socket.io/*
+	handle @api {
+		encode zstd gzip
+		reverse_proxy eduway-api-test:3000
+	}
+
+	handle {
+		reverse_proxy eduway-web-test:80
+	}
+}

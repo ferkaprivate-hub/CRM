@@ -8,10 +8,27 @@
  * the migration runner.
  */
 import { ActionLog } from './action-log.entity';
+import { AcademicYear } from './academic-year.entity';
+import { Attendance } from './attendance.entity';
+import { ClassSubjectAssignment } from './class-subject-assignment.entity';
+import { CurriculumItem } from './curriculum-item.entity';
+import { FinalGrade } from './final-grade.entity';
+import { Grade } from './grade.entity';
+import { GradingPeriod } from './grading-period.entity';
+import { Lesson } from './lesson.entity';
+import { LessonSession } from './lesson-session.entity';
+import { LessonType } from './lesson-type.entity';
+import { SchoolClass } from './school-class.entity';
+import { StudentClassHistory } from './student-class-history.entity';
+import { StudentExit } from './student-exit.entity';
+import { Subject } from './subject.entity';
+import { TimeSlot } from './time-slot.entity';
+import { Transcript } from './transcript.entity';
 import { Admin } from './admin.entity';
 import { ChatMessage } from './chat-message.entity';
 import { ChatThread } from './chat-thread.entity';
 import { Course } from './course.entity';
+import { CourseSession } from './course-session.entity';
 import { Discount } from './discount.entity';
 import { Enrollment } from './enrollment.entity';
 import { Expense } from './expense.entity';
@@ -22,6 +39,7 @@ import { PageVisit } from './page-visit.entity';
 import { Payment } from './payment.entity';
 import { RefreshToken } from './refresh-token.entity';
 import { RegistrationRequest } from './registration-request.entity';
+import { Room } from './room.entity';
 import { Settings } from './settings.entity';
 import { Student } from './student.entity';
 import { StudentDiscount } from './student-discount.entity';
@@ -32,10 +50,27 @@ import { User } from './user.entity';
 export * from './base.entity';
 export {
   ActionLog,
+  AcademicYear,
+  Attendance,
+  ClassSubjectAssignment,
+  CurriculumItem,
+  FinalGrade,
+  Grade,
+  GradingPeriod,
+  Lesson,
+  LessonSession,
+  LessonType,
+  SchoolClass,
+  StudentClassHistory,
+  StudentExit,
+  Subject,
+  TimeSlot,
+  Transcript,
   Admin,
   ChatMessage,
   ChatThread,
   Course,
+  CourseSession,
   Discount,
   Enrollment,
   Expense,
@@ -46,6 +81,7 @@ export {
   Payment,
   RefreshToken,
   RegistrationRequest,
+  Room,
   Settings,
   Student,
   StudentDiscount,
@@ -56,10 +92,27 @@ export {
 
 export const entities = [
   ActionLog,
+  AcademicYear,
+  Attendance,
+  ClassSubjectAssignment,
+  CurriculumItem,
+  FinalGrade,
+  Grade,
+  GradingPeriod,
+  Lesson,
+  LessonSession,
+  LessonType,
+  SchoolClass,
+  StudentClassHistory,
+  StudentExit,
+  Subject,
+  TimeSlot,
+  Transcript,
   Admin,
   ChatMessage,
   ChatThread,
   Course,
+  CourseSession,
   Discount,
   Enrollment,
   Expense,
@@ -70,6 +123,7 @@ export const entities = [
   Payment,
   RefreshToken,
   RegistrationRequest,
+  Room,
   Settings,
   Student,
   StudentDiscount,

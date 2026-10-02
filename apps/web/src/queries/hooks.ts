@@ -5,10 +5,11 @@ import {
   useQueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   activityApi,
   adminApi,
+  camerasApi,
   coursesApi,
   discountsApi,
   enrollmentsApi,
@@ -17,6 +18,7 @@ import {
   notificationsApi,
   officesApi,
   paymentsApi,
+  roomsApi,
   searchApi,
   settingsApi,
   staffApi,
@@ -53,8 +55,36 @@ const listOptions = {
 export const useStudents = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.students.list(params), queryFn: () => studentsApi.list(params), ...listOptions });
 
-export const useStudent = (id: string | null) =>
-  useQuery({ queryKey: qk.students.detail(id ?? ''), queryFn: () => studentsApi.get(id!), enabled: Boolean(id) });
+/**
+ * Everything the student detail panel shows, as ONE cache entry.
+ *
+ * Keyed under the students family on purpose: `invalidateQueries(['students'])`
+ * — which every student write already does — refreshes the open panel too. Held
+ * as local `useState` (as this was before), the panel kept showing the values it
+ * loaded on mount, so editing a student in the list modal appeared to do nothing
+ * until the page was reloaded by hand.
+ */
+export const useStudentDetail = (id: string | null) =>
+  useQuery({
+    queryKey: qk.students.detail(id ?? ''),
+    queryFn: async () => {
+      const [student, enrollments, payments, logs, studentDiscounts] = await Promise.all([
+        studentsApi.get(id!),
+        enrollmentsApi.list({ studentId: id!, pageSize: 100 }),
+        paymentsApi.list({ studentId: id!, pageSize: 200 }),
+        activityApi.list({ entityType: 'student', entityId: id! }),
+        studentDiscountsApi.list({ studentId: id!, pageSize: 100 }),
+      ]);
+      return {
+        student,
+        enrollments: enrollments.items,
+        payments: payments.items,
+        logs: logs.items,
+        studentDiscounts: studentDiscounts.items,
+      };
+    },
+    enabled: Boolean(id),
+  });
 
 export const useTeachers = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.teachers.list(params), queryFn: () => teachersApi.list(params), ...listOptions });
@@ -62,11 +92,51 @@ export const useTeachers = (params: ListParams = {}) =>
 export const useCourses = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.courses.list(params), queryFn: () => coursesApi.list(params), ...listOptions });
 
-export const useCourse = (id: string | null) =>
-  useQuery({ queryKey: qk.courses.detail(id ?? ''), queryFn: () => coursesApi.get(id!), enabled: Boolean(id) });
+/** The group detail panel's data, as one cache entry. See `useStudentDetail`. */
+export const useCourseDetail = (id: string | null) =>
+  useQuery({
+    queryKey: qk.courses.detail(id ?? ''),
+    queryFn: async () => {
+      const [course, enrollments, payments, logs, studentDiscounts] = await Promise.all([
+        coursesApi.get(id!),
+        enrollmentsApi.list({ courseId: id!, pageSize: 200 }),
+        paymentsApi.list({ courseId: id!, pageSize: 200 }),
+        activityApi.list({ entityType: 'course', entityId: id! }),
+        studentDiscountsApi.list({ courseId: id!, pageSize: 200 }),
+      ]);
+      return {
+        course,
+        enrollments: enrollments.items,
+        payments: payments.items,
+        logs: logs.items,
+        studentDiscounts: studentDiscounts.items,
+      };
+    },
+    enabled: Boolean(id),
+  });
 
 export const useOffices = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.offices.list(params), queryFn: () => officesApi.list(params), ...listOptions });
+
+export const useRooms = (params: ListParams = {}) =>
+  useQuery({ queryKey: qk.rooms.list(params), queryFn: () => roomsApi.list(params), ...listOptions });
+
+/**
+ * What is in each room right now.
+ *
+ * Polled rather than computed in the browser: which lesson is live depends on
+ * the organization's clock, and a laptop with the wrong time — or simply left
+ * open since yesterday — would put the camera button on the wrong room. Thirty
+ * seconds is fine for a schedule measured in forty-five-minute lessons.
+ */
+export const useCameraLive = (enabled = true) =>
+  useQuery({
+    queryKey: qk.cameras.live,
+    queryFn: () => camerasApi.live(),
+    enabled,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
 
 export const useStaff = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.staff.list(params), queryFn: () => staffApi.list(params), ...listOptions });
@@ -153,6 +223,23 @@ export const useTelegramSettings = () =>
   useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegram });
 
 // ── Mutations ───────────────────────────────────────────────────────────────
+
+/**
+ * Refetch whole key families after a write.
+ *
+ * Every page grew its own `refresh()`, and most named too few families — a
+ * payment refreshed the payments list but not debtors or the dashboard, so the
+ * screen disagreed with itself until someone reloaded. Pass a module-level
+ * constant (`FINANCE_KEYS`) rather than an inline array, so the returned
+ * callback keeps a stable identity.
+ */
+export function useRefresh(keys: readonly QueryKey[]) {
+  const client = useQueryClient();
+  return useCallback(async () => {
+    await Promise.all(keys.map((key) => client.invalidateQueries({ queryKey: key })));
+  }, [client, keys]);
+}
+
 
 /**
  * A mutation that invalidates the keys it affects.

@@ -10,7 +10,8 @@
  * a `<select>`, a migration seed) can iterate the same source of truth.
  */
 
-export const STUDENT_STATUSES = ['active', 'inactive', 'graduated'] as const;
+/** `transferred` = left for another school; the record is archived, never deleted. */
+export const STUDENT_STATUSES = ['active', 'inactive', 'graduated', 'transferred'] as const;
 export type StudentStatus = (typeof STUDENT_STATUSES)[number];
 
 export const GENDERS = ['male', 'female', 'other'] as const;
@@ -48,10 +49,11 @@ export const REGISTRATION_STATUSES = ['pending', 'approved', 'rejected'] as cons
 export type RegistrationStatus = (typeof REGISTRATION_STATUSES)[number];
 
 /**
- * Stored on every org user but NOT enforced yet — each org member still has
- * full access to their organization, exactly as before the rewrite.
+ * `admin` and `member` both have full access to their organization. `teacher`
+ * exists only in private schools and is enforced server-side: a teacher reaches
+ * only the routes marked for them, and only their own classes and subjects.
  */
-export const USER_ROLES = ['admin', 'member'] as const;
+export const USER_ROLES = ['admin', 'member', 'teacher'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const USER_STATUSES = ['active', 'disabled'] as const;
@@ -86,3 +88,78 @@ export type ChatThreadStatus = (typeof CHAT_THREAD_STATUSES)[number];
  */
 export const ACTOR_TYPES = ['user', 'admin'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
+
+/**
+ * Interface languages. Stored on users, admins and registration requests, where
+ * `null` means "never chosen" and the browser's own language decides. Also sent
+ * as `Accept-Language` on every request so the API answers errors in kind.
+ */
+export const LANGUAGES = ['uz', 'ru', 'en'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export function isLanguage(value: unknown): value is Language {
+  return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
+}
+
+// ── Private schools ─────────────────────────────────────────────────────────
+
+/** How an academic year is split into grading periods; chosen per year. */
+export const PERIOD_TYPES = ['quarter', 'semester'] as const;
+export type PeriodType = (typeof PERIOD_TYPES)[number];
+
+export const ACADEMIC_YEAR_STATUSES = ['planned', 'active', 'closed'] as const;
+export type AcademicYearStatus = (typeof ACADEMIC_YEAR_STATUSES)[number];
+
+/**
+ * What kind of lesson a mark belongs to. This is *data*, not a closed set: each
+ * school keeps its own list in Settings and picks one when building the
+ * curriculum. The six below are created for every new school so nobody starts
+ * from an empty list, and they carry a `code` so the interface can translate
+ * them; a school's own additions have no code and show exactly as typed.
+ */
+export const BUILTIN_LESSON_TYPES = [
+  'lesson',
+  'control_work',
+  'practical',
+  'laboratory',
+  'test',
+  'exam',
+] as const;
+export type BuiltinLessonType = (typeof BUILTIN_LESSON_TYPES)[number];
+
+/** The 5-point scale. Marks run 1–5; 1 and 2 are both failing. */
+export const GRADE_MIN = 1;
+export const GRADE_MAX = 5;
+
+/**
+ * Attendance on one lesson. `late` still counts as attended; `excused` is an
+ * absence the school accepted (illness, a family reason) and is reported apart
+ * from an unexcused `absent`.
+ */
+export const ATTENDANCE_STATUSES = ['present', 'absent', 'late', 'excused'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+/**
+ * A lesson that actually happened, on a date. `scheduled` is one the timetable
+ * promises and nobody has opened yet; `cancelled` keeps the record without
+ * expecting attendance or grades.
+ */
+export const LESSON_SESSION_STATUSES = ['scheduled', 'held', 'cancelled'] as const;
+export type LessonSessionStatus = (typeof LESSON_SESSION_STATUSES)[number];
+
+/** ISO weekday numbers: 1 = Monday … 7 = Sunday. */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/** Why a class membership ended. */
+export const CLASS_END_REASONS = ['transfer', 'removed', 'year_end'] as const;
+export type ClassEndReason = (typeof CLASS_END_REASONS)[number];
+
+/**
+ * A student's overall result from their final grades: every final 5 is
+ * excellent, all 4–5 is good, any 3 is satisfactory, any 1 or 2 is
+ * unsatisfactory.
+ * `incomplete` while some subject has no final yet.
+ */
+export const OVERALL_RESULTS = ['excellent', 'good', 'satisfactory', 'unsatisfactory', 'incomplete'] as const;
+export type OverallResult = (typeof OVERALL_RESULTS)[number];

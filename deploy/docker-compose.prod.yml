@@ -1,0 +1,98 @@
+# eduway CRM — PROD stack.
+# Bu fayl va yonidagi .env serverga CI tomonidan yuboriladi.
+# Serverda QO'LDA tahrirlamang — har deployda ustidan yoziladi.
+#
+# Dizayn: docs/superpowers/specs/2026-08-31-monorepo-deploy-rework-design.md
+
+# Uchala servis bir xil log cheklovini ulashadi. Top-level `x-` kaliti compose
+# spetsifikatsiyasida rasman ruxsat etilgan va anchor'ni servis ichiga
+# yashirishdan ko'ra o'qishga qulay.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: crm
+      # Deterministik collation: ORDER BY hamma mashinada bir xil bo'lsin.
+      POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C'
+    command: [postgres, -c, timezone=UTC]
+    # Port ATAYLAB publish qilinmaydi. Hostda allaqachon boshqa Postgres bor,
+    # va bu bazaga faqat api konteyneri `internal` tarmoq orqali kiradi.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d crm']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+  api:
+    image: ${API_IMAGE:?set API_IMAGE}
+    restart: unless-stopped
+    # Sirlar: CI APP_* o'zgaruvchilaridan render qilgan .env.
+    # DB_APP_PASSWORD va DB_ADMIN_PASSWORD ham shu yerdan keladi — Extensions
+    # migration'i crm_app / crm_admin rollarini o'sha parollar bilan yaratadi.
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      # CI o'zgaruvchisi EMAS: `env | grep ^APP_ | sed s/^APP_//` renderi
+      # APP_TIMEZONE ni TIMEZONE ga aylantirib yuborardi.
+      APP_TIMEZONE: Asia/Tashkent
+      # Parol bitta joyda yashasin — URL'lar shu yerda yig'iladi.
+      DATABASE_URL: postgres://crm_app:${DB_APP_PASSWORD:?set DB_APP_PASSWORD}@db:5432/crm
+      DATABASE_ADMIN_URL: postgres://crm_admin:${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD}@db:5432/crm
+      DATABASE_MIGRATION_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/crm
+      # Ichki manzil, sir emas — shuning uchun .env'da emas, shu yerda.
+      CAMERA_GATEWAY_URL: http://camera:1984
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      internal:
+      caddy_net:
+        aliases: [eduway-api-prod]
+    logging: *logging
+
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE}
+    restart: unless-stopped
+    # `internal` ATAYLAB yo'q: web faqat statik fayl beradi, na DB, na API kerak.
+    networks:
+      caddy_net:
+        aliases: [eduway-web-prod]
+    logging: *logging
+
+  # Kameralar shlyuzi: RTSP'ni brauzer o'ynaydigan fragmentli MP4'ga aylantiradi.
+  # `caddy_net`'da ATAYLAB yo'q va port publish qilmaydi — tashqaridan unga yo'l
+  # yo'q. Unga faqat api konteyneri `internal` orqali murojaat qiladi, ya'ni
+  # kameraga kirish huquqi har safar JWT va tashkilot bo'yicha tekshiriladi.
+  camera:
+    image: alexxit/go2rtc:1.9.14
+    restart: unless-stopped
+    # Faqat HTTP API kerak: RTSP va WebRTC tinglovchilari o'chirilgan,
+    # chunki brauzerga video shu API orqali, Nest proksisi bilan boradi.
+    command:
+      - 'go2rtc'
+      - '-c'
+      - '{"api":{"listen":":1984"},"rtsp":{"listen":""},"webrtc":{"listen":""},"srtp":{"listen":""},"log":{"level":"warn"}}'
+    networks: [internal]
+    logging: *logging
+
+networks:
+  internal:
+  caddy_net:
+    external: true
+
+volumes:
+  pgdata:

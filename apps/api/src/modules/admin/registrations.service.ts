@@ -16,6 +16,7 @@ import { RefreshTokenService } from '../auth/refresh-token.service';
 import { DEFAULT_PAYMENT_METHODS } from '../settings/settings.service';
 import { EskizService } from '../integrations/sms/eskiz.service';
 import type { CreateRegistrationDto } from './dto/registration.dto';
+import { msg, translate } from '../../common/i18n';
 
 export interface ApprovalResult {
   organization: Organization;
@@ -49,9 +50,7 @@ export class RegistrationsService {
 
     const pending = await repo.findOne({ where: { phone, status: 'pending' } });
     if (pending) {
-      throw new ConflictException(
-        'A request with that phone number is already awaiting review.',
-      );
+      throw new ConflictException(msg('registration.pendingExists'));
     }
 
     return repo.save(
@@ -61,6 +60,7 @@ export class RegistrationsService {
         phone,
         position: dto.position ?? null,
         orgName: dto.orgName,
+        language: dto.language ?? null,
         status: 'pending',
       }),
     );
@@ -105,12 +105,12 @@ export class RegistrationsService {
         .where('r.id = :id', { id })
         .getOne();
 
-      if (!request) throw new NotFoundException('Registration request not found.');
+      if (!request) throw new NotFoundException(msg('notFound.registration'));
       if (request.status === 'approved') {
-        throw new ConflictException('That request has already been approved.');
+        throw new ConflictException(msg('registration.alreadyApproved'));
       }
       if (request.status === 'rejected') {
-        throw new ConflictException('That request was rejected and cannot be approved.');
+        throw new ConflictException(msg('registration.rejectedCannotApprove'));
       }
 
       // Phone uniqueness spans users and admins; no constraint can cover both.
@@ -120,7 +120,7 @@ export class RegistrationsService {
         manager.getRepository(Admin).findOne({ where: { phone } }),
       ]);
       if (existingUser || existingAdmin) {
-        throw new ConflictException('An account with that phone number already exists.');
+        throw new ConflictException(msg('account.phoneTaken'));
       }
 
       const organization = await manager.getRepository(Organization).save(
@@ -143,6 +143,8 @@ export class RegistrationsService {
           passwordHash: await this.passwords.hash(tempPassword),
           status: 'active',
           mustChangePassword: true,
+          // The person chose this language on the form, so start them in it.
+          language: request.language,
         }),
       );
 
@@ -169,7 +171,13 @@ export class RegistrationsService {
     // ── Post-commit only ──────────────────────────────────────────────────
     const sms = await this.sms.send(
       result.user.phone,
-      `Your ${result.organization.name} account is ready. Sign in at eduway.uz with ${result.user.phone} and the password ${result.tempPassword}`,
+      // Requests filed before the language column existed keep the English
+      // they would have got; every new one carries the form's language.
+      translate(result.request.language ?? 'en', 'sms.approved', {
+        org: result.organization.name,
+        phone: result.user.phone,
+        password: result.tempPassword,
+      }),
     );
 
     await this.ds
@@ -194,9 +202,15 @@ export class RegistrationsService {
         .where('r.id = :id', { id })
         .getOne();
 
-      if (!request) throw new NotFoundException('Registration request not found.');
+      if (!request) throw new NotFoundException(msg('notFound.registration'));
       if (request.status !== 'pending') {
-        throw new ConflictException(`That request has already been ${request.status}.`);
+        throw new ConflictException(
+          msg(
+            request.status === 'approved'
+              ? 'registration.alreadyApproved'
+              : 'registration.alreadyRejected',
+          ),
+        );
       }
 
       await repo.update(id, {

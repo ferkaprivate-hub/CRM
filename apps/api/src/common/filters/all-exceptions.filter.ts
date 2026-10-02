@@ -8,6 +8,13 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { ApiErrorBody, ApiErrorCode, ApiErrorDetail } from '@edu/contracts';
+import {
+  decodeValidationMessage,
+  isLocalizedMessage,
+  languageFromHeader,
+  type MessageKey,
+  translate,
+} from '../i18n';
 import { TenantContext } from '../tenant/tenant-context';
 import { isPostgresError, mapPostgresError } from './pg-error.mapper';
 
@@ -24,6 +31,20 @@ const STATUS_TO_CODE: Record<number, ApiErrorCode> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: 'UPSTREAM_UNAVAILABLE',
 };
 
+/** The sentence to fall back on when a failure carries no translatable key. */
+const CODE_TO_GENERIC: Record<ApiErrorCode, MessageKey> = {
+  VALIDATION_FAILED: 'generic.validation',
+  UNAUTHENTICATED: 'generic.unauthenticated',
+  FORBIDDEN: 'generic.forbidden',
+  NOT_FOUND: 'generic.notFound',
+  CONFLICT: 'generic.conflict',
+  PAYLOAD_TOO_LARGE: 'generic.payloadTooLarge',
+  UNPROCESSABLE: 'generic.unprocessable',
+  RATE_LIMITED: 'generic.rateLimited',
+  UPSTREAM_UNAVAILABLE: 'generic.unavailable',
+  INTERNAL: 'generic.internal',
+};
+
 /**
  * Renders every failure as the single `ApiErrorBody` shape the client knows.
  *
@@ -35,6 +56,13 @@ const STATUS_TO_CODE: Record<number, ApiErrorCode> = {
  *  - Nothing internal escapes in production. Driver details, stack traces and
  *    unrecognised messages are logged with the request id and replaced with a
  *    generic sentence, because a Postgres error carries row values.
+ *
+ * Messages are answered in the caller's language (`Accept-Language`, which the
+ * web client sets to the language on screen). A failure thrown with `msg(key)`
+ * is translated exactly; one without a key — the framework's own, such as the
+ * throttler's — keeps its English text for English readers and falls back to
+ * the status's generic sentence for everyone else, so a Russian screen never
+ * shows an English error.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -48,25 +76,39 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const isProduction = process.env.NODE_ENV === 'production';
     const requestId = this.tenant.requestId ?? (request.headers['x-request-id'] as string) ?? '-';
+    const lang = languageFromHeader(request.headers['accept-language']);
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code: ApiErrorCode = 'INTERNAL';
-    let message = 'Something went wrong.';
+    let message = translate(lang, 'generic.internal');
+    let localized = true;
     let details: ApiErrorDetail[] | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       code = STATUS_TO_CODE[status] ?? 'INTERNAL';
       const payload = exception.getResponse();
+      localized = false;
 
-      if (typeof payload === 'string') {
+      if (isLocalizedMessage(payload)) {
+        message = translate(lang, payload.messageKey, payload.params);
+        localized = true;
+      } else if (typeof payload === 'string') {
         message = payload;
       } else if (payload && typeof payload === 'object') {
         const body = payload as { message?: string | string[]; error?: string };
         if (Array.isArray(body.message)) {
-          // class-validator's default: an array of human sentences.
-          message = 'Some of the submitted values are not valid.';
-          details = body.message.map((m) => ({ message: m }));
+          // class-validator's default: an array of sentences. Ours are keyed
+          // (`i18n:…`) and get translated; its built-in ones stay as details.
+          const keys = body.message.map(decodeValidationMessage);
+          details = body.message.map((m, i) => ({
+            message: keys[i] ? translate(lang, keys[i]) : m,
+          }));
+          // The first sentence we can translate is more useful than a generic
+          // "something is invalid" — the client only shows `message`.
+          const first = keys.find((k): k is MessageKey => k !== null);
+          message = translate(lang, first ?? 'generic.validation');
+          localized = true;
         } else if (typeof body.message === 'string') {
           message = body.message;
         } else if (body.error) {
@@ -78,7 +120,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (mapped) {
         status = mapped.status;
         code = mapped.code;
-        message = mapped.message;
+        message = translate(lang, mapped.messageKey, mapped.params);
       }
       // Logged in full — including `detail`, which is exactly what must not be
       // sent to the client.
@@ -91,11 +133,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const stack = exception instanceof Error ? exception.stack : String(exception);
       this.logger.error(`[${requestId}] ${request.method} ${request.url}\n${stack}`);
       if (isProduction) {
-        message = 'Something went wrong.';
+        message = translate(lang, 'generic.internal');
+        localized = true;
         details = undefined;
       } else if (exception instanceof Error) {
+        // Development only: the raw text is what you need while debugging.
         message = exception.message;
+        localized = true;
       }
+    }
+
+    if (!localized && lang !== 'en') {
+      message = translate(lang, CODE_TO_GENERIC[code]);
     }
 
     const body: ApiErrorBody = { error: { code, message, details, requestId } };

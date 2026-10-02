@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import type { CourseSessionInput } from '@edu/contracts';
 import { coursesApi } from '@/api/resources';
-import { useCourses, useEnrollments, useOffices, useSettings, useTeachers } from '@/queries/hooks';
-import { qk } from '@/queries/keys';
+import { useCourses, useEnrollments, useOffices, useRefresh, useRooms, useSettings, useTeachers } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
-import { BookPlus, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
+import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
+import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
+import { scheduleSummary } from '@/lib/sessions';
 import type { Course, CourseInsert } from '@/types/database';
+import { useI18n } from '@/i18n';
 
 const emptyForm: CourseInsert = {
   name: '',
@@ -31,7 +34,7 @@ interface CoursesProps {
 }
 
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
-  const client = useQueryClient();
+  const { t } = useI18n();
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: enrollmentData } = useEnrollments({ pageSize: 100 });
@@ -40,12 +43,20 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const offices = officeData?.items ?? [];
   const { data: teacherData } = useTeachers({ pageSize: 100 });
   const teachers = teacherData?.items ?? [];
+  const { data: roomData } = useRooms({ pageSize: 100 });
+  const rooms = roomData?.items ?? [];
   const { data: settings } = useSettings();
-  const refresh = () => client.invalidateQueries({ queryKey: qk.courses.all });
+  // A group's monthly fee is the base of every bill on it, so changing one
+  // moves debtors and the dashboard as well as this list.
+  const refresh = useRefresh(FINANCE_KEYS);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
   const [form, setForm] = useState<CourseInsert>(emptyForm);
+  // The schedule is edited beside the form rather than inside it: it is a list,
+  // and `setForm({ ...form, sessions })` on every keystroke of every row reads
+  // far worse than one piece of state that owns the rows.
+  const [sessions, setSessions] = useState<CourseSessionInput[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -62,23 +73,37 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const openAdd = () => {
     setEditing(null);
     setForm(emptyForm);
+    setSessions([]);
     setError(null);
     setModalOpen(true);
   };
 
   const openEdit = (c: Course) => {
     setEditing(c);
+    // Field by field, not `{ ...c }` — see the note in Students.tsx. The row
+    // carries id, teacherName, officeName and createdAt, which the API rejects.
     setForm({
-      ...c,
+      name: c.name,
+      description: c.description ?? '',
+      level: c.level,
+      subject: c.subject ?? null,
+      teacherId: c.teacherId ?? null,
+      schedule: c.schedule ?? '',
+      capacity: c.capacity,
+      monthlyFee: Number(c.monthlyFee),
       startDate: c.startDate ?? '',
       endDate: c.endDate ?? '',
-      description: c.description ?? '',
-      teacherId: c.teacherId ?? null,
-      subject: c.subject ?? null,
-      schedule: c.schedule ?? '',
-      level: c.level,
-      capacity: c.capacity,
+      isActive: c.isActive,
+      officeId: c.officeId,
     });
+    setSessions(
+      c.sessions.map((s) => ({
+        dayOfWeek: s.dayOfWeek,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        roomId: s.roomId,
+      })),
+    );
     setError(null);
     setModalOpen(true);
   };
@@ -88,9 +113,10 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     setSaving(true);
     setError(null);
 
-    const _selectedTeacher = teachers.find((t) => t.id === form.teacherId);
+    const _selectedTeacher = teachers.find((teacher) => teacher.id === form.teacherId);
     const payload = {
       ...form,
+      sessions,
       startDate: form.startDate || null,
       endDate: form.endDate || null,
       description: form.description || null,
@@ -110,14 +136,14 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       setModalOpen(false);
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the group.');
+      setError(err instanceof ApiError ? err.message : t.groups.saveFailed);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (c: Course) => {
-    if (!confirm('Delete this group? Enrollments and payment records linked to it will also be removed.')) return;
+    if (!confirm(t.groups.confirmDelete)) return;
     await coursesApi.remove(c.id);
     void refresh();
   };
@@ -147,11 +173,11 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   return (
     <div>
       <PageHeader
-        title="Groups"
-        subtitle="Manage course groups, schedules, and tuition fees."
+        title={t.groups.title}
+        subtitle={t.groups.subtitle}
         action={
           <Button onClick={openAdd}>
-            <BookPlus size={18} /> Add Group
+            <BookPlus size={18} /> {t.groups.add}
           </Button>
         }
       />
@@ -162,7 +188,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search groups or teachers..."
+            placeholder={t.groups.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
@@ -171,7 +197,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
           onChange={(e) => setOfficeFilter(e.target.value)}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
-          <option value="all">All Offices</option>
+          <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
           ))}
@@ -184,8 +210,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <EmptyState
             icon={<BookOpen size={32} />}
-            title="No groups yet"
-            description="Create your first group to start enrolling students and generating payment records."
+            title={t.groups.emptyTitle}
+            description={t.groups.emptyBody}
           />
         </div>
       ) : (
@@ -208,7 +234,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                       {c.officeName && <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{c.officeName}</span>}
                     </div>
                   </div>
-                  {!c.isActive && <Badge status="inactive" label="inactive" />}
+                  {!c.isActive && <Badge status="inactive" />}
                 </div>
 
                 {c.description && <p className="mt-3 text-sm text-slate-500 line-clamp-2">{c.description}</p>}
@@ -220,8 +246,14 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                       {c.teacherName}
                     </div>
                   )}
+                  {scheduleSummary(t, c.sessions).map((line) => (
+                    <div key={line} className="flex items-center gap-2 text-slate-600">
+                      <CalendarDays size={15} className="text-slate-400" />
+                      {line}
+                    </div>
+                  ))}
                   {c.schedule && (
-                    <div className="flex items-center gap-2 text-slate-600">
+                    <div className="flex items-center gap-2 text-slate-500">
                       <BookOpen size={15} className="text-slate-400" />
                       {c.schedule}
                     </div>
@@ -230,19 +262,19 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                   <div>
-                    <p className="text-lg font-bold text-slate-900">{formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">/mo</span></p>
+                    <p className="text-lg font-bold text-slate-900">{formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">{t.common.perMonth}</span></p>
                     <p className="text-xs text-slate-500">
-                      {count}{c.capacity ? `/${c.capacity}` : ''} enrolled {full && <span className="text-rose-500">— full</span>}
+                      {t.groups.enrolledCount(count, c.capacity)} {full && <span className="text-rose-500">— {t.common.full}</span>}
                     </p>
                   </div>
                   <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                    <button onClick={() => setDetailId(c.id)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title="View details">
+                    <button onClick={() => setDetailId(c.id)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.viewDetails}>
                       <Eye size={16} />
                     </button>
-                    <button onClick={() => openEdit(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title="Edit">
+                    <button onClick={() => openEdit(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
                       <Pencil size={16} />
                     </button>
-                    <button onClick={() => handleDelete(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title="Delete">
+                    <button onClick={() => handleDelete(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -253,30 +285,29 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Group' : 'Add Group'} size="lg">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.groups.editTitle : t.groups.add} size="lg">
         <form onSubmit={handleSubmit} className="space-y-4">
-          <Input label="Group Name *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <Textarea label="Description" rows={2} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <Input label={`${t.groups.name} *`} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Textarea label={t.common.description} rows={2} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select label="Subject" value={form.subject ?? ''} onChange={(e) => setForm({ ...form, subject: e.target.value || null, teacherId: null })}>
-              <option value="">Not specified</option>
+            <Select label={t.common.subject} value={form.subject ?? ''} onChange={(e) => setForm({ ...form, subject: e.target.value || null, teacherId: null })}>
+              <option value="">{t.common.notSpecified}</option>
               {settings?.subjects.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </Select>
-            <Select label="Teacher" value={form.teacherId ?? ''} onChange={(e) => setForm({ ...form, teacherId: e.target.value || null })}>
-              <option value="">No teacher assigned</option>
+            <Select label={t.common.teacher} value={form.teacherId ?? ''} onChange={(e) => setForm({ ...form, teacherId: e.target.value || null })}>
+              <option value="">{t.groups.noTeacher}</option>
               {teachers
-                .filter((t) => !form.subject || t.subjects.includes(form.subject))
-                .map((t) => (
-                  <option key={t.id} value={t.id}>{t.firstName} {t.lastName}</option>
+                .filter((teacher) => !form.subject || teacher.subjects.includes(form.subject))
+                .map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>{teacher.firstName} {teacher.lastName}</option>
                 ))}
             </Select>
-            <Input label="Schedule (e.g. Mon/Wed 10:00–11:30)" value={form.schedule ?? ''} onChange={(e) => setForm({ ...form, schedule: e.target.value })} />
-            <Input label="Capacity" type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
-            <Input label="Monthly Fee (so'm) *" type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
-            <Select label="Office" value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
-              <option value="">No office</option>
+            <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
+            <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
+            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
+              <option value="">{t.common.noOffice}</option>
               {offices.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
@@ -284,18 +315,32 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                 <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
-                Group is active
+                {t.groups.isActive}
               </label>
             </div>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="Start Date" type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-            <Input label="End Date" type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+            <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+            <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </div>
+
+          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} />
+
+          {/* Only shown when there is one: a line the conversion could not read. */}
+          {form.schedule ? (
+            <div>
+              <Input
+                label={t.groups.oldSchedule}
+                value={form.schedule}
+                onChange={(e) => setForm({ ...form, schedule: e.target.value })}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groups.oldScheduleHint}</p>
+            </div>
+          ) : null}
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Group'}</Button>
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
+            <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.groups.add}</Button>
           </div>
         </form>
       </Modal>

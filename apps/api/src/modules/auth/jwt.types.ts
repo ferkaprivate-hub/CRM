@@ -1,4 +1,4 @@
-import type { ActorType } from '@edu/contracts';
+import type { ActorType, OrgType, UserRole } from '@edu/contracts';
 
 /**
  * Access token claims.
@@ -22,4 +22,7 @@ export interface AuthenticatedPrincipal {
   actorType: ActorType;
   organizationId: string | null;
   tokenVersion: number;
+  /** Org users only. Read from the database per request, not from the token. */
+  role: UserRole | null;
+  orgType: OrgType | null;
 }

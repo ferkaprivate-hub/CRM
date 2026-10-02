@@ -1,6 +1,7 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { NumericTransformer } from '../transformers';
+import type { CourseSession } from './course-session.entity';
 import { Office } from './office.entity';
 import { Teacher } from './teacher.entity';
 
@@ -32,8 +33,15 @@ export class Course extends TimestampedOrgOwnedEntity {
   @JoinColumn({ name: 'teacher_id' })
   teacher: Teacher | null;
 
+  /**
+   * The old free-text schedule. `sessions` replaced it; this now holds only
+   * the lines the conversion could not read, as a note for a person to fix.
+   */
   @Column({ type: 'text', nullable: true })
   schedule: string | null;
+
+  @OneToMany('CourseSession', (session: CourseSession) => session.course)
+  sessions: CourseSession[];
 
   @Column({ type: 'integer', nullable: true })
   capacity: number | null;

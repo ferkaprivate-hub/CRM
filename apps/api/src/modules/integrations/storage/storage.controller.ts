@@ -5,7 +5,10 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthenticatedPrincipal } from '../../auth/jwt.types';
 import { StorageService } from './storage.service';
+import { msg } from '../../../common/i18n';
+import { TeacherAccess } from '../../../common/decorators/access.decorator';
 
+@TeacherAccess()
 @Controller('files')
 export class StorageController {
   constructor(private readonly storage: StorageService) {}
@@ -18,9 +21,9 @@ export class StorageController {
     @Query('kind') kind: 'image' | 'document' = 'image',
     @Query('folder') folder = 'uploads',
   ) {
-    if (!file) throw new BadRequestException('No file was uploaded.');
+    if (!file) throw new BadRequestException(msg('storage.noFile'));
     if (!me.organizationId) {
-      throw new BadRequestException('Uploads are scoped to an organization.');
+      throw new BadRequestException(msg('storage.orgOnly'));
     }
     // Only a fixed set of folder names, so the key cannot be steered.
     const safeFolder = /^[a-z0-9-]{1,32}$/.test(folder) ? folder : 'uploads';
@@ -36,8 +39,8 @@ export class StorageController {
 
   @Delete()
   async remove(@Query('key') key: string, @CurrentUser() me: AuthenticatedPrincipal) {
-    if (!key) throw new BadRequestException('A key is required.');
-    if (!me.organizationId) throw new BadRequestException('Uploads are scoped to an organization.');
+    if (!key) throw new BadRequestException(msg('storage.keyRequired'));
+    if (!me.organizationId) throw new BadRequestException(msg('storage.orgOnly'));
     await this.storage.delete(key, me.organizationId);
     return { deleted: true };
   }

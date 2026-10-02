@@ -1,4 +1,5 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
+import type { CourseSessionDto, CourseSessionInput } from './rooms';
 import type {
   ActorType,
   DiscountApplyTo,
@@ -6,6 +7,7 @@ import type {
   EnrollmentStatus,
   ExpenseCategory,
   Gender,
+  Language,
   OrgStatus,
   OrgType,
   PaymentStatus,
@@ -69,6 +71,8 @@ export interface UserDto {
   officeName: string | null;
   avatarUrl: string | null;
   mustChangePassword: boolean;
+  /** `null` until the user picks one; the client then follows the browser. */
+  language: Language | null;
   lastLoginAt: Timestamp | null;
   createdAt: Timestamp;
 }
@@ -100,6 +104,7 @@ export interface AdminDto {
   email: string | null;
   fullName: string;
   avatarUrl: string | null;
+  language: Language | null;
   lastLoginAt: Timestamp | null;
   createdAt: Timestamp;
 }
@@ -158,6 +163,9 @@ export interface StudentDto {
   officeId: string | null;
   officeName: string | null;
   subjects: string[];
+  /** Per-organization running number, shown as ST-000123. */
+  studentNumber: number;
+  photoUrl: string | null;
   createdAt: Timestamp;
 }
 
@@ -175,6 +183,7 @@ export interface CreateStudentDto {
   notes?: string | null;
   officeId?: string | null;
   subjects?: string[];
+  photoUrl?: string | null;
 }
 
 export type UpdateStudentDto = Partial<CreateStudentDto>;
@@ -191,6 +200,10 @@ export interface TeacherDto {
   subjects: string[];
   status: TeacherStatus;
   notes: string | null;
+  /** Private schools: the teacher's own sign-in account, if one was created. */
+  userId: string | null;
+  loginPhone: string | null;
+  loginStatus: UserStatus | null;
   createdAt: Timestamp;
 }
 
@@ -217,7 +230,13 @@ export interface CourseDto {
   /** Derived from the teacher relation — never a denormalized column. */
   teacherId: string | null;
   teacherName: string | null;
+  /**
+   * The old free-text schedule, kept only where it could not be read as
+   * weekday + times. `sessions` is the real schedule.
+   */
   schedule: string | null;
+  /** The group's weekly sessions, each in its own room. */
+  sessions: CourseSessionDto[];
   capacity: number | null;
   monthlyFee: number;
   startDate: DateOnly | null;
@@ -236,6 +255,8 @@ export interface CreateCourseDto {
   subject?: string | null;
   teacherId?: string | null;
   schedule?: string | null;
+  /** Replaces the group's whole weekly schedule when present. */
+  sessions?: CourseSessionInput[];
   capacity?: number | null;
   monthlyFee: number;
   startDate?: DateOnly | null;
@@ -388,6 +409,12 @@ export interface ActionLogDto {
   actorType: ActorType | null;
   actorId: string | null;
   actorName: string | null;
+  /**
+   * The values the sentence was built from (amount, month, discount name…), so
+   * the client can render the entry in the reader's language. `null` on rows
+   * written before this existed; those fall back to `description`.
+   */
+  metadata: Record<string, unknown> | null;
   createdAt: Timestamp;
 }
 
@@ -403,6 +430,8 @@ export interface RegistrationRequestDto {
   status: RegistrationStatus;
   organizationId: string | null;
   rejectionReason: string | null;
+  /** The language the form was filled in; the approval SMS is sent in it. */
+  language: Language | null;
   smsStatus: string | null;
   reviewedAt: Timestamp | null;
   createdAt: Timestamp;
@@ -414,6 +443,7 @@ export interface CreateRegistrationRequestDto {
   fullName: string;
   phone: string;
   position: string;
+  language?: Language;
 }
 
 /**

@@ -3,6 +3,7 @@ import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common'
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { ENV } from '../../../config/config.module';
 import { hasR2, type Env } from '../../../config/env';
+import { msg } from '../../../common/i18n';
 
 export interface StoredFile {
   key: string;
@@ -43,7 +44,7 @@ export class StorageService {
 
   private get s3(): S3Client {
     if (!this.configured) {
-      throw new BadRequestException('File storage is not configured on this server.');
+      throw new BadRequestException(msg('storage.notConfigured'));
     }
     this.client ??= new S3Client({
       region: 'auto',
@@ -74,12 +75,15 @@ export class StorageService {
 
     if (!allowed.has(contentType)) {
       throw new BadRequestException(
-        `${contentType} is not an accepted ${kind} type (${[...allowed].join(', ')}).`,
+        msg('storage.badType', { type: contentType, allowed: [...allowed].join(', ') }),
       );
     }
     if (size > limit) {
       throw new BadRequestException(
-        `That file is ${(size / 1024 / 1024).toFixed(1)} MB; the limit is ${limit / 1024 / 1024} MB.`,
+        msg('storage.tooLarge', {
+          size: (size / 1024 / 1024).toFixed(1),
+          limit: String(limit / 1024 / 1024),
+        }),
       );
     }
 
@@ -130,7 +134,7 @@ export class StorageService {
     // Refuse to touch anything outside the caller's own prefix, so a crafted
     // key cannot delete another organization's file.
     if (!key.startsWith(`${organizationId}/`)) {
-      throw new BadRequestException('That file does not belong to your organization.');
+      throw new BadRequestException(msg('storage.foreignFile'));
     }
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.env.R2_BUCKET!, Key: key }));
   }

@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import type { OrgType, RegistrationStatus } from '@edu/contracts';
+import type { Language, OrgType, RegistrationStatus } from '@edu/contracts';
 import { BaseEntity } from './base.entity';
 
 /**
@@ -52,6 +52,13 @@ export class RegistrationRequest extends BaseEntity {
 
   @Column({ type: 'text', nullable: true })
   rejectionReason: string | null;
+
+  /**
+   * The language the form was filled in. The approval SMS goes out in it, and
+   * the account it creates starts in it.
+   */
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  language: Language | null;
 
   /** Outcome of the post-commit welcome SMS. Never blocks the approval. */
   @Column({ type: 'varchar', length: 20, nullable: true })

@@ -2,7 +2,12 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import type { Discount, StudentDiscount } from '../../database/entities';
-import { CreateDiscountDto, CreateStudentDiscountDto, UpdateDiscountDto } from './dto/discount.dto';
+import {
+  CreateDiscountDto,
+  CreateStudentDiscountDto,
+  StudentDiscountListQueryDto,
+  UpdateDiscountDto,
+} from './dto/discount.dto';
 import { DiscountsService, StudentDiscountsService } from './discounts.service';
 
 const describe = (verb: string) => (d: Discount) => ({
@@ -44,7 +49,7 @@ export class StudentDiscountsController {
   constructor(private readonly service: StudentDiscountsService) {}
 
   @Get()
-  list(@Query() query: PaginationQueryDto) {
+  list(@Query() query: StudentDiscountListQueryDto) {
     return this.service.list(query);
   }
 
@@ -56,6 +61,7 @@ export class StudentDiscountsController {
       entityId: sd.id,
       entityName: sd.discount?.name ?? sd.discountId,
       description: `Applied discount "${sd.discount?.name ?? ''}" to a student`,
+      metadata: { discountName: sd.discount?.name ?? null },
     }),
   })
   create(@Body() dto: CreateStudentDiscountDto) {

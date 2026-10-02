@@ -6,6 +6,7 @@ import { escapeLike, paginate } from '../../common/dto/pagination.dto';
 import { toNumber } from '../../database/transformers';
 import { Course, Organization, PageVisit, Student, User } from '../../database/entities';
 import { RefreshTokenService } from '../auth/refresh-token.service';
+import { msg } from '../../common/i18n';
 
 export interface OrganizationRow extends Organization {
   userCount: number;
@@ -87,7 +88,7 @@ export class AdminOrganizationsService {
 
   async findOne(id: string): Promise<Organization> {
     const org = await this.ds.getRepository(Organization).findOne({ where: { id } });
-    if (!org) throw new NotFoundException('Organization not found.');
+    if (!org) throw new NotFoundException(msg('notFound.organization'));
     return org;
   }
 

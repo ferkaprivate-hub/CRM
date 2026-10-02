@@ -5,8 +5,17 @@ export const AUDIT_LOG_KEY = 'auditLog';
 export interface AuditLogOptions<T = unknown> {
   entityType: string;
   action: string;
-  /** Builds the human sentence from whatever the handler returned. */
-  describe: (result: T) => { entityId: string | null; entityName: string | null; description: string };
+  /**
+   * Builds the entry from whatever the handler returned. `description` is the
+   * English sentence; `metadata` holds the values it was built from (amount,
+   * month…) so the client can render the same entry in the reader's language.
+   */
+  describe: (result: T) => {
+    entityId: string | null;
+    entityName: string | null;
+    description: string;
+    metadata?: Record<string, unknown>;
+  };
 }
 
 /**

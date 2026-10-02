@@ -1,15 +1,19 @@
 import type {
+  CameraLiveDto,
+  CameraTestResultDto,
   CourseDto,
   DebtorRowDto,
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
   ExpenseDto,
+  Language,
   NotificationDto,
   OfficeDto,
   OrganizationDto,
   PaymentDto,
   RegistrationRequestDto,
+  RoomDto,
   SettingsDto,
   StudentDiscountDto,
   StudentDto,
@@ -71,6 +75,26 @@ export const enrollmentsApi = crud<EnrollmentDto>('enrollments');
 export const paymentsApi = crud<PaymentDto>('payments');
 export const discountsApi = crud<DiscountDto>('discounts');
 export const studentDiscountsApi = crud<StudentDiscountDto>('student-discounts');
+
+export const roomsApi = crud<RoomDto>('rooms');
+
+export const camerasApi = {
+  live: () => http.get<CameraLiveDto>('/cameras/live'),
+  /**
+   * Ask a camera for one frame. A `cameraUrl` is tried as typed, so a room
+   * being created can be checked before it exists; with only a `roomId` the
+   * address already saved is re-tested.
+   */
+  test: (body: { roomId?: string; cameraUrl?: string }) =>
+    http.post<CameraTestResultDto>('/cameras/test', body),
+  /**
+   * The URLs a `<video>` and an `<img>` load directly. Both are same-origin,
+   * so the session cookie rides along and the API authorizes them like any
+   * other request — there is no token to put in a query string.
+   */
+  streamUrl: (roomId: string) => `/api/cameras/${roomId}/stream`,
+  snapshotUrl: (roomId: string) => `/api/cameras/${roomId}/snapshot`,
+};
 
 export const staffApi = {
   ...crud<UserDto>('staff'),
@@ -206,7 +230,7 @@ export const adminApi = {
       organization: OrganizationDto;
       user: UserDto;
       tempPassword: string;
-      sms: { status: string };
+      sms: { status: 'sent' | 'skipped' | 'failed' };
     }>(`/admin/registrations/${id}/approve`),
   reject: (id: string, reason?: string) =>
     http.post<RegistrationRequestDto>(`/admin/registrations/${id}/reject`, { reason }),
@@ -226,6 +250,8 @@ export const publicApi = {
     phone: string;
     position?: string;
     orgName: string;
+    /** The approval SMS is sent in this language. */
+    language?: Language;
   }) => http.post<Row>('/registrations', body),
   recordVisit: (path: string, visitorHash?: string) =>
     http.post<void>('/visits', { path, visitorHash }),

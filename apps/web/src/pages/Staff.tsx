@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { staffApi } from '@/api/resources';
-import { useOffices, useStaff } from '@/queries/hooks';
+import { useOffices, useRefresh, useStaff } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle } from 'lucide-react';
 import type { Profile } from '@/types/database';
+import { useI18n } from '@/i18n';
+
+const STAFF_KEYS = [qk.staff.all];
 
 interface StaffForm {
   fullName: string;
@@ -25,14 +27,14 @@ const emptyForm: StaffForm = {
 };
 
 export function Staff() {
-  const client = useQueryClient();
+  const { t } = useI18n();
   const { data: staffData, isLoading: loading } = useStaff({ pageSize: 100 });
   const staff = staffData?.items ?? [];
   const { data: officeData } = useOffices({ pageSize: 100 });
   const offices = officeData?.items ?? [];
   // Shown once after creating an account and never stored anywhere.
   const [_tempPassword, setTempPassword] = useState<string | null>(null);
-  const refresh = () => client.invalidateQueries({ queryKey: qk.staff.all });
+  const refresh = useRefresh(STAFF_KEYS);
   const [search, setSearch] = useState('');
   const [officeFilter, setOfficeFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -57,7 +59,8 @@ export function Staff() {
     setForm({
       fullName: s.fullName,
       position: s.position ?? '',
-      role: s.role,
+      // Teacher logins are managed on the Teachers page and never listed here.
+      role: s.role === 'teacher' ? 'member' : s.role,
       officeId: s.officeId ?? '',
       phone: s.phone ?? '',
     });
@@ -90,14 +93,14 @@ export function Staff() {
       setModalOpen(false);
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the staff member.');
+      setError(err instanceof ApiError ? err.message : t.staff.saveFailed);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (s: Profile) => {
-    if (!confirm(`Remove ${s.fullName} from staff?`)) return;
+    if (!confirm(t.staff.confirmDelete(s.fullName))) return;
     // Disables rather than deletes: a hard delete would cascade through
     // action_logs and erase the audit trail of everything they did.
     await staffApi.remove(s.id);
@@ -105,7 +108,7 @@ export function Staff() {
   };
 
   const getOfficeName = (officeId: string | null) =>
-    offices.find((o) => o.id === officeId)?.name ?? 'Unassigned';
+    offices.find((o) => o.id === officeId)?.name ?? t.staff.unassigned;
 
   const filtered = staff.filter((s) => {
     const matchesSearch =
@@ -121,11 +124,11 @@ export function Staff() {
   return (
     <div>
       <PageHeader
-        title="Staff"
-        subtitle="Manage staff members and assign them to offices."
+        title={t.staff.title}
+        subtitle={t.staff.subtitle}
         action={
           <Button onClick={openAdd}>
-            <UserPlus size={18} /> Add Staff
+            <UserPlus size={18} /> {t.staff.add}
           </Button>
         }
       />
@@ -137,7 +140,7 @@ export function Staff() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, position, or phone..."
+            placeholder={t.staff.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
@@ -146,7 +149,7 @@ export function Staff() {
           onChange={(e) => setOfficeFilter(e.target.value)}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
-          <option value="all">All Offices</option>
+          <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
           ))}
@@ -156,9 +159,9 @@ export function Staff() {
           onChange={(e) => setRoleFilter(e.target.value)}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
-          <option value="all">All Roles</option>
-          <option value="admin">Admin</option>
-          <option value="member">Member</option>
+          <option value="all">{t.staff.allRoles}</option>
+          <option value="admin">{t.roles.admin}</option>
+          <option value="member">{t.roles.member}</option>
         </select>
       </div>
 
@@ -169,20 +172,20 @@ export function Staff() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<UserCircle size={32} />}
-            title="No staff yet"
-            description="Add your first staff member and assign them to an office."
+            title={t.staff.emptyTitle}
+            description={t.staff.emptyBody}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-6 py-3">Name</th>
-                  <th className="px-6 py-3">Position</th>
-                  <th className="px-6 py-3">Office</th>
-                  <th className="px-6 py-3">Contact</th>
-                  <th className="px-6 py-3">Role</th>
-                  <th className="px-6 py-3 text-right">Actions</th>
+                  <th className="px-6 py-3">{t.common.name}</th>
+                  <th className="px-6 py-3">{t.staff.position}</th>
+                  <th className="px-6 py-3">{t.common.office}</th>
+                  <th className="px-6 py-3">{t.common.contact}</th>
+                  <th className="px-6 py-3">{t.staff.role}</th>
+                  <th className="px-6 py-3 text-right">{t.common.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -211,7 +214,7 @@ export function Staff() {
                     <td className="px-6 py-4">
                       <Badge
                         status={s.role === 'admin' ? 'active' : 'inactive'}
-                        label={s.role === 'admin' ? 'Admin' : 'Member'}
+                        label={t.roles[s.role]}
                       />
                     </td>
                     <td className="px-6 py-4">
@@ -219,14 +222,14 @@ export function Staff() {
                         <button
                           onClick={() => openEdit(s)}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                          title="Edit"
+                          title={t.common.edit}
                         >
                           <Pencil size={16} />
                         </button>
                         <button
                           onClick={() => handleDelete(s)}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                          title="Delete"
+                          title={t.common.delete}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -241,18 +244,18 @@ export function Staff() {
       </div>
 
       {/* Add/Edit Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Staff' : 'Add Staff'} size="lg">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.staff.editTitle : t.staff.add} size="lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="Full Name *" required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-            <Input label="Position *" required value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
-            <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <Select label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'admin' | 'member' })}>
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
+            <Input label={`${t.common.fullName} *`} required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+            <Input label={`${t.staff.position} *`} required value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
+            <Input label={t.common.phone} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Select label={t.staff.role} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'admin' | 'member' })}>
+              <option value="member">{t.roles.member}</option>
+              <option value="admin">{t.roles.admin}</option>
             </Select>
-            <Select label="Office" value={form.officeId} onChange={(e) => setForm({ ...form, officeId: e.target.value })}>
-              <option value="">Unassigned</option>
+            <Select label={t.common.office} value={form.officeId} onChange={(e) => setForm({ ...form, officeId: e.target.value })}>
+              <option value="">{t.staff.unassigned}</option>
               {offices.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
@@ -260,8 +263,8 @@ export function Staff() {
           </div>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Staff'}</Button>
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
+            <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.staff.add}</Button>
           </div>
         </form>
       </Modal>

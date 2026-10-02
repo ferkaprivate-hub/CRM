@@ -10,13 +10,14 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
-import type { ActorType } from '@edu/contracts';
+import type { ActorType, Language, OrgType, UserRole } from '@edu/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { Admin, Organization, User } from '../../database/entities';
 import type { AccessTokenPayload } from './jwt.types';
 import { PasswordService } from './password.service';
 import { RefreshTokenService } from './refresh-token.service';
+import { msg } from '../../common/i18n';
 
 export interface LoginResult {
   accessToken: string;
@@ -130,7 +131,7 @@ export class AuthService {
 
     // One message and one timing profile for "no such account" and "wrong
     // password" alike, so login cannot be used to enumerate who has an account.
-    const genericFailure = new UnauthorizedException('Incorrect phone number or password.');
+    const genericFailure = new UnauthorizedException(msg('auth.badCredentials'));
 
     if (!found) {
       // Burn comparable time so a missing account is not measurably faster.
@@ -146,7 +147,7 @@ export class AuthService {
     if (!ok) throw genericFailure;
 
     if (record.status === 'disabled') {
-      throw new ForbiddenException('This account has been disabled.');
+      throw new ForbiddenException(msg('auth.accountDisabled'));
     }
 
     let organizationId: string | null = null;
@@ -157,7 +158,7 @@ export class AuthService {
         .findOne({ where: { id: organizationId } });
       if (!org) throw genericFailure;
       if (org.status === 'suspended') {
-        throw new ForbiddenException('This organization has been suspended.');
+        throw new ForbiddenException(msg('auth.orgSuspended'));
       }
     }
 
@@ -239,16 +240,16 @@ export class AuthService {
         validation.record.familyId,
         'refresh token replayed outside the grace window',
       );
-      throw new UnauthorizedException('Your session has expired. Please sign in again.');
+      throw new UnauthorizedException(msg('auth.sessionExpired'));
     }
 
     if (validation.outcome !== 'valid' && validation.outcome !== 'grace') {
-      throw new UnauthorizedException('Your session has expired. Please sign in again.');
+      throw new UnauthorizedException(msg('auth.sessionExpired'));
     }
 
     const record = validation.record;
     const principal = await this.loadPrincipal(record.actorType, record.actorId);
-    if (!principal) throw new UnauthorizedException('Your session is no longer valid.');
+    if (!principal) throw new UnauthorizedException(msg('auth.sessionInvalid'));
 
     // Inside the grace window the token was already rotated; issuing another
     // successor would fork the family, so the caller simply gets a fresh access
@@ -286,16 +287,28 @@ export class AuthService {
     actorType: ActorType,
     actorId: string,
   ): Promise<{
-    auth: { id: string; actorType: ActorType; organizationId: string | null; tokenVersion: number };
+    auth: {
+      id: string;
+      actorType: ActorType;
+      organizationId: string | null;
+      tokenVersion: number;
+      role: UserRole | null;
+      orgType: OrgType | null;
+    };
     profile: {
       fullName: string;
       phone: string;
       mustChangePassword: boolean;
       avatarImageId: string | null;
+      language: Language | null;
     };
   } | null> {
     if (actorType === 'user') {
-      const user = await this.adminDataSource.getRepository(User).findOne({ where: { id: actorId } });
+      // The organization comes along so the access guard knows the school type
+      // without a second query.
+      const user = await this.adminDataSource
+        .getRepository(User)
+        .findOne({ where: { id: actorId }, relations: { organization: true } });
       if (!user || user.status === 'disabled') return null;
       return {
         auth: {
@@ -303,12 +316,15 @@ export class AuthService {
           actorType: 'user',
           organizationId: user.organizationId,
           tokenVersion: user.tokenVersion,
+          role: user.role,
+          orgType: user.organization?.type ?? null,
         },
         profile: {
           fullName: user.fullName,
           phone: user.phone,
           mustChangePassword: user.mustChangePassword,
           avatarImageId: user.avatarImageId,
+          language: user.language,
         },
       };
     }
@@ -316,12 +332,20 @@ export class AuthService {
     const admin = await this.adminDataSource.getRepository(Admin).findOne({ where: { id: actorId } });
     if (!admin || admin.status === 'disabled') return null;
     return {
-      auth: { id: admin.id, actorType: 'admin', organizationId: null, tokenVersion: admin.tokenVersion },
+      auth: {
+        id: admin.id,
+        actorType: 'admin',
+        organizationId: null,
+        tokenVersion: admin.tokenVersion,
+        role: null,
+        orgType: null,
+      },
       profile: {
         fullName: admin.fullName,
         phone: admin.phone,
         mustChangePassword: false,
         avatarImageId: admin.avatarImageId,
+        language: admin.language,
       },
     };
   }
@@ -351,10 +375,10 @@ export class AuthService {
       .addSelect('p.passwordHash')
       .where('p.id = :id', { id: actorId })
       .getOne();
-    if (!record) throw new UnauthorizedException();
+    if (!record) throw new UnauthorizedException(msg('generic.unauthenticated'));
 
     const ok = await this.passwords.verify(record.passwordHash, currentPassword);
-    if (!ok) throw new UnauthorizedException('Your current password is incorrect.');
+    if (!ok) throw new UnauthorizedException(msg('auth.wrongCurrentPassword'));
 
     const passwordHash = await this.passwords.hash(newPassword);
     // Bumping tokenVersion invalidates every access token already out there,

@@ -68,9 +68,20 @@ context.
 to find someone by phone before their organization is known. `AuthService`,
 `RefreshTokenService`, chat and the admin module all connect as `crm_admin`.
 
+**Every user-facing API message is a key** in `common/i18n/messages.ts`, with all three
+languages. Throw `new ConflictException(msg('enrollment.duplicate'))`; for class-validator
+use `{ message: validationMessage(key) }`. `AllExceptionsFilter` answers in the caller's
+`Accept-Language`; an unkeyed message (the framework's own) stays specific in English and
+falls back to the status's generic sentence in Uzbek and Russian. The approval SMS is
+sent in `registration_requests.language`, and its Uzbek text stays plain ASCII so the
+SMS remains GSM-7 (one `‘` switches it to UCS-2 and halves the segment length).
+
 **Never write an audit row by hand.** Put `@AuditLog({...})` on the handler. The
 interceptor stages it in a per-request buffer that the transaction interceptor flushes
 just before COMMIT, so a rolled-back change cannot leave a log claiming it happened.
+`describe()` returns the English `description` plus `metadata` (amount, month, discount
+name); the client rebuilds the sentence in the reader's language with
+`describeActivity`, falling back to the stored English for rows without metadata.
 
 ## Identity
 
@@ -124,19 +135,200 @@ Query keys live in `src/queries/keys.ts` with the **filter object always last**,
 prefix invalidation catches every page and `keepPreviousData` gives flicker-free
 pagination.
 
+**Nothing on screen may need a manual reload.** Every write goes through
+`useRefresh(KEYS)` with a module-level key list — `FINANCE_KEYS` for anything that
+moves money or the roster — never a hand-rolled one-key `invalidateQueries`, because
+a payment also changes debtors and the dashboard. Detail panels are one query keyed
+`qk.students.detail(id)` / `qk.courses.detail(id)`, deliberately *inside* their
+resource family, so the list page's invalidation refreshes the open panel too; a
+panel holding its rows in `useState` cannot see an edit made in the list modal
+behind it.
+
+`signOut` writes `null` into the session query before dropping the rest of the cache.
+`queryClient.clear()` alone does not notify components already observing a query, so
+the route guard kept seeing a signed-in user and stayed on the page.
+
+`/` is the public marketing page (`pages/Landing.tsx`), deliberately outside every
+route guard so a signed-in customer can still reach it — the header swaps the
+sign-in pair for one link into the app. Its marketing copy lives apart from the
+app dictionaries in `pages/Landing.copy.ts`. The support-bot link and support
+mailbox are two constants at the top of `Landing.tsx` and have nothing to do with
+the per-organization Telegram integration.
+
+**Every screen is Uzbek, Russian and English.** Strings live in
+`src/i18n/{en,uz,ru}.ts`; `en` defines the `Dictionary` type and the other two are
+checked against it, so a missing or stale key fails the build. Components read
+`const { t } = useI18n()`. Built-in codes (statuses, genders, the default payment
+methods) go through `labelOf(t.status, code)`; an organization's own values —
+subjects, levels, group names, custom payment types — are data and show as typed.
+The language comes from the account (`users.language` / `admins.language`, `null`
+= never chosen), else the browser's stored choice, else the browser's language;
+switching while signed in PATCHes `/auth/me`. `http.ts` sends the on-screen
+language as `Accept-Language`.
+
+All display formatting goes through `lib/format.ts`. Uzbek month names and digit
+grouping are written out by hand: Chrome ships ICU without Uzbek data, and `Intl`
+silently renders "2026 M09" and "2,110,000". (Node has full ICU, so the API can
+use `Intl` for Uzbek.)
+
 The wire format is camelCase, and relations are flattened (`studentName`, `courseName`)
-rather than nested. `CreateXDto` is deliberately not assignable from a response DTO, so
-spreading a row back into an update is a compile error rather than a runtime 400.
+rather than nested. Build an edit form **field by field** from the row, never
+`setForm({ ...row })`: TypeScript's excess-property check skips spreads, so the row's
+`id`, `createdAt` and flattened names ride along and the API's whitelist rejects the
+save with a 400. That shipped once, on the student and group editors.
+
+## Private schools
+
+Organizations are `course_center` or `private_school`. A school keeps every course-centre
+screen and gains the academic ones: **Curriculum, Classes, Schedule, Grades**, school tabs
+on the student profile, and the **Tabel**. Two guards enforce that, in
+`common/guards/access.guard.ts`: `@SchoolOnly()` refuses a course centre, and a `teacher`
+account reaches only routes marked `@TeacherAccess()`. Both default to closed, so a new
+route is unreachable for a teacher until someone opens it deliberately.
+
+The spine is `academic_years` → `grading_periods` (four quarters or two semesters, chosen
+per year and generated from its dates) → `classes` (year + grade + section, displayed
+`7-A`) → `student_class_history`. **Membership is never edited in place**: a transfer ends
+one row and opens another, and a partial unique index allows one open row per student per
+year. Leaving the school ends every open row, sets the student `transferred` and writes a
+`student_exits` row — and every school table references `students` with ON DELETE RESTRICT,
+so a student with any academic record cannot be hard-deleted at all.
+
+`curriculum` (year + grade + subject + weekly hours) is the source of truth;
+`class_subject_assignments` says which class studies it and who teaches it. The timetable
+may only place an assigned subject, and its two conflicts — one lesson per class per slot,
+one per teacher per slot — are unique indexes, not just service checks. Weekly hours are
+*reported* against the curriculum, never enforced: a school may deliberately run more or
+fewer lessons.
+
+Marks are 1–5 (`grades`), and period and year grades (`final_grades`, `grading_period_id`
+null = the year) are only ever **suggested** — `suggest()` rounds the average, a person
+confirms it. A locked period or a closed year is read-only for everyone, teachers and
+administrators alike. Deleting a mark voids it (`voided_at`); nothing is removed.
+
+**A timetable entry is a plan; a `lesson_sessions` row is what happened.** The weekly
+timetable says which dates a lesson falls on, so the journal computes those dates and
+shows a row for each with `id: null`; the database row is written the first time somebody
+opens it. Generating a term in advance would only produce empty rows for the next
+timetable change to orphan, and it would make "a row exists" mean nothing. Class, subject,
+teacher and slot are copied onto the session rather than read through `lesson_id` (which
+is ON DELETE SET NULL), so moving Tuesday's physics to Wednesday cannot rewrite March.
+
+**Attendance and grades belong to the same session and finish separately.**
+`attendance_completed_at` and `grades_completed_at` are independent stamps: the register
+is taken during the lesson, the marks may follow days later, and neither waits for the
+other. Completing is a statement, not a lock — a teacher corrects their own lesson until
+the grading period is locked. Every save returns the `changes` it made
+(`present → absent`), and that is what the activity log records; the response carries them
+because the audit row has to be written from the same transaction as the change.
+
+**Lesson types are data, not an enum.** `lesson_types` is per school: six are created with
+it and carry a `code` the interface translates, and a school's own additions have `code`
+null and show as typed. The type is chosen on the **curriculum** and inherited by the
+timetable, the session and every mark given in it, so reports can group by it. A built-in
+can be renamed or hidden but never deleted — marks already given still name it.
+
+Rooms stay free text and a double booking is **reported, not refused**
+(`GET /school/lessons/room-conflicts`, asked while typing): schools share and split rooms,
+unlike a class or a teacher, whose clashes are unique indexes.
+
+`GET /school/monitoring`, `/school/reports/attendance` and `/school/reports/grades` are
+derived on every request and store nothing, so a correction made this afternoon shows up
+at once. The attendance denominator is each student's own register lines, never the number
+of lessons — a student who joined in March is not marked down for February.
+
+A Tabel stores a `snapshot` of exactly what it printed plus `TR-<year>-<6 digits>`, unique
+per school, so the document can be shown again even after grades move. It prints from the
+browser (`/school/tabel/:id`, `data-print-hide` on the chrome); there is no server-side PDF.
+
+Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
+created from the Teachers page. They never appear on Staff. `overallResult()` is the Uzbek
+convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and
+`incomplete` while a subject has no final.
+
+## Rooms and cameras
+
+A `rooms` row is a place with a camera on it. Rooms exist because a camera has
+to hang on something stable: the school timetable's `schedule_lessons.room` is
+still free text, and matching a camera to a typed string is a typo away from
+nothing. Names are unique per organization, case-insensitively.
+
+**`course_sessions` replaced the free-text `courses.schedule`.** "Is a lesson
+happening in this room right now" cannot be answered by the string
+`Du, Chor, Juma 15:00`, so a group's week is rows of day + start + end + room.
+The migration converted every schedule it could read with confidence — a day
+*and* both ends of a time range — and left the rest in `schedule`, which the
+group form now shows as a note to be cleared. **The room is on the session, not
+the course**, because a group genuinely moves between rooms during the week and
+the camera has to follow the lesson. Sessions are saved as one whole list with
+the group: they carry nothing that outlives them, so there is no identity a
+stable row id would protect. Overlapping sessions on one day are refused — both
+would be "live now", and the camera button would have to guess.
+
+**The camera URL never leaves the server.** `rooms.camera_url` carries the
+camera's own credentials, so it is AES-256-GCM encrypted (the same
+`EncryptedTransformer` as the Telegram token) and `select: false`.
+`camera_configured` is a Postgres *generated* column over it, so the room list
+can say which rooms have a camera without loading the secret, and the flag
+cannot drift from the thing it describes. No DTO carries the URL, and an empty
+box on the edit form means "keep the camera you have".
+
+**go2rtc translates RTSP; the API is the only thing that talks to it.** The
+`camera` container is on the `internal` network with no alias on `caddy_net`
+and no published port, so nothing outside can reach it. The browser asks
+`GET /api/cameras/:roomId/stream`, which checks the cookie and the tenant, then
+pipes fragmented MP4 back from the gateway. MP4 over HTTP rather than WebRTC:
+WebRTC wants UDP ports on a host that deliberately publishes none, and this
+arrives through the same reverse proxy, already authenticated, for the price of
+a second of latency. Every gateway call passes `src` (the URL) **and** `name`
+(an opaque id from the room). go2rtc resolves that pair itself — reusing the
+stream under that name, re-pointing it when the URL changed — so there is no
+registration step to go stale, nothing to clean up on an edit, and a gateway
+restart heals on the next request. The name still matters: without it every
+viewer would dial the camera separately instead of sharing one connection.
+
+`CAMERA_GATEWAY_URL` lives in compose, not `.env` — it is an internal address,
+not a secret. Absent, the API reports `gatewayConfigured: false` and the screen
+says video is not set up rather than failing.
+
+`GET /cameras/live` derives everything on each request from the organization's
+own clock (`currentTime`/`currentWeekday` in `@edu/core`, from `APP_TIMEZONE`).
+The browser never decides what "now" is: a laptop with the wrong time would put
+the camera button on the wrong room. The group detail page finds its own live
+room in that same response, so no second endpoint exists to disagree with it.
+
+None of the camera routes is marked `@TeacherAccess()`, which is what keeps
+teachers out — watching classrooms is for the administration.
 
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.
-Caddy (not nginx) fronts everything; the CRM appends one site block and runs its own
-Postgres and API in containers bound to `127.0.0.1`.
+**Caddy is the edge, nginx is inside the web container.** The host's shared reverse
+proxy is Caddy and must stay Caddy — other projects depend on it. The static bundle
+is served by nginx inside the `web` image (`apps/web/nginx.conf`), which is invisible
+from outside. The central Caddyfile gets one site block per
+environment and reaches containers by **network alias** over the external `caddy_net`
+network; nothing publishes a host port, so there is no port bookkeeping to collide
+with the other projects.
 
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-```
+Two stacks run side by side, separated by `COMPOSE_PROJECT_NAME` and deploy path:
+`main` → `eduway-prod`, `test` → `eduway-test`. GitLab CI builds both images, pushes
+them to the registry, and deploys over SSH.
+
+**Secrets live only on the server.** `$DEPLOY_PATH/.env` is hand-written per
+environment and CI never overwrites it — the deploy job rewrites only three pin
+lines (`COMPOSE_PROJECT_NAME`, `API_IMAGE`, `WEB_IMAGE`) with `sed`, leaving
+everything else in place. Nothing secret is stored in GitLab. To rotate a secret,
+edit `.env` on the server and press the manual `rollout` job, which re-creates the
+containers without shipping code. The deploy job refuses to start a stack whose
+`.env` lacks `JWT_ACCESS_SECRET` or `ENCRYPTION_KEY`, because those arrive via
+`env_file` where compose's own `:?` guards cannot see them.
+
+Migrations run as their own stage before deploy, from compiled output inside the API
+image (`npm run migration:run:prod`); the ts-node `migration:run` works only in
+development.
+
+Full runbook, including the CI variable list and first-time setup: `deploy/README.md`.
 
 Terminology: the UI says "Groups" but the table/type/route is `courses`/`Course`.
 "Staff" are `users` rows; "Teachers" are the separate `teachers` table.

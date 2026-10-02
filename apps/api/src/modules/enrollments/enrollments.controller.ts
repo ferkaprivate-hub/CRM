@@ -1,15 +1,15 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { mapPage, toEnrollmentDto } from '../../common/serializers';
-import type { Enrollment } from '../../database/entities';
+import type { EnrollmentDto } from '@edu/contracts';
 import { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
 import { EnrollmentsService } from './enrollments.service';
 
-const name = (e: Enrollment) =>
-  e.student && e.course ? `${e.student.firstName} ${e.student.lastName} → ${e.course.name}` : e.id;
+const name = (e: EnrollmentDto) =>
+  e.studentName && e.courseName ? `${e.studentName} → ${e.courseName}` : e.id;
 
-const describe = (verb: string) => (e: Enrollment) => ({
+const describe = (verb: string) => (e: EnrollmentDto) => ({
   entityId: e.id,
   entityName: name(e),
   description: `${verb} enrollment ${name(e)}`,
@@ -31,19 +31,19 @@ export class EnrollmentsController {
 
   @Post()
   @AuditLog({ entityType: 'enrollment', action: 'create', describe: describe('Created') })
-  create(@Body() dto: CreateEnrollmentDto) {
-    return this.service.create(dto);
+  async create(@Body() dto: CreateEnrollmentDto) {
+    return toEnrollmentDto(await this.service.create(dto));
   }
 
   @Patch(':id')
   @AuditLog({ entityType: 'enrollment', action: 'update', describe: describe('Updated') })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEnrollmentDto) {
-    return this.service.update(id, dto);
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEnrollmentDto) {
+    return toEnrollmentDto(await this.service.update(id, dto));
   }
 
   @Delete(':id')
   @AuditLog({ entityType: 'enrollment', action: 'delete', describe: describe('Deleted') })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    return toEnrollmentDto(await this.service.remove(id));
   }
 }

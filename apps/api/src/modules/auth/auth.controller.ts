@@ -28,7 +28,10 @@ import { CookieService, REFRESH_COOKIE } from './cookie.service';
 import type { AuthenticatedPrincipal } from './jwt.types';
 import { PasswordService } from './password.service';
 import { ChangePasswordDto, LoginDto, SetupDto, UpdateMeDto } from './dto/auth.dto';
+import { msg } from '../../common/i18n';
+import { TeacherAccess } from '../../common/decorators/access.decorator';
 
+@TeacherAccess()
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -70,7 +73,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const token = req.cookies?.[REFRESH_COOKIE];
-    if (!token) throw new UnauthorizedException('No session to refresh.');
+    if (!token) throw new UnauthorizedException(msg('auth.noSession'));
 
     try {
       const result = await this.auth.refresh(token, {
@@ -111,7 +114,7 @@ export class AuthController {
   @Get('me')
   async me(@CurrentUser() principal: AuthenticatedPrincipal) {
     const loaded = await this.auth.loadPrincipal(principal.actorType, principal.id);
-    if (!loaded) throw new UnauthorizedException();
+    if (!loaded) throw new UnauthorizedException(msg('generic.unauthenticated'));
 
     // The organization comes back in the same response. The old client fetched
     // the profile joined to organizations AND a separate platform-admin check
@@ -130,9 +133,11 @@ export class AuthController {
       fullName: loaded.profile.fullName,
       phone: loaded.profile.phone,
       mustChangePassword: loaded.profile.mustChangePassword,
+      role: loaded.auth.role,
       // The stored value is already a public URL from the storage service;
       // exposing it as `avatarUrl` keeps key-to-URL logic out of the browser.
       avatarUrl: loaded.profile.avatarImageId,
+      language: loaded.profile.language,
       organization: organization
         ? {
             id: organization.id,
@@ -154,6 +159,7 @@ export class AuthController {
     if (dto.fullName !== undefined) patch.fullName = dto.fullName;
     // Stored in the avatar column; surfaced back as `avatarUrl`.
     if (dto.avatarUrl !== undefined) patch.avatarImageId = dto.avatarUrl;
+    if (dto.language !== undefined) patch.language = dto.language;
     if (Object.keys(patch).length > 0) await repo.update(principal.id, patch);
     return this.me(principal);
   }
@@ -198,7 +204,7 @@ export class AuthController {
       throw new NotFoundException();
     }
     if (this.env.SETUP_TOKEN && dto.setupToken !== this.env.SETUP_TOKEN) {
-      throw new BadRequestException('Invalid setup token.');
+      throw new BadRequestException(msg('auth.invalidSetupToken'));
     }
 
     const repo = this.adminDataSource.getRepository(Admin);

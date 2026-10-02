@@ -3,10 +3,12 @@ import { Layout } from '@/components/Layout';
 import { useAuth } from '@/lib/auth';
 import { Spinner } from '@/components/ui';
 import { AdminDashboard } from '@/pages/AdminDashboard';
+import { Cameras } from '@/pages/Cameras';
 import { Courses } from '@/pages/Courses';
 import { Dashboard } from '@/pages/Dashboard';
 import { Debtors } from '@/pages/Debtors';
 import { Expenses } from '@/pages/Expenses';
+import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
 import { Payments } from '@/pages/Payments';
 import { PrivateSchool } from '@/pages/PrivateSchool';
@@ -16,6 +18,17 @@ import { Setup } from '@/pages/Setup';
 import { Staff } from '@/pages/Staff';
 import { Students } from '@/pages/Students';
 import { Teachers } from '@/pages/Teachers';
+import { useI18n } from '@/i18n';
+import { SchoolClasses } from '@/pages/school/SchoolClasses';
+import { SchoolClassDetail } from '@/pages/school/SchoolClassDetail';
+import { SchoolCurriculum } from '@/pages/school/SchoolCurriculum';
+import { SchoolGrades } from '@/pages/school/SchoolGrades';
+import { SchoolSchedule } from '@/pages/school/SchoolSchedule';
+import { TabelPrint } from '@/pages/school/TabelPrint';
+import { TeacherHome } from '@/pages/school/TeacherHome';
+import { LessonJournal } from '@/pages/school/LessonJournal';
+import { LessonSession } from '@/pages/school/LessonSession';
+import { SchoolMonitoring } from '@/pages/school/SchoolMonitoring';
 
 function FullPageSpinner() {
   return (
@@ -48,6 +61,26 @@ function RequirePlatformAdmin() {
 }
 
 /** Signed-out only, so a signed-in user never lands back on the login form. */
+/**
+ * School screens are for private schools; a teacher account is narrower still.
+ * The server refuses either way — this only keeps people out of dead pages.
+ */
+function RequireSchool() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullPageSpinner />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.organization?.type !== 'private_school') return <Navigate to="/dashboard" replace />;
+  return <Outlet />;
+}
+
+/** Teachers see their own three pages and nothing else. */
+function RequireNotTeacher() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullPageSpinner />;
+  if (user?.role === 'teacher') return <Navigate to="/school/home" replace />;
+  return <Outlet />;
+}
+
 function RequireAnonymous() {
   const { user, loading, isPlatformAdmin } = useAuth();
   if (loading) return <FullPageSpinner />;
@@ -71,14 +104,15 @@ function CrmLayout() {
 
 function NoOrganization() {
   const { signOut } = useAuth();
+  const { t } = useI18n();
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50">
       <div className="text-center">
         <p className="text-sm text-slate-500">
-          Your account is not linked to an organization yet.
+          {t.noOrganization.body}
         </p>
         <button onClick={() => void signOut()} className="mt-4 text-sm font-medium text-sky-600">
-          Sign out
+          {t.noOrganization.signOut}
         </button>
       </div>
     </div>
@@ -100,8 +134,38 @@ export const router = createBrowserRouter([
       { path: '/no-organization', element: <NoOrganization /> },
       { path: '/school', element: <PrivateSchool /> },
       {
+        element: <RequireSchool />,
+        children: [{ path: '/school/tabel/:id', element: <TabelPrint /> }],
+      },
+      {
         element: <CrmLayout />,
         children: [
+          // Private-school screens. A teacher reaches only /school/home,
+          // /school/grades and /school/my-schedule.
+          {
+            element: <RequireSchool />,
+            children: [
+              { path: '/school/home', element: <TeacherHome /> },
+              { path: '/school/grades', element: <SchoolGrades /> },
+              { path: '/school/my-schedule', element: <TeacherHome /> },
+              // The journal and one open lesson are a teacher's daily work.
+              { path: '/school/journal', element: <LessonJournal /> },
+              { path: '/school/lesson/:id', element: <LessonSession /> },
+              {
+                element: <RequireNotTeacher />,
+                children: [
+                  { path: '/school/curriculum', element: <SchoolCurriculum /> },
+                  { path: '/school/classes', element: <SchoolClasses /> },
+                  { path: '/school/classes/:id', element: <SchoolClassDetail /> },
+                  { path: '/school/schedule', element: <SchoolSchedule /> },
+                  { path: '/school/monitoring', element: <SchoolMonitoring /> },
+                ],
+              },
+            ],
+          },
+          {
+            element: <RequireNotTeacher />,
+            children: [
           { path: '/dashboard', element: <Dashboard /> },
           { path: '/students', element: <Students /> },
           // Detail views are real routes now, so a student can be linked to.
@@ -110,11 +174,14 @@ export const router = createBrowserRouter([
           { path: '/staff', element: <Staff /> },
           { path: '/groups', element: <Courses /> },
           { path: '/groups/:id', element: <Courses /> },
+          { path: '/cameras', element: <Cameras /> },
           { path: '/finance/payments', element: <Payments /> },
           { path: '/finance/debtors', element: <Debtors /> },
           { path: '/finance/expenses', element: <Expenses /> },
           { path: '/settings', element: <Settings /> },
           { path: '/settings/:tab', element: <Settings /> },
+            ],
+          },
         ],
       },
     ],
@@ -123,6 +190,8 @@ export const router = createBrowserRouter([
     element: <RequirePlatformAdmin />,
     children: [{ path: '/admin', element: <AdminDashboard /> }],
   },
-  { path: '/', element: <Navigate to="/dashboard" replace /> },
-  { path: '*', element: <Navigate to="/dashboard" replace /> },
+  // The public front page. Deliberately outside every guard, so a signed-in
+  // customer can still reach it; the header swaps sign-in for a link into the app.
+  { path: '/', element: <Landing /> },
+  { path: '*', element: <Navigate to="/" replace /> },
 ]);

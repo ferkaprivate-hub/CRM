@@ -5,8 +5,12 @@ import { publicApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
 import { Button, Input } from '@/components/ui';
 import type { OrgType } from '@/types/database';
+import { useI18n } from '@/i18n';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { Rich } from '@/i18n/Rich';
 
 export function Register() {
+  const { lang, t } = useI18n();
   const [step, setStep] = useState<'type' | 'form' | 'done'>('type');
   const [orgType, setOrgType] = useState<OrgType | null>(null);
   const [fullName, setFullName] = useState('');
@@ -29,6 +33,8 @@ export function Register() {
         phone,
         position: position || undefined,
         orgName,
+        // The approval SMS goes out in the language this form was filled in.
+        language: lang,
       });
       setStep('done');
     } catch (err) {
@@ -37,7 +43,7 @@ export function Register() {
       setError(
         err instanceof ApiError
           ? err.message
-          : 'Something went wrong submitting your request. Please try again.',
+          : t.register.failed,
       );
     } finally {
       setLoading(false);
@@ -45,20 +51,23 @@ export function Register() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-slate-100 px-4 py-8">
+    <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-slate-100 px-4 py-8">
+      <div className="absolute right-4 top-4">
+        <LanguageSwitcher />
+      </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-lg shadow-sky-600/20">
             <GraduationCap size={32} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Register your organization</h1>
-          <p className="mt-1 text-sm text-slate-500">Tell us about your organization and we'll set up your account</p>
+          <h1 className="text-2xl font-bold text-slate-900">{t.register.title}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t.register.subtitle}</p>
         </div>
 
         {step === 'type' && (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <h2 className="mb-1 text-lg font-semibold text-slate-900">Choose your organization type</h2>
-            <p className="mb-6 text-sm text-slate-500">This determines which features are available to you</p>
+            <h2 className="mb-1 text-lg font-semibold text-slate-900">{t.register.typeTitle}</h2>
+            <p className="mb-6 text-sm text-slate-500">{t.register.typeSubtitle}</p>
             <div className="space-y-3">
               <button
                 onClick={() => { setOrgType('course_center'); setStep('form'); }}
@@ -68,8 +77,8 @@ export function Register() {
                   <Building2 size={24} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-900">Course Center</h3>
-                  <p className="mt-0.5 text-sm text-slate-500">Manage students, groups, teachers, payments, and expenses</p>
+                  <h3 className="font-semibold text-slate-900">{t.orgTypes.course_center}</h3>
+                  <p className="mt-0.5 text-sm text-slate-500">{t.register.courseCenterBody}</p>
                 </div>
               </button>
               <button
@@ -80,16 +89,16 @@ export function Register() {
                   <School size={24} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-slate-900">Private School</h3>
-                  <p className="mt-0.5 text-sm text-slate-500">Full school management system (coming soon)</p>
+                  <h3 className="font-semibold text-slate-900">{t.orgTypes.private_school}</h3>
+                  <p className="mt-0.5 text-sm text-slate-500">{t.register.privateSchoolBody}</p>
                 </div>
               </button>
             </div>
             <div className="mt-6 border-t border-slate-100 pt-6">
               <p className="text-center text-sm text-slate-500">
-                Already have an account?{' '}
+                {t.register.haveAccount}{' '}
                 <Link to="/login" className="font-medium text-sky-600 hover:text-sky-700">
-                  Sign in
+                  {t.register.signIn}
                 </Link>
               </p>
             </div>
@@ -105,46 +114,46 @@ export function Register() {
               <div className="flex items-center gap-2">
                 {orgType === 'course_center' ? <Building2 size={20} className="text-sky-600" /> : <School size={20} className="text-emerald-600" />}
                 <span className="font-medium text-slate-700">
-                  {orgType === 'course_center' ? 'Course Center' : 'Private School'}
+                  {t.orgTypes[orgType ?? 'course_center']}
                 </span>
               </div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <Input
-                label="Organization name"
+                label={t.register.orgName}
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                placeholder={orgType === 'course_center' ? 'e.g. Bright Future Academy' : 'e.g. St. Mary School'}
+                placeholder={orgType === 'course_center' ? t.register.orgNameCenterPlaceholder : t.register.orgNameSchoolPlaceholder}
                 required
               />
               <Input
-                label="Your full name"
+                label={t.register.fullName}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. John Smith"
+                placeholder={t.register.fullNamePlaceholder}
                 required
               />
               <Input
-                label="Your phone number (this will be your login)"
+                label={t.register.phone}
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g. +998901234567"
+                placeholder={t.register.phonePlaceholder}
                 required
               />
               <Input
-                label="Your position"
+                label={t.register.position}
                 value={position}
                 onChange={(e) => setPosition(e.target.value)}
-                placeholder="e.g. Director, Principal, Teacher"
+                placeholder={t.register.positionPlaceholder}
                 required
               />
               {error && (
                 <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>
               )}
               <Button type="submit" disabled={loading} className="w-full">
-                {loading ? 'Submitting...' : 'Submit Registration Request'}
+                {loading ? t.register.submitting : t.register.submit}
                 {!loading && <ArrowRight size={18} />}
               </Button>
             </form>
@@ -156,18 +165,24 @@ export function Register() {
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
               <CheckCircle2 size={36} className="text-emerald-600" />
             </div>
-            <h2 className="text-xl font-bold text-slate-900">Request submitted!</h2>
+            <h2 className="text-xl font-bold text-slate-900">{t.register.doneTitle}</h2>
             <p className="mt-2 text-sm text-slate-500">
-              Thank you, {fullName.split(' ')[0] || 'there'}. We've received your registration request for <span className="font-medium text-slate-700">{orgName}</span>.
-              Our team will review it and send your password to <span className="font-medium text-slate-700">{phone}</span> via SMS. You will log in using this phone number.
+              <Rich
+                template={t.register.doneBody}
+                values={{
+                  name: fullName.split(' ')[0] || t.register.there,
+                  org: <span className="font-medium text-slate-700">{orgName}</span>,
+                  phone: <span className="font-medium text-slate-700">{phone}</span>,
+                }}
+              />
             </p>
             <div className="mt-6 space-y-2 text-left text-sm text-slate-500">
-              <div className="flex items-center gap-2"><Phone size={14} className="text-slate-400" /> We'll contact you at {phone}</div>
-              <div className="flex items-center gap-2"><User size={14} className="text-slate-400" /> Registered as {fullName}</div>
-              <div className="flex items-center gap-2"><Briefcase size={14} className="text-slate-400" /> Position: {position}</div>
+              <div className="flex items-center gap-2"><Phone size={14} className="text-slate-400" /> {t.register.contactAt(phone)}</div>
+              <div className="flex items-center gap-2"><User size={14} className="text-slate-400" /> {t.register.registeredAs(fullName)}</div>
+              <div className="flex items-center gap-2"><Briefcase size={14} className="text-slate-400" /> {t.register.positionLine(position)}</div>
             </div>
             <Button onClick={() => { window.location.href = '/login'; }} className="mt-6 w-full">
-              Back to Login
+              {t.register.backToLogin}
               <ArrowRight size={18} />
             </Button>
           </div>

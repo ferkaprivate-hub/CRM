@@ -1,5 +1,6 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../modules/auth/jwt.types';
+import { msg } from '../i18n';
 
 /**
  * Asserts the caller is a platform admin.
@@ -14,7 +15,7 @@ export class PlatformAdminGuard implements CanActivate {
     const principal = context.switchToHttp().getRequest<{ principal?: AuthenticatedPrincipal }>()
       .principal;
     if (principal?.actorType !== 'admin') {
-      throw new ForbiddenException('This area is restricted to platform administrators.');
+      throw new ForbiddenException(msg('auth.adminOnly'));
     }
     return true;
   }

@@ -1,6 +1,21 @@
 import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
 import { DISCOUNT_APPLY_TO, DISCOUNT_TYPES, type DiscountApplyTo, type DiscountType } from '@edu/contracts';
+import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
+
+/**
+ * The student and group detail panels list discounts for one student or one
+ * group. Without these fields declared, the whitelisting pipe rejected the
+ * filter with a 400 — and since each panel loads its data in one batch, that
+ * single failure made the whole panel read "not found".
+ */
+export class StudentDiscountListQueryDto extends PaginationQueryDto {
+  @IsOptional() @IsUUID()
+  studentId?: string;
+
+  @IsOptional() @IsUUID()
+  courseId?: string;
+}
 
 export class CreateDiscountDto {
   @IsString() @MinLength(1) @MaxLength(200)

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
+import { I18nProvider } from '@/i18n';
 import { AuthProvider } from '@/lib/auth';
 import { SocketProvider } from '@/lib/socket';
 import { ApiError } from '@/api/http';
@@ -33,9 +34,11 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <SocketProvider>
-          <RouterProvider router={router} />
-        </SocketProvider>
+        <I18nProvider>
+          <SocketProvider>
+            <RouterProvider router={router} />
+          </SocketProvider>
+        </I18nProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

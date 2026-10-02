@@ -1,4 +1,5 @@
 import type { ApiErrorBody, ApiErrorCode, ApiErrorDetail } from '@edu/contracts';
+import { currentLanguage } from '@/i18n/language';
 
 const BASE = '/api';
 const CSRF_COOKIE = 'csrf_token';
@@ -91,7 +92,12 @@ async function parseError(res: Response): Promise<ApiError> {
 
 async function send<T>(path: string, options: RequestOptions, isRetry = false): Promise<T> {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { ...options.headers };
+  // The language on screen, not the browser's preference: the API answers
+  // errors in it, and the two can differ once someone uses the switcher.
+  const headers: Record<string, string> = {
+    'Accept-Language': currentLanguage(),
+    ...options.headers,
+  };
 
   if (method !== 'GET' && method !== 'HEAD') {
     // Double-submit CSRF: the readable cookie echoed back as a header, which a
@@ -135,6 +141,7 @@ export const http = {
   get: <T>(path: string, signal?: AbortSignal) => send<T>(path, { method: 'GET', signal }),
   post: <T>(path: string, body?: unknown) => send<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => send<T>(path, { method: 'PATCH', body }),
+  put: <T>(path: string, body?: unknown) => send<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string) => send<T>(path, { method: 'DELETE' }),
   upload: <T>(path: string, formData: FormData) => send<T>(path, { method: 'POST', formData }),
 };

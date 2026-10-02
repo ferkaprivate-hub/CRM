@@ -89,6 +89,14 @@ export const envSchema = z
     ESKIZ_EMAIL: optionalString,
     ESKIZ_PASSWORD: optionalString,
     ESKIZ_SENDER: optionalString,
+
+    /**
+     * The go2rtc container that turns a camera's RTSP into something a browser
+     * can play. Set in compose rather than `.env` — it is an internal address,
+     * not a secret — and absent on a deployment with no camera support, which
+     * the rooms screen reports instead of failing.
+     */
+    CAMERA_GATEWAY_URL: optionalString,
   })
   .superRefine(
     allOrNone('Cloudflare R2', [

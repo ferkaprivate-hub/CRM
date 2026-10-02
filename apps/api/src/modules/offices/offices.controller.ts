@@ -28,19 +28,19 @@ export class OfficesController {
 
   @Post()
   @AuditLog({ entityType: 'office', action: 'create', describe: describe('Created') })
-  create(@Body() dto: CreateOfficeDto) {
-    return this.service.create(dto);
+  async create(@Body() dto: CreateOfficeDto) {
+    return toOfficeDto(await this.service.create(dto));
   }
 
   @Patch(':id')
   @AuditLog({ entityType: 'office', action: 'update', describe: describe('Updated') })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateOfficeDto) {
-    return this.service.update(id, dto);
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateOfficeDto) {
+    return toOfficeDto(await this.service.update(id, dto));
   }
 
   @Delete(':id')
   @AuditLog({ entityType: 'office', action: 'delete', describe: describe('Deleted') })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    return toOfficeDto(await this.service.remove(id));
   }
 }

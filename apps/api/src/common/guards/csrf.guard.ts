@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { CSRF_COOKIE } from '../../modules/auth/cookie.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { msg } from '../i18n';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -36,13 +37,13 @@ export class CsrfGuard implements CanActivate {
     const headerValue = Array.isArray(header) ? header[0] : header;
 
     if (!cookie || !headerValue) {
-      throw new ForbiddenException('Missing CSRF token. Refresh the page and try again.');
+      throw new ForbiddenException(msg('auth.csrfMissing'));
     }
 
     const a = Buffer.from(cookie);
     const b = Buffer.from(headerValue);
     if (a.length !== b.length || !timingSafeEqual(a, b)) {
-      throw new ForbiddenException('Invalid CSRF token. Refresh the page and try again.');
+      throw new ForbiddenException(msg('auth.csrfInvalid'));
     }
     return true;
   }

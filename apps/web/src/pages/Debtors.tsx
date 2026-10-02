@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { DebtorRowDto } from '@edu/contracts';
 import { addMonths, currentMonthKey } from '@edu/core';
-import { formatCurrency, formatMonth } from '@/lib/format';
+import { formatCurrency, formatDate, formatMonth } from '@/lib/format';
 import {
   PageHeader,
   Button,
@@ -25,6 +25,8 @@ import {
 } from '@/components/ui';
 import { ApiError } from '@/api/http';
 import { useDebouncedValue, useDebtors, useRecordPayment, useSettings } from '@/queries/hooks';
+import { useI18n } from '@/i18n';
+import { labelOf } from '@/i18n/text';
 
 /**
  * Who owes what.
@@ -40,6 +42,7 @@ import { useDebouncedValue, useDebtors, useRecordPayment, useSettings } from '@/
  * the client happened to compute.
  */
 export function Debtors() {
+  const { t } = useI18n();
   const [monthKey, setMonthKey] = useState(() => currentMonthKey('Asia/Tashkent'));
   const [showAllMonths, setShowAllMonths] = useState(false);
   const [search, setSearch] = useState('');
@@ -89,7 +92,7 @@ export function Debtors() {
       setPayTarget(null);
     } catch (err) {
       setPayError(
-        err instanceof ApiError ? err.message : 'Could not record the payment. Please try again.',
+        err instanceof ApiError ? err.message : t.debtors.failed,
       );
     }
   };
@@ -105,27 +108,27 @@ export function Debtors() {
   return (
     <div>
       <PageHeader
-        title="Debtors"
-        subtitle="Students with outstanding balances, by billing month."
+        title={t.debtors.title}
+        subtitle={t.debtors.subtitle}
       />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SummaryCard
           icon={<AlertTriangle size={22} />}
           tone="bg-rose-50 text-rose-600"
-          label="Students with arrears"
+          label={t.debtors.studentsInArrears}
           value={String(summary.students)}
         />
         <SummaryCard
           icon={<Layers size={22} />}
           tone="bg-amber-50 text-amber-600"
-          label="Unpaid months"
+          label={t.debtors.unpaidMonths}
           value={String(summary.entries)}
         />
         <SummaryCard
           icon={<TrendingDown size={22} />}
           tone="bg-slate-100 text-slate-700"
-          label="Total outstanding"
+          label={t.debtors.totalOutstanding}
           value={formatCurrency(summary.totalOwed)}
         />
       </div>
@@ -136,18 +139,18 @@ export function Debtors() {
             onClick={() => shiftMonth(-1)}
             disabled={showAllMonths}
             className="p-2 text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
-            aria-label="Previous month"
+            aria-label={t.debtors.previousMonth}
           >
             <ChevronLeft size={18} />
           </button>
           <span className="min-w-[9rem] text-center text-sm font-medium text-slate-900">
-            {showAllMonths ? 'All months' : formatMonth(monthKey)}
+            {showAllMonths ? t.debtors.allMonths : formatMonth(monthKey)}
           </span>
           <button
             onClick={() => shiftMonth(1)}
             disabled={showAllMonths}
             className="p-2 text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
-            aria-label="Next month"
+            aria-label={t.debtors.nextMonth}
           >
             <ChevronRight size={18} />
           </button>
@@ -165,7 +168,7 @@ export function Debtors() {
           }`}
         >
           <Calendar size={16} />
-          {showAllMonths ? 'Showing every month' : 'Show every month'}
+          {showAllMonths ? t.debtors.showingEvery : t.debtors.showEvery}
         </button>
 
         <div className="relative min-w-[14rem] flex-1">
@@ -176,7 +179,7 @@ export function Debtors() {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search by student, group or phone"
+            placeholder={t.debtors.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
@@ -186,8 +189,7 @@ export function Debtors() {
           a short list, so say so when it happens. */}
       {data?.truncated && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          This is a partial view — there are more unpaid months than can be listed at once.
-          Narrow the search or pick a single month.
+          {t.debtors.truncated}
         </div>
       )}
 
@@ -196,11 +198,11 @@ export function Debtors() {
       ) : rows.length === 0 ? (
         <EmptyState
           icon={<CheckCircle size={40} />}
-          title="Nothing outstanding"
+          title={t.debtors.emptyTitle}
           description={
             showAllMonths
-              ? 'No student has an unpaid month.'
-              : `No student owes anything for ${formatMonth(monthKey)}.`
+              ? t.debtors.emptyAll
+              : t.debtors.emptyMonth(formatMonth(monthKey))
           }
         />
       ) : (
@@ -217,13 +219,13 @@ export function Debtors() {
                   <div>
                     <p className="text-sm font-semibold text-slate-900">{first.studentName}</p>
                     <p className="text-xs text-slate-500">
-                      {first.studentPhone ?? first.guardianPhone ?? 'No phone on file'}
+                      {first.studentPhone ?? first.guardianPhone ?? t.debtors.noPhone}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold text-rose-600">{formatCurrency(owed)}</p>
                     <p className="text-xs text-slate-500">
-                      {studentRows.length} unpaid month{studentRows.length === 1 ? '' : 's'}
+                      {t.debtors.unpaidMonthCount(studentRows.length)}
                     </p>
                   </div>
                 </div>
@@ -238,7 +240,7 @@ export function Debtors() {
                         <p className="truncate text-sm text-slate-800">{row.courseName}</p>
                         <p className="text-xs text-slate-500">
                           {formatMonth(row.monthKey)}
-                          {row.dueDate ? ` · due ${row.dueDate}` : ''}
+                          {row.dueDate ? t.debtors.due(formatDate(row.dueDate)) : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
@@ -248,19 +250,19 @@ export function Debtors() {
                           </p>
                           {row.amountPaid > 0 && (
                             <p className="text-xs text-slate-500">
-                              {formatCurrency(row.amountPaid)} of {formatCurrency(row.amount)} paid
+                              {t.debtors.partlyPaid(formatCurrency(row.amountPaid), formatCurrency(row.amount))}
                             </p>
                           )}
                         </div>
                         <Badge status={row.status} />
                         <Button variant="secondary" onClick={() => openPay(row)}>
-                          <Wallet size={16} /> Record
+                          <Wallet size={16} /> {t.debtors.record}
                         </Button>
                         <Button
                           onClick={() => void submitPayment(row, row.owed, payMethod || 'cash')}
                           disabled={recordPayment.isPending}
                         >
-                          <CheckCircle size={16} /> Mark paid
+                          <CheckCircle size={16} /> {t.debtors.markPaid}
                         </Button>
                       </div>
                     </div>
@@ -275,7 +277,7 @@ export function Debtors() {
       {(data?.totalPages ?? 1) > 1 && (
         <div className="mt-6 flex items-center justify-between">
           <p className="text-sm text-slate-500">
-            Page {data?.page} of {data?.totalPages} · {data?.total} entries
+            {t.debtors.pageSummary(data?.page ?? 1, data?.totalPages ?? 1, data?.total ?? 0)}
           </p>
           <div className="flex gap-2">
             <Button
@@ -283,14 +285,14 @@ export function Debtors() {
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={(data?.page ?? 1) <= 1}
             >
-              <ChevronLeft size={16} /> Previous
+              <ChevronLeft size={16} /> {t.common.previous}
             </Button>
             <Button
               variant="secondary"
               onClick={() => setPage((p) => p + 1)}
               disabled={(data?.page ?? 1) >= (data?.totalPages ?? 1)}
             >
-              Next <ChevronRight size={16} />
+              {t.common.next} <ChevronRight size={16} />
             </Button>
           </div>
         </div>
@@ -299,7 +301,7 @@ export function Debtors() {
       <Modal
         open={payTarget !== null}
         onClose={() => setPayTarget(null)}
-        title="Record a payment"
+        title={t.debtors.modalTitle}
         size="sm"
       >
         {payTarget && (
@@ -310,25 +312,25 @@ export function Debtors() {
                 {payTarget.courseName} · {formatMonth(payTarget.monthKey)}
               </p>
               <p className="mt-1 text-slate-700">
-                Outstanding: {formatCurrency(payTarget.owed)}
+                {t.debtors.outstandingLine(formatCurrency(payTarget.owed))}
               </p>
             </div>
 
             <Input
-              label="Amount"
+              label={t.common.amount}
               type="number"
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
             />
 
             <Select
-              label="Payment method"
+              label={t.common.paymentMethod}
               value={payMethod}
               onChange={(e) => setPayMethod(e.target.value)}
             >
               {(settings?.paymentMethods ?? ['cash']).map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {labelOf(t.paymentMethods, m)}
                 </option>
               ))}
             </Select>
@@ -337,7 +339,7 @@ export function Debtors() {
 
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setPayTarget(null)}>
-                Cancel
+                {t.common.cancel}
               </Button>
               <Button
                 onClick={() =>
@@ -345,7 +347,7 @@ export function Debtors() {
                 }
                 disabled={recordPayment.isPending}
               >
-                {recordPayment.isPending ? 'Saving…' : 'Record payment'}
+                {recordPayment.isPending ? t.common.saving : t.debtors.recordPayment}
               </Button>
             </div>
           </div>

@@ -6,6 +6,7 @@ import { ChatMessage, ChatThread, Organization } from '../../database/entities';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AppGateway } from '../realtime/app.gateway';
 import { TelegramService } from '../integrations/telegram/telegram.service';
+import { msg } from '../../common/i18n';
 
 interface Caller {
   actorType: ActorType | null;
@@ -86,7 +87,7 @@ export class ChatService {
    */
   async assertAccess(threadId: string, caller: Caller, visitorId?: string): Promise<ChatThread> {
     const thread = await this.threads.findOne({ where: { id: threadId } });
-    if (!thread) throw new NotFoundException('Conversation not found.');
+    if (!thread) throw new NotFoundException(msg('notFound.conversation'));
 
     // Platform admins triage every conversation.
     if (caller.actorType === 'admin') return thread;
@@ -112,7 +113,7 @@ export class ChatService {
       return thread;
     }
 
-    throw new ForbiddenException('That conversation is not yours.');
+    throw new ForbiddenException(msg('chat.notYours'));
   }
 
   async messagesFor(

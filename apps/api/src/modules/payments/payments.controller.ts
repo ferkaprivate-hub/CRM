@@ -1,19 +1,21 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { mapPage, toPaymentDto } from '../../common/serializers';
-import type { Payment } from '../../database/entities';
+import type { PaymentDto } from '@edu/contracts';
 import { CreatePaymentDto, UpdatePaymentDto } from './dto/payment.dto';
 import { PaymentListQueryDto, TimelineQueryDto } from './dto/payment-query.dto';
 import { GenerateMonthDto, MarkPaidDto, RecordPaymentDto } from './dto/record-payment.dto';
 import { PaymentsService } from './payments.service';
 
-const who = (p: Payment) =>
-  p.student ? `${p.student.firstName} ${p.student.lastName}` : p.studentId.slice(0, 8);
+// Every handler returns a PaymentDto now, so the audit description reads the
+// flattened `studentName` rather than a nested relation that may not be loaded.
+const who = (p: PaymentDto) => p.studentName || p.studentId.slice(0, 8);
 
-const describe = (verb: string) => (p: Payment) => ({
+const describe = (verb: string) => (p: PaymentDto) => ({
   entityId: p.id,
   entityName: who(p),
-  description: `${verb} payment of ${p.amountPaid} for ${who(p)} (${String(p.billingMonth).slice(0, 7)})`,
+  description: `${verb} payment of ${p.amountPaid} for ${who(p)} (${p.billingMonth})`,
+  metadata: { amount: p.amountPaid, month: p.billingMonth },
 });
 
 @Controller('payments')
@@ -41,14 +43,14 @@ export class PaymentsController {
    */
   @Post('record')
   @AuditLog({ entityType: 'payment', action: 'record', describe: describe('Recorded') })
-  record(@Body() dto: RecordPaymentDto) {
-    return this.service.record(dto);
+  async record(@Body() dto: RecordPaymentDto) {
+    return toPaymentDto(await this.service.record(dto));
   }
 
   @Post(':id/mark-paid')
   @AuditLog({ entityType: 'payment', action: 'mark_paid', describe: describe('Settled') })
-  markPaid(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkPaidDto) {
-    return this.service.markPaid(id, dto.paymentMethod);
+  async markPaid(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkPaidDto) {
+    return toPaymentDto(await this.service.markPaid(id, dto.paymentMethod));
   }
 
   @Post('generate-month')
@@ -58,19 +60,19 @@ export class PaymentsController {
 
   @Post()
   @AuditLog({ entityType: 'payment', action: 'create', describe: describe('Created') })
-  create(@Body() dto: CreatePaymentDto) {
-    return this.service.create(dto as never);
+  async create(@Body() dto: CreatePaymentDto) {
+    return toPaymentDto(await this.service.create(dto as never));
   }
 
   @Patch(':id')
   @AuditLog({ entityType: 'payment', action: 'update', describe: describe('Updated') })
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdatePaymentDto) {
-    return this.service.update(id, dto as never);
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdatePaymentDto) {
+    return toPaymentDto(await this.service.update(id, dto as never));
   }
 
   @Delete(':id')
   @AuditLog({ entityType: 'payment', action: 'delete', describe: describe('Deleted') })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    return toPaymentDto(await this.service.remove(id));
   }
 }

@@ -11,6 +11,7 @@ import { SettingsService } from '../settings/settings.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import type { PaymentListQueryDto } from './dto/payment-query.dto';
 import type { RecordPaymentDto } from './dto/record-payment.dto';
+import { msg } from '../../common/i18n';
 
 @Injectable()
 export class PaymentsService extends CrudService<Payment> {
@@ -24,7 +25,7 @@ export class PaymentsService extends CrudService<Payment> {
     private readonly settings: SettingsService,
     private readonly clock: ClockService,
   ) {
-    super(repos, Payment, 'Payment', [], ['billingMonth', 'amount', 'createdAt'], {
+    super(repos, Payment, 'notFound.payment', [], ['billingMonth', 'amount', 'createdAt'], {
       column: 'billingMonth',
       dir: 'DESC',
     });
@@ -54,7 +55,7 @@ export class PaymentsService extends CrudService<Payment> {
     const allowed = await this.settings.allowedPaymentMethods();
     if (!allowed.includes(method)) {
       throw new BadRequestException(
-        `"${method}" is not one of this organization's payment methods (${allowed.join(', ')}).`,
+        msg('payment.methodNotAllowed', { method, allowed: allowed.join(', ') }),
       );
     }
   }
@@ -89,9 +90,9 @@ export class PaymentsService extends CrudService<Payment> {
     const billingMonth = firstDayOfMonth(monthKey);
 
     const student = await this.students.findOneById(dto.studentId);
-    if (!student) throw new NotFoundException('Student not found.');
+    if (!student) throw new NotFoundException(msg('notFound.student'));
     const course = await this.courses.findOneById(dto.courseId);
-    if (!course) throw new NotFoundException('Group not found.');
+    if (!course) throw new NotFoundException(msg('notFound.group'));
 
     await this.assertPaymentMethod(dto.paymentMethod);
 
@@ -127,7 +128,10 @@ export class PaymentsService extends CrudService<Payment> {
       const amount = Number(existing.amount);
       if (amountPaid > amount) {
         throw new BadRequestException(
-          `That payment would exceed the amount owed for ${monthKey}. Outstanding: ${amount - Number(existing.amountPaid)}.`,
+          msg('payment.exceedsOwed', {
+            month: monthKey,
+            outstanding: amount - Number(existing.amountPaid),
+          }),
         );
       }
       await this.repo.update(existing.id, {
@@ -148,13 +152,13 @@ export class PaymentsService extends CrudService<Payment> {
         where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
       });
       if (!enrollment) {
-        throw new BadRequestException('That student is not actively enrolled in this group.');
+        throw new BadRequestException(msg('payment.notEnrolled'));
       }
       const month = await this.timelines.resolveMonth(dto.studentId, dto.courseId, monthKey);
       amount = month ? month.amount : Number(course.monthlyFee);
       if (dto.amount > amount) {
         throw new BadRequestException(
-          `${monthKey} is billed at ${amount}; the payment of ${dto.amount} exceeds it.`,
+          msg('payment.exceedsBilled', { month: monthKey, amount, paid: dto.amount }),
         );
       }
     }

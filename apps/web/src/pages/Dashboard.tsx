@@ -3,8 +3,10 @@ import { formatCurrency, formatMonth } from '@/lib/format';
 import { PageHeader, Spinner, Badge } from '@/components/ui';
 import { Users, BookOpen, Wallet, TrendingUp, AlertCircle, GraduationCap, Building2 } from 'lucide-react';
 import { useDashboard, useOffices, usePayments } from '@/queries/hooks';
+import { useI18n } from '@/i18n';
 
 export function Dashboard() {
+  const { t } = useI18n();
   const [officeFilter, setOfficeFilter] = useState<string>('all');
 
   // One aggregate query. The old version pulled six whole tables into the
@@ -32,23 +34,23 @@ export function Dashboard() {
   const netIncome = summary.finance.netThisMonth;
 
   const stats = [
-    { label: 'Active Students', value: summary.students.active.toString(), icon: <Users size={22} />, color: 'bg-sky-50 text-sky-600' },
-    { label: 'Active Groups', value: summary.courses.active.toString(), icon: <BookOpen size={22} />, color: 'bg-teal-50 text-teal-600' },
-    { label: 'Active Enrollments', value: summary.enrollments.active.toString(), icon: <GraduationCap size={22} />, color: 'bg-indigo-50 text-indigo-600' },
-    { label: `Collected — ${formatMonth(currentMonthKey)}`, value: formatCurrency(totalCollected), icon: <Wallet size={22} />, color: 'bg-emerald-50 text-emerald-600' },
+    { label: t.dashboard.activeStudents, value: summary.students.active.toString(), icon: <Users size={22} />, color: 'bg-sky-50 text-sky-600' },
+    { label: t.dashboard.activeGroups, value: summary.courses.active.toString(), icon: <BookOpen size={22} />, color: 'bg-teal-50 text-teal-600' },
+    { label: t.dashboard.activeEnrollments, value: summary.enrollments.active.toString(), icon: <GraduationCap size={22} />, color: 'bg-indigo-50 text-indigo-600' },
+    { label: t.dashboard.collectedIn(formatMonth(currentMonthKey)), value: formatCurrency(totalCollected), icon: <Wallet size={22} />, color: 'bg-emerald-50 text-emerald-600' },
   ];
 
   const selectedOffice = offices.find((o) => o.id === officeFilter);
 
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle={selectedOffice ? `${selectedOffice.name} — overview of activity and finances.` : "Overview of your education center's activity and finances."} />
+      <PageHeader title={t.dashboard.title} subtitle={selectedOffice ? t.dashboard.officeSubtitle(selectedOffice.name) : t.dashboard.subtitle} />
 
       {/* Office filter */}
       <div className="mb-6 flex items-center gap-2">
         <Building2 size={18} className="text-slate-400" />
         <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
-          <option value="all">All Offices</option>
+          <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
           ))}
@@ -73,7 +75,7 @@ export function Dashboard() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center gap-2 text-slate-500">
             <TrendingUp size={18} className="text-emerald-600" />
-            <span className="text-sm font-medium">Expected Revenue</span>
+            <span className="text-sm font-medium">{t.dashboard.expectedRevenue}</span>
           </div>
           <p className="mt-3 text-2xl font-bold text-slate-900">{formatCurrency(totalExpected)}</p>
           <p className="mt-1 text-sm text-slate-500">{formatMonth(currentMonthKey)}</p>
@@ -81,18 +83,18 @@ export function Dashboard() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center gap-2 text-slate-500">
             <Wallet size={18} className="text-sky-600" />
-            <span className="text-sm font-medium">Collected</span>
+            <span className="text-sm font-medium">{t.dashboard.collected}</span>
           </div>
           <p className="mt-3 text-2xl font-bold text-slate-900">{formatCurrency(totalCollected)}</p>
-          <p className="mt-1 text-sm text-slate-500">{totalExpected > 0 ? Math.round((totalCollected / totalExpected) * 100) : 0}% of expected</p>
+          <p className="mt-1 text-sm text-slate-500">{t.dashboard.ofExpected(totalExpected > 0 ? Math.round((totalCollected / totalExpected) * 100) : 0)}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center gap-2 text-slate-500">
             <Wallet size={18} className="text-slate-500" />
-            <span className="text-sm font-medium">Net Income</span>
+            <span className="text-sm font-medium">{t.dashboard.netIncome}</span>
           </div>
           <p className={`mt-3 text-2xl font-bold ${netIncome >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{formatCurrency(netIncome)}</p>
-          <p className="mt-1 text-sm text-slate-500">{formatCurrency(totalCollected)} in — {formatCurrency(totalExpenses)} out</p>
+          <p className="mt-1 text-sm text-slate-500">{t.dashboard.inOut(formatCurrency(totalCollected), formatCurrency(totalExpenses))}</p>
         </div>
       </div>
 
@@ -101,10 +103,10 @@ export function Dashboard() {
         <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-5">
           <div className="flex items-center gap-2">
             <AlertCircle size={18} className="text-rose-600" />
-            <h3 className="text-sm font-semibold text-rose-900">Overdue Payments</h3>
+            <h3 className="text-sm font-semibold text-rose-900">{t.dashboard.overdueTitle}</h3>
           </div>
           {summary.payments.overdue === 0 ? (
-            <p className="mt-3 text-sm text-rose-600">No overdue payments. Everything is on track.</p>
+            <p className="mt-3 text-sm text-rose-600">{t.dashboard.overdueEmpty}</p>
           ) : (
             <div className="mt-3 space-y-2">
               {overduePayments.slice(0, 5).map((p) => (
@@ -123,10 +125,10 @@ export function Dashboard() {
         <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5">
           <div className="flex items-center gap-2">
             <AlertCircle size={18} className="text-amber-600" />
-            <h3 className="text-sm font-semibold text-amber-900">Pending Payments</h3>
+            <h3 className="text-sm font-semibold text-amber-900">{t.dashboard.pendingTitle}</h3>
           </div>
           {summary.payments.pending === 0 ? (
-            <p className="mt-3 text-sm text-amber-600">No pending payments this period.</p>
+            <p className="mt-3 text-sm text-amber-600">{t.dashboard.pendingEmpty}</p>
           ) : (
             <div className="mt-3 space-y-2">
               {pendingPayments.slice(0, 5).map((p) => (

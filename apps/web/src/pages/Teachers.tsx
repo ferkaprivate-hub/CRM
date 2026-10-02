@@ -1,12 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { teachersApi } from '@/api/resources';
-import { useCourses, useSettings, useTeachers } from '@/queries/hooks';
+import { useCourses, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { UserPlus, Search, Pencil, Trash2, GraduationCap, X } from 'lucide-react';
 import type { Teacher, TeacherInsert, TeacherStatus } from '@/types/database';
+import { useI18n } from '@/i18n';
+import { useAuth } from '@/lib/auth';
+import { schoolApi } from '@/api/school';
+import type { TeacherAccountResultDto } from '@edu/contracts';
+
+/** A teacher's name is flattened onto every group row, so both families move. */
+const TEACHER_KEYS = [qk.teachers.all, qk.courses.all];
 
 const emptyForm: TeacherInsert = {
   firstName: '',
@@ -19,14 +25,38 @@ const emptyForm: TeacherInsert = {
 };
 
 export function Teachers() {
-  const client = useQueryClient();
+  const { t } = useI18n();
+  // Private schools can give a teacher their own sign-in; course centers cannot.
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
+  const [credentials, setCredentials] = useState<TeacherAccountResultDto | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [busyAccount, setBusyAccount] = useState<string | null>(null);
+
+  const runAccountAction = async (teacherId: string, action: () => Promise<TeacherAccountResultDto | unknown>) => {
+    setBusyAccount(teacherId);
+    try {
+      const result = await action();
+      if (result && typeof result === 'object' && 'tempPassword' in result) {
+        setCredentials(result as TeacherAccountResultDto);
+        setCopied(false);
+      }
+      await refresh();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : t.school.teacherAccount.failed);
+    } finally {
+      setBusyAccount(null);
+    }
+  };
   const [search, setSearch] = useState('');
   const { data, isLoading: loading } = useTeachers({ pageSize: 100 });
   const teachers = data?.items ?? [];
   const { data: courseData } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: settings } = useSettings();
-  const refresh = () => client.invalidateQueries({ queryKey: qk.teachers.all });
+  // Group rows carry a flattened `teacherName`, so renaming a teacher changes
+  // what the groups list shows too.
+  const refresh = useRefresh(TEACHER_KEYS);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Teacher | null>(null);
@@ -45,16 +75,16 @@ export function Teachers() {
     setModalOpen(true);
   };
 
-  const openEdit = (t: Teacher) => {
-    setEditing(t);
+  const openEdit = (teacher: Teacher) => {
+    setEditing(teacher);
     setForm({
-      firstName: t.firstName,
-      lastName: t.lastName,
-      email: t.email ?? '',
-      phone: t.phone ?? '',
-      subjects: t.subjects ?? [],
-      status: t.status,
-      notes: t.notes ?? '',
+      firstName: teacher.firstName,
+      lastName: teacher.lastName,
+      email: teacher.email ?? '',
+      phone: teacher.phone ?? '',
+      subjects: teacher.subjects ?? [],
+      status: teacher.status,
+      notes: teacher.notes ?? '',
     });
     setError(null);
     setModalOpen(true);
@@ -85,40 +115,40 @@ export function Teachers() {
       setModalOpen(false);
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the teacher.');
+      setError(err instanceof ApiError ? err.message : t.teachers.saveFailed);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (t: Teacher) => {
-    if (!confirm('Remove this teacher? Groups assigned to them will be unassigned.')) return;
-    await teachersApi.remove(t.id);
+  const handleDelete = async (teacher: Teacher) => {
+    if (!confirm(t.teachers.confirmDelete)) return;
+    await teachersApi.remove(teacher.id);
     await refresh();
   };
 
   const getTeacherGroups = (teacherId: string) =>
     courses.filter((c) => c.teacherId === teacherId);
 
-  const filtered = teachers.filter((t) => {
+  const filtered = teachers.filter((teacher) => {
     const matchesSearch =
       !search ||
-      `${t.firstName} ${t.lastName}`.toLowerCase().includes(search.toLowerCase()) ||
-      t.email?.toLowerCase().includes(search.toLowerCase()) ||
-      t.phone?.toLowerCase().includes(search.toLowerCase()) ||
-      t.subjects.some((s) => s.toLowerCase().includes(search.toLowerCase()));
-    const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
+      `${teacher.firstName} ${teacher.lastName}`.toLowerCase().includes(search.toLowerCase()) ||
+      teacher.email?.toLowerCase().includes(search.toLowerCase()) ||
+      teacher.phone?.toLowerCase().includes(search.toLowerCase()) ||
+      teacher.subjects.some((s) => s.toLowerCase().includes(search.toLowerCase()));
+    const matchesStatus = statusFilter === 'all' || teacher.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
   return (
     <div>
       <PageHeader
-        title="Teachers"
-        subtitle="Manage teacher profiles and their assigned groups."
+        title={t.teachers.title}
+        subtitle={t.teachers.subtitle}
         action={
           <Button onClick={openAdd}>
-            <UserPlus size={18} /> Add Teacher
+            <UserPlus size={18} /> {t.teachers.add}
           </Button>
         }
       />
@@ -130,7 +160,7 @@ export function Teachers() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, phone, or subject..."
+            placeholder={t.teachers.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
@@ -139,9 +169,9 @@ export function Teachers() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
-          <option value="all">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
+          <option value="all">{t.common.allStatuses}</option>
+          <option value="active">{t.status.active}</option>
+          <option value="inactive">{t.status.inactive}</option>
         </select>
       </div>
 
@@ -152,48 +182,49 @@ export function Teachers() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<GraduationCap size={32} />}
-            title="No teachers yet"
-            description="Add your first teacher to start assigning them to groups."
+            title={t.teachers.emptyTitle}
+            description={t.teachers.emptyBody}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-6 py-3">Name</th>
-                  <th className="px-6 py-3">Contact</th>
-                  <th className="px-6 py-3">Subject</th>
-                  <th className="px-6 py-3">Groups</th>
-                  <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3 text-right">Actions</th>
+                  <th className="px-6 py-3">{t.common.name}</th>
+                  <th className="px-6 py-3">{t.common.contact}</th>
+                  <th className="px-6 py-3">{t.common.subject}</th>
+                  <th className="px-6 py-3">{t.teachers.groups}</th>
+                  <th className="px-6 py-3">{t.common.status}</th>
+                  {isSchool && <th className="px-6 py-3">{t.school.teacherAccount.column}</th>}
+                  <th className="px-6 py-3 text-right">{t.common.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((t) => {
-                  const groups = getTeacherGroups(t.id);
+                {filtered.map((teacher) => {
+                  const groups = getTeacherGroups(teacher.id);
                   return (
-                    <tr key={t.id} className="transition hover:bg-slate-50/50">
+                    <tr key={teacher.id} className="transition hover:bg-slate-50/50">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700">
-                            {t.firstName[0]}
-                            {t.lastName[0]}
+                            {teacher.firstName[0]}
+                            {teacher.lastName[0]}
                           </div>
                           <div>
                             <p className="font-medium text-slate-900">
-                              {t.firstName} {t.lastName}
+                              {teacher.firstName} {teacher.lastName}
                             </p>
-                            {t.email && <p className="text-xs text-slate-400">{t.email}</p>}
+                            {teacher.email && <p className="text-xs text-slate-400">{teacher.email}</p>}
                           </div>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-600">
-                        <p>{t.phone || '—'}</p>
+                        <p>{teacher.phone || '—'}</p>
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-600">
-                        {t.subjects.length > 0 ? (
+                        {teacher.subjects.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {t.subjects.map((s) => (
+                            {teacher.subjects.map((s) => (
                               <span key={s} className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                                 {s}
                               </span>
@@ -217,21 +248,60 @@ export function Teachers() {
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        <Badge status={t.status} />
+                        <Badge status={teacher.status} />
                       </td>
+                      {isSchool && (
+                        <td className="px-6 py-4">
+                          {teacher.userId ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge
+                                status={teacher.loginStatus === 'active' ? 'active' : 'inactive'}
+                                label={teacher.loginStatus === 'active' ? t.school.teacherAccount.active : t.school.teacherAccount.disabled}
+                              />
+                              <button
+                                onClick={() => runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id))}
+                                disabled={busyAccount === teacher.id}
+                                className="rounded-lg px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-50"
+                              >
+                                {t.school.teacherAccount.reset}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  const next = teacher.loginStatus === 'active' ? 'disabled' : 'active';
+                                  if (next === 'disabled' && !confirm(t.school.teacherAccount.confirmDisable)) return;
+                                  void runAccountAction(teacher.id, () => schoolApi.setTeacherLoginStatus(teacher.id, next));
+                                }}
+                                disabled={busyAccount === teacher.id}
+                                className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
+                              >
+                                {teacher.loginStatus === 'active' ? t.school.teacherAccount.disable : t.school.teacherAccount.enable}
+                              </button>
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={busyAccount === teacher.id}
+                              onClick={() => runAccountAction(teacher.id, () => schoolApi.createTeacherLogin(teacher.id))}
+                            >
+                              {t.school.teacherAccount.create}
+                            </Button>
+                          )}
+                        </td>
+                      )}
                       <td className="px-6 py-4">
                         <div className="flex justify-end gap-1">
                           <button
-                            onClick={() => openEdit(t)}
+                            onClick={() => openEdit(teacher)}
                             className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                            title="Edit"
+                            title={t.common.edit}
                           >
                             <Pencil size={16} />
                           </button>
                           <button
-                            onClick={() => handleDelete(t)}
+                            onClick={() => handleDelete(teacher)}
                             className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                            title="Delete"
+                            title={t.common.delete}
                           >
                             <Trash2 size={16} />
                           </button>
@@ -246,22 +316,51 @@ export function Teachers() {
         )}
       </div>
 
+      <Modal open={credentials !== null} onClose={() => setCredentials(null)} title={t.school.teacherAccount.title} size="sm">
+        {credentials && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-500">{t.school.teacherAccount.body}</p>
+            <div className="rounded-lg bg-slate-50 p-4 text-sm">
+              <p className="text-slate-600">
+                {t.school.teacherAccount.phone}: <span className="font-medium text-slate-900">{credentials.phone}</span>
+              </p>
+              <p className="mt-1 text-slate-600">
+                {t.school.teacherAccount.password}: <span className="font-mono font-medium text-slate-900">{credentials.tempPassword}</span>
+              </p>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(`${credentials.phone}
+${credentials.tempPassword}`);
+                  setCopied(true);
+                }}
+                className="mt-2 text-xs font-medium text-sky-600 hover:text-sky-700"
+              >
+                {copied ? t.school.teacherAccount.copied : t.school.teacherAccount.copy}
+              </button>
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={() => setCredentials(null)}>{t.common.close}</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Add/Edit Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Teacher' : 'Add Teacher'} size="lg">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.teachers.editTitle : t.teachers.add} size="lg">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="First Name *" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
-            <Input label="Last Name *" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
-            <Input label="Email" type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <Input label="Phone" value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as TeacherStatus })}>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
+            <Input label={`${t.common.firstName} *`} required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+            <Input label={`${t.common.lastName} *`} required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+            <Input label={t.common.email} type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Input label={t.common.phone} value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Select label={t.common.status} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as TeacherStatus })}>
+              <option value="active">{t.status.active}</option>
+              <option value="inactive">{t.status.inactive}</option>
             </Select>
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">Subjects</label>
-            <p className="mb-2 text-xs text-slate-500">Select all subjects this teacher can teach. Only teachers assigned to a subject will appear when creating a group with that subject.</p>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.common.subjects}</label>
+            <p className="mb-2 text-xs text-slate-500">{t.teachers.subjectsHint}</p>
             <div className="flex flex-wrap gap-2">
               {(settings?.subjects ?? []).map((s) => {
                 const selected = (form.subjects ?? []).includes(s);
@@ -278,15 +377,15 @@ export function Teachers() {
                 );
               })}
               {(settings?.subjects ?? []).length === 0 && (
-                <p className="text-sm text-slate-400">No subjects configured. Add them in Settings → Subjects.</p>
+                <p className="text-sm text-slate-400">{t.common.noSubjectsConfigured}</p>
               )}
             </div>
           </div>
-          <Textarea label="Notes" rows={3} value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <Textarea label={t.common.notes} rows={3} value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Teacher'}</Button>
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
+            <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.teachers.add}</Button>
           </div>
         </form>
       </Modal>

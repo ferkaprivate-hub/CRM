@@ -1,20 +1,18 @@
-import { useEffect, useState } from 'react';
-import {
-  activityApi,
-  coursesApi,
-  discountsApi,
-  enrollmentsApi,
-  paymentsApi,
-  studentDiscountsApi,
-  studentsApi,
-} from '@/api/resources';
+import { useState } from 'react';
+import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
+import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
+import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
-import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { CameraView } from '@/components/CameraView';
+import { scheduleSummary } from '@/lib/sessions';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
+import { useI18n } from '@/i18n';
+import { activityActionLabel, describeActivity } from '@/i18n/activity';
 
 interface CourseDetailProps {
   courseId: string;
@@ -23,14 +21,27 @@ interface CourseDetailProps {
 }
 
 export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
-  const [course, setCourse] = useState<Course | null>(null);
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [logs, setLogs] = useState<ActionLog[]>([]);
-  const [allStudents, setAllStudents] = useState<Student[]>([]);
-  const [discounts, setDiscounts] = useState<Discount[]>([]);
-  const [studentDiscounts, setStudentDiscounts] = useState<StudentDiscount[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { t } = useI18n();
+  // Keyed under the courses family, so the edit modal on the list page behind
+  // this panel — and any enrolment or fee change made here — refreshes what is
+  // on screen instead of waiting for a manual reload.
+  const { data, isLoading: loading } = useCourseDetail(courseId);
+  const course = (data?.course ?? null) as unknown as Course | null;
+  const enrollments = (data?.enrollments ?? []) as unknown as Enrollment[];
+  const payments = (data?.payments ?? []) as unknown as Payment[];
+  const logs = (data?.logs ?? []) as unknown as ActionLog[];
+  const studentDiscounts = (data?.studentDiscounts ?? []) as unknown as StudentDiscount[];
+  const { data: studentData } = useStudents({ status: 'active', pageSize: 200 });
+  const allStudents = (studentData?.items ?? []) as unknown as Student[];
+  const { data: discountData } = useDiscounts({ pageSize: 100 });
+  const discounts = (discountData?.items ?? []) as unknown as Discount[];
+  const refresh = useRefresh(FINANCE_KEYS);
+  // Which room this group is in *right now*, decided by the server's clock.
+  // The browser is not asked: a laptop with the wrong time, or simply left
+  // open since yesterday, would otherwise offer the wrong camera.
+  const { data: live } = useCameraLive();
+
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState('');
@@ -57,36 +68,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // Timeline modal
   const [timelineEnrollment, setTimelineEnrollment] = useState<Enrollment | null>(null);
 
-  const fetchAll = async () => {
-    setLoading(true);
-    const [courseRes, enrollmentsRes, paymentsRes, logsRes, studentsRes, discountsRes, studentDiscountsRes] = await Promise.all([
-      coursesApi.get(courseId),
-      enrollmentsApi.list({ courseId, pageSize: 200 }),
-      paymentsApi.list({ courseId, pageSize: 200 }),
-      activityApi.list({ entityType: 'course', entityId: courseId }),
-      studentsApi.list({ status: 'active', pageSize: 200 }),
-      discountsApi.list({ pageSize: 100 }),
-      studentDiscountsApi.list({ courseId, pageSize: 200 }),
-    ]);
-    setCourse(courseRes as unknown as Course);
-    setEnrollments(enrollmentsRes.items as unknown as Enrollment[]);
-    setPayments(paymentsRes.items as unknown as Payment[]);
-    setLogs(logsRes.items as unknown as ActionLog[]);
-    setAllStudents(studentsRes.items as unknown as Student[]);
-    setDiscounts(discountsRes.items as unknown as Discount[]);
-    setStudentDiscounts(studentDiscountsRes.items as unknown as StudentDiscount[]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId]);
-
   const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
   const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
   const activeDiscounts = discounts.filter((d) => d.isActive);
+  // `null` means "use the group's fee" and 0 is a real full scholarship, so
+  // this is `??`, never `||` — and never a bare Number(), which turns null
+  // into a 0 so'm fee on screen.
+  const feeOf = (e: Enrollment) => Number(e.individualMonthlyFee ?? course?.monthlyFee ?? 0);
 
   const handleEnroll = async () => {
     if (!selectedStudent || !course) return;
@@ -103,18 +92,18 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     setSaving(false);
     setSelectedStudent('');
     setAddStudentOpen(false);
-    fetchAll();
+    void refresh();
   };
 
   const handleRemove = async (enrollment: Enrollment) => {
-    if (!confirm('Remove this student from the group?')) return;
+    if (!confirm(t.groupDetail.confirmRemove)) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
-    fetchAll();
+    void refresh();
   };
 
   const openChangeFee = (e: Enrollment) => {
     setFeeModalEnrollment(e);
-    setFeeValue(String(Number(e.individualMonthlyFee)));
+    setFeeValue(String(feeOf(e)));
     setMenuOpenFor(null);
   };
 
@@ -125,7 +114,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     await enrollmentsApi.update(feeModalEnrollment.id, { individualMonthlyFee: newFee });
     setSavingFee(false);
     setFeeModalEnrollment(null);
-    fetchAll();
+    void refresh();
   };
 
   const openGiveDiscount = (e: Enrollment) => {
@@ -138,7 +127,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const handleSaveDiscount = async () => {
     if (!discountModalEnrollment || !course) return;
     if (!discountForm.discountId) {
-      setDiscountError('Please select a discount.');
+      setDiscountError(t.groupDetail.selectDiscountError);
       return;
     }
     setSavingDiscount(true);
@@ -157,20 +146,20 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       error = e;
     }
     if (error) {
-      setDiscountError((error instanceof ApiError ? error.message : 'Could not save.'));
+      setDiscountError((error instanceof ApiError ? error.message : t.groupDetail.saveFailed));
       setSavingDiscount(false);
       return;
     }
     const _discount = activeDiscounts.find((d) => d.id === discountForm.discountId);
     setSavingDiscount(false);
     setDiscountModalEnrollment(null);
-    fetchAll();
+    void refresh();
   };
 
   const handleRemoveDiscount = async (sd: StudentDiscount) => {
-    if (!confirm('Remove this discount from the student?')) return;
+    if (!confirm(t.groupDetail.confirmRemoveDiscount)) return;
     await studentDiscountsApi.remove(sd.id);
-    fetchAll();
+    void refresh();
   };
 
   const getStudentDiscounts = (studentId: string) => studentDiscounts.filter((sd) => sd.studentId === studentId);
@@ -184,22 +173,28 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   };
 
   if (loading) return <Spinner />;
-  if (!course) return <EmptyState icon={<BookOpen size={32} />} title="Group not found" description="This group may have been removed." />;
+  if (!course) return <EmptyState icon={<BookOpen size={32} />} title={t.groupDetail.notFoundTitle} description={t.groupDetail.notFoundBody} />;
+
+  // A room is "this group's" only while this group is the one in it, so the
+  // button appears when the lesson starts and goes when it ends.
+  const liveRoom = live?.rooms.find((r) => r.now?.courseId === course.id) ?? null;
+  const nextRoom = live?.rooms.find((r) => r.next?.courseId === course.id) ?? null;
+  const scheduleLines = scheduleSummary(t, course.sessions ?? []);
 
   const totalExpected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
   const totalCollected = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
   const isFull = course.capacity !== null && activeEnrollments.length >= course.capacity;
 
   const tabs = [
-    { key: 'students' as const, label: 'Students', icon: <Users size={16} />, count: activeEnrollments.length },
-    { key: 'payments' as const, label: 'Payments', icon: <Wallet size={16} />, count: payments.length },
-    { key: 'logs' as const, label: 'Activity Logs', icon: <History size={16} />, count: logs.length },
+    { key: 'students' as const, label: t.groupDetail.tabs.students, icon: <Users size={16} />, count: activeEnrollments.length },
+    { key: 'payments' as const, label: t.groupDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+    { key: 'logs' as const, label: t.groupDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
   ];
 
   return (
     <div>
       <button onClick={onBack} className="mb-4 flex items-center gap-2 text-sm text-slate-500 transition hover:text-slate-900">
-        <ArrowLeft size={16} /> Back to Groups
+        <ArrowLeft size={16} /> {t.groupDetail.back}
       </button>
 
       {/* Group header */}
@@ -209,55 +204,86 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold text-slate-900">{course.name}</h1>
               {course.subject && <Badge status="active" label={course.subject} />}
-              {!course.isActive && <Badge status="inactive" label="inactive" />}
+              {!course.isActive && <Badge status="inactive" />}
             </div>
             {course.description && <p className="mt-2 max-w-2xl text-sm text-slate-500">{course.description}</p>}
           </div>
-          <Button variant="secondary" onClick={() => onEdit(course)}>
-            <Pencil size={16} /> Edit Group
-          </Button>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <div className="flex gap-2">
+              {liveRoom?.hasCamera && (
+                <Button onClick={() => setCameraOpen(true)}>
+                  <Video size={16} /> {t.groupDetail.watchCamera}
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => onEdit(course)}>
+                <Pencil size={16} /> {t.groupDetail.edit}
+              </Button>
+            </div>
+            {liveRoom?.now && (
+              <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                {!liveRoom.hasCamera && <VideoOff size={13} className="text-slate-400" />}
+                {liveRoom.hasCamera
+                  ? t.groupDetail.liveNow(liveRoom.roomName, liveRoom.now.endTime)
+                  : t.groupDetail.noCameraInRoom}
+              </p>
+            )}
+            {!liveRoom && nextRoom?.next && (
+              <p className="text-xs text-slate-500">
+                {t.groupDetail.nextLesson(nextRoom.roomName, nextRoom.next.startTime)}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <InfoItem label="Teacher" value={course.teacherName} />
-          <InfoItem label="Subject" value={course.subject} />
-          <InfoItem label="Schedule" value={course.schedule} />
-          <InfoItem label="Default Monthly Fee" value={formatCurrency(Number(course.monthlyFee))} />
-          <InfoItem label="Duration" value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
-          <InfoItem label="Office" value={course.officeName ?? null} />
+          <InfoItem label={t.common.teacher} value={course.teacherName} />
+          <InfoItem label={t.common.subject} value={course.subject} />
+          <InfoItem label={t.groupDetail.schedule} value={scheduleLines.join(' · ') || course.schedule} />
+          <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
+          <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
+          <InfoItem label={t.common.office} value={course.officeName ?? null} />
         </div>
 
         <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
           <div>
-            <p className="text-xs text-slate-400">Enrolled</p>
+            <p className="text-xs text-slate-400">{t.common.enrolled}</p>
             <p className="mt-1 text-lg font-bold text-slate-900">
-              {activeEnrollments.length}{course.capacity ? `/${course.capacity}` : ''} {isFull && <span className="text-rose-500 text-sm">— full</span>}
+              {activeEnrollments.length}{course.capacity ? `/${course.capacity}` : ''} {isFull && <span className="text-rose-500 text-sm">— {t.common.full}</span>}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Total Expected</p>
+            <p className="text-xs text-slate-400">{t.groupDetail.totalExpected}</p>
             <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalExpected)}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Total Collected</p>
+            <p className="text-xs text-slate-400">{t.groupDetail.totalCollected}</p>
             <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalCollected)}</p>
           </div>
         </div>
       </div>
 
+      <Modal
+        open={cameraOpen && Boolean(liveRoom)}
+        onClose={() => setCameraOpen(false)}
+        title={liveRoom ? `${course.name} — ${liveRoom.roomName}` : course.name}
+        size="lg"
+      >
+        {liveRoom && <CameraView roomId={liveRoom.roomId} roomName={liveRoom.roomName} autoPlay />}
+      </Modal>
+
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-slate-200">
-        {tabs.map((t) => (
+        {tabs.map((item) => (
           <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
+            key={item.key}
+            onClick={() => setTab(item.key)}
             className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
-              tab === t.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
+              tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
-            {t.icon}
-            {t.label}
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{t.count}</span>
+            {item.icon}
+            {item.label}
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.count}</span>
           </button>
         ))}
       </div>
@@ -267,36 +293,36 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         <div>
           <div className="mb-3 flex items-center justify-end gap-3">
             {availableStudents.length === 0 && !isFull && (
-              <span className="text-sm text-slate-400">No available students — add students first</span>
+              <span className="text-sm text-slate-400">{t.groupDetail.noAvailableStudents}</span>
             )}
             {isFull && (
-              <span className="text-sm text-rose-500">Group is full</span>
+              <span className="text-sm text-rose-500">{t.groupDetail.groupFull}</span>
             )}
             <Button size="sm" onClick={() => setAddStudentOpen(true)} disabled={isFull || availableStudents.length === 0}>
-              <UserPlus size={16} /> Add Student
+              <UserPlus size={16} /> {t.groupDetail.addStudent}
             </Button>
           </div>
           {enrollments.length === 0 ? (
-            <EmptyState icon={<Users size={32} />} title="No students enrolled" description="Add students to this group to start tracking their tuition." />
+            <EmptyState icon={<Users size={32} />} title={t.groupDetail.noStudentsTitle} description={t.groupDetail.noStudentsBody} />
           ) : (
             <div className="overflow-visible rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-3">Student</th>
-                    <th className="px-6 py-3">Phone</th>
-                    <th className="px-6 py-3">Monthly Fee</th>
-                    <th className="px-6 py-3">Discounts</th>
-                    <th className="px-6 py-3">This Month</th>
-                    <th className="px-6 py-3">Enrolled</th>
-                    <th className="px-6 py-3">Status</th>
-                    <th className="px-6 py-3 text-right">Actions</th>
+                    <th className="px-6 py-3">{t.common.student}</th>
+                    <th className="px-6 py-3">{t.common.phone}</th>
+                    <th className="px-6 py-3">{t.groupDetail.monthlyFee}</th>
+                    <th className="px-6 py-3">{t.groupDetail.discounts}</th>
+                    <th className="px-6 py-3">{t.groupDetail.thisMonth}</th>
+                    <th className="px-6 py-3">{t.common.enrolled}</th>
+                    <th className="px-6 py-3">{t.common.status}</th>
+                    <th className="px-6 py-3 text-right">{t.common.actions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {enrollments.map((e) => {
                     const sDiscounts = getStudentDiscounts(e.studentId);
-                    const feeDiffers = Number(e.individualMonthlyFee) !== Number(course.monthlyFee);
+                    const feeDiffers = e.individualMonthlyFee !== null && feeOf(e) !== Number(course.monthlyFee);
                     return (
                       <tr key={e.id} className="transition hover:bg-slate-50/50">
                         <td className="px-6 py-4">
@@ -309,8 +335,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                         </td>
                         <td className="px-6 py-4 text-sm text-slate-600">{''}</td>
                         <td className="px-6 py-4">
-                          <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(Number(e.individualMonthlyFee))}</span>
-                          {feeDiffers && <span className="ml-1 text-xs text-slate-400">(custom)</span>}
+                          <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(feeOf(e))}</span>
+                          {feeDiffers && <span className="ml-1 text-xs text-slate-400">({t.common.custom})</span>}
                         </td>
                         <td className="px-6 py-4">
                           {sDiscounts.length === 0 ? (
@@ -332,11 +358,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                           {e.status === 'active' ? (
                             isPaidThisMonth(e.studentId) ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                                <CheckCircle size={12} /> Paid
+                                <CheckCircle size={12} /> {t.status.paid}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">
-                                <XCircle size={12} /> Unpaid
+                                <XCircle size={12} /> {t.status.unpaid}
                               </span>
                             )
                           ) : (
@@ -352,7 +378,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                 <button
                                   onClick={() => setTimelineEnrollment(e)}
                                   className="rounded-lg p-2 text-slate-400 transition hover:bg-sky-50 hover:text-sky-600"
-                                  title="Payment timeline"
+                                  title={t.groupDetail.paymentTimeline}
                                 >
                                   <Calendar size={16} />
                                 </button>
@@ -360,7 +386,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                   <button
                                     onClick={() => setMenuOpenFor(menuOpenFor === e.id ? null : e.id)}
                                     className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                                    title="More actions"
+                                    title={t.groupDetail.moreActions}
                                   >
                                     <MoreVertical size={16} />
                                   </button>
@@ -369,16 +395,16 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                       <div className="fixed inset-0 z-40" onClick={() => setMenuOpenFor(null)} />
                                       <div className="absolute right-0 z-50 mt-1 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
                                         <button onClick={() => openChangeFee(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
-                                          <DollarSign size={14} /> Change Monthly Fee
+                                          <DollarSign size={14} /> {t.groupDetail.changeFee}
                                         </button>
                                         <button onClick={() => openGiveDiscount(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
-                                          <Gift size={14} /> Give Discount
+                                          <Gift size={14} /> {t.groupDetail.giveDiscount}
                                         </button>
                                       </div>
                                     </>
                                   )}
                                 </div>
-                                <button onClick={() => handleRemove(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Remove from group">
+                                <button onClick={() => handleRemove(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.groupDetail.removeFromGroup}>
                                   <Trash2 size={16} />
                                 </button>
                               </>
@@ -399,17 +425,17 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {tab === 'payments' && (
         <div>
           {payments.length === 0 ? (
-            <EmptyState icon={<Wallet size={32} />} title="No payment records" description="Payments for this group will appear here once bills are generated." />
+            <EmptyState icon={<Wallet size={32} />} title={t.groupDetail.noPaymentsTitle} description={t.groupDetail.noPaymentsBody} />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-6 py-3">Month</th>
-                    <th className="px-6 py-3">Student</th>
-                    <th className="px-6 py-3">Amount</th>
-                    <th className="px-6 py-3">Paid</th>
-                    <th className="px-6 py-3">Status</th>
+                    <th className="px-6 py-3">{t.common.month}</th>
+                    <th className="px-6 py-3">{t.common.student}</th>
+                    <th className="px-6 py-3">{t.common.amount}</th>
+                    <th className="px-6 py-3">{t.common.paid}</th>
+                    <th className="px-6 py-3">{t.common.status}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -433,7 +459,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {tab === 'logs' && (
         <div>
           {logs.length === 0 ? (
-            <EmptyState icon={<History size={32} />} title="No activity yet" description="Actions related to this group will be logged here." />
+            <EmptyState icon={<History size={32} />} title={t.activity.emptyTitle} description={t.activity.emptyGroup} />
           ) : (
             <div className="space-y-2">
               {logs.map((log) => (
@@ -442,10 +468,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                     <History size={16} />
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm text-slate-900">{log.description}</p>
+                    <p className="text-sm text-slate-900">{describeActivity(t, log)}</p>
                     <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.createdAt)}</p>
                   </div>
-                  <Badge status="active" label={log.action} />
+                  <Badge status="active" label={activityActionLabel(t, log.action)} />
                 </div>
               ))}
             </div>
@@ -454,7 +480,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       )}
 
       {/* Payment timeline modal */}
-      <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title="Payment Timeline" size="xl">
+      <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title={t.timeline.title} size="xl">
         {timelineEnrollment && course && (() => {
           const studentPayments = payments.filter((p) => p.studentId === timelineEnrollment.studentId);
           const sDiscounts = studentDiscounts.filter((sd) => sd.studentId === timelineEnrollment.studentId && sd.courseId === courseId);
@@ -468,94 +494,94 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                 </div>
                 <div>
                   <p className="font-semibold text-slate-900">{timelineEnrollment.studentName}</p>
-                  <p className="text-sm text-slate-500">{course.name} — {formatCurrency(Number(timelineEnrollment.individualMonthlyFee || course.monthlyFee))}/mo</p>
+                  <p className="text-sm text-slate-500">{course.name} — {formatCurrency(feeOf(timelineEnrollment))}{t.common.perMonth}</p>
                 </div>
               </div>
-              <PaymentTimeline entries={entries} courseName={course.name} courseFee={Number(timelineEnrollment.individualMonthlyFee || course.monthlyFee)} hasEndDate={hasEndDate} />
+              <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
             </div>
           );
         })()}
       </Modal>
 
       {/* Add student modal */}
-      <Modal open={addStudentOpen} onClose={() => setAddStudentOpen(false)} title="Add Student to Group" size="sm">
+      <Modal open={addStudentOpen} onClose={() => setAddStudentOpen(false)} title={t.groupDetail.addStudentTitle} size="sm">
         <div className="space-y-4">
-          <Select label="Select Student" value={selectedStudent} onChange={(e) => setSelectedStudent(e.target.value)}>
-            <option value="">Choose a student...</option>
+          <Select label={t.groupDetail.selectStudent} value={selectedStudent} onChange={(e) => setSelectedStudent(e.target.value)}>
+            <option value="">{t.groupDetail.chooseStudent}</option>
             {availableStudents.map((s) => (
               <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
             ))}
           </Select>
           {course && (
             <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-700">
-              The monthly fee will be automatically set to {formatCurrency(Number(course.monthlyFee))} (the group's default). You can change it later per student.
+              {t.groupDetail.defaultFeeNote(formatCurrency(Number(course.monthlyFee)))}
             </div>
           )}
           <div className="flex justify-end gap-3">
-            <Button variant="secondary" onClick={() => setAddStudentOpen(false)}>Cancel</Button>
-            <Button onClick={handleEnroll} disabled={saving || !selectedStudent}>{saving ? 'Adding...' : 'Add to Group'}</Button>
+            <Button variant="secondary" onClick={() => setAddStudentOpen(false)}>{t.common.cancel}</Button>
+            <Button onClick={handleEnroll} disabled={saving || !selectedStudent}>{saving ? t.groupDetail.adding : t.groupDetail.addToGroup}</Button>
           </div>
         </div>
       </Modal>
 
       {/* Change fee modal */}
-      <Modal open={!!feeModalEnrollment} onClose={() => setFeeModalEnrollment(null)} title="Change Monthly Fee" size="sm">
+      <Modal open={!!feeModalEnrollment} onClose={() => setFeeModalEnrollment(null)} title={t.groupDetail.changeFee} size="sm">
         {feeModalEnrollment && (
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm text-slate-500">Student</p>
+              <p className="text-sm text-slate-500">{t.common.student}</p>
               <p className="font-semibold text-slate-900">{feeModalEnrollment.studentName}</p>
-              <p className="mt-2 text-sm text-slate-500">Current Fee</p>
-              <p className="font-medium text-slate-900">{formatCurrency(Number(feeModalEnrollment.individualMonthlyFee))}</p>
-              {course && Number(feeModalEnrollment.individualMonthlyFee) !== Number(course.monthlyFee) && (
-                <p className="mt-2 text-xs text-sky-600">Group default: {formatCurrency(Number(course.monthlyFee))}</p>
+              <p className="mt-2 text-sm text-slate-500">{t.groupDetail.currentFee}</p>
+              <p className="font-medium text-slate-900">{formatCurrency(feeOf(feeModalEnrollment))}</p>
+              {course && feeModalEnrollment.individualMonthlyFee !== null && feeOf(feeModalEnrollment) !== Number(course.monthlyFee) && (
+                <p className="mt-2 text-xs text-sky-600">{t.groupDetail.groupDefault(formatCurrency(Number(course.monthlyFee)))}</p>
               )}
             </div>
-            <Input label="New Monthly Fee (so'm)" type="number" step="1" min={0} value={feeValue} onChange={(e) => setFeeValue(e.target.value)} />
-            <p className="text-xs text-slate-400">This changes the monthly fee for this student only. It will apply to future month calculations.</p>
+            <Input label={t.groupDetail.newFeeCurrency} type="number" step="1" min={0} value={feeValue} onChange={(e) => setFeeValue(e.target.value)} />
+            <p className="text-xs text-slate-400">{t.groupDetail.feeNote}</p>
             <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setFeeModalEnrollment(null)}>Cancel</Button>
-              <Button onClick={handleSaveFee} disabled={savingFee}>{savingFee ? 'Saving...' : 'Save Fee'}</Button>
+              <Button variant="secondary" onClick={() => setFeeModalEnrollment(null)}>{t.common.cancel}</Button>
+              <Button onClick={handleSaveFee} disabled={savingFee}>{savingFee ? t.common.saving : t.groupDetail.saveFee}</Button>
             </div>
           </div>
         )}
       </Modal>
 
       {/* Give discount modal */}
-      <Modal open={!!discountModalEnrollment} onClose={() => setDiscountModalEnrollment(null)} title="Give Discount" size="sm">
+      <Modal open={!!discountModalEnrollment} onClose={() => setDiscountModalEnrollment(null)} title={t.groupDetail.giveDiscount} size="sm">
         {discountModalEnrollment && (
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 p-4">
-              <p className="text-sm text-slate-500">Student</p>
+              <p className="text-sm text-slate-500">{t.common.student}</p>
               <p className="font-semibold text-slate-900">{discountModalEnrollment.studentName}</p>
-              <p className="mt-1 text-sm text-slate-500">Monthly Fee: {formatCurrency(Number(discountModalEnrollment.individualMonthlyFee))}</p>
+              <p className="mt-1 text-sm text-slate-500">{t.groupDetail.monthlyFeeLine(formatCurrency(feeOf(discountModalEnrollment)))}</p>
             </div>
             {activeDiscounts.length === 0 ? (
-              <p className="text-sm text-rose-600">No discounts available. Add discounts in Settings &gt; Discounts first.</p>
+              <p className="text-sm text-rose-600">{t.groupDetail.noDiscounts}</p>
             ) : (
               <>
-                <Select label="Discount *" value={discountForm.discountId} onChange={(e) => setDiscountForm({ ...discountForm, discountId: e.target.value })}>
-                  <option value="">Select a discount...</option>
+                <Select label={`${t.groupDetail.discount} *`} value={discountForm.discountId} onChange={(e) => setDiscountForm({ ...discountForm, discountId: e.target.value })}>
+                  <option value="">{t.groupDetail.selectDiscount}</option>
                   {activeDiscounts.map((d) => (
                     <option key={d.id} value={d.id}>{d.name} — {d.type === 'percent' ? `${d.value}%` : formatCurrency(d.value)}</option>
                   ))}
                 </Select>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">Apply To</label>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.groupDetail.applyTo}</label>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, applyTo: 'all_months' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.applyTo === 'all_months' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>Every Month</button>
-                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, applyTo: 'specific_month' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.applyTo === 'specific_month' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>Specific Month</button>
+                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, applyTo: 'all_months' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.applyTo === 'all_months' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{t.groupDetail.everyMonth}</button>
+                    <button type="button" onClick={() => setDiscountForm({ ...discountForm, applyTo: 'specific_month' })} className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium transition ${discountForm.applyTo === 'specific_month' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{t.groupDetail.specificMonth}</button>
                   </div>
                 </div>
                 {discountForm.applyTo === 'specific_month' && (
-                  <Input label="Target Month *" type="month" value={discountForm.targetMonth} onChange={(e) => setDiscountForm({ ...discountForm, targetMonth: e.target.value })} />
+                  <Input label={`${t.groupDetail.targetMonth} *`} type="month" value={discountForm.targetMonth} onChange={(e) => setDiscountForm({ ...discountForm, targetMonth: e.target.value })} />
                 )}
                 {discountError && <p className="text-sm text-rose-600">{discountError}</p>}
               </>
             )}
             <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setDiscountModalEnrollment(null)}>Cancel</Button>
-              <Button onClick={handleSaveDiscount} disabled={savingDiscount || activeDiscounts.length === 0}>{savingDiscount ? 'Saving...' : 'Apply Discount'}</Button>
+              <Button variant="secondary" onClick={() => setDiscountModalEnrollment(null)}>{t.common.cancel}</Button>
+              <Button onClick={handleSaveDiscount} disabled={savingDiscount || activeDiscounts.length === 0}>{savingDiscount ? t.common.saving : t.groupDetail.applyDiscount}</Button>
             </div>
           </div>
         )}

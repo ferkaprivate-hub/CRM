@@ -1,0 +1,11 @@
+# Deploy artefaktlari Linux konteynerlarida ishlaydi — Windows'da clone qilinganda
+# ham LF bo'lib qolishi shart. Aks holda CRLF shell skriptlarni va konteynerga
+# ko'chiriladigan konfiglarni buzadi.
+*.sh                 text eol=lf
+*.yml                text eol=lf
+*.yaml               text eol=lf
+*.toml               text eol=lf
+Dockerfile           text eol=lf
+.dockerignore        text eol=lf
+apps/web/nginx.conf text eol=lf
+deploy/caddy-site.example text eol=lf

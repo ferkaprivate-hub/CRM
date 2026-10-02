@@ -4,9 +4,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/api/http';
+import { useI18n } from '@/i18n';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 
 export function Login() {
   const { login } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
@@ -24,26 +27,29 @@ export function Login() {
       const user = await login(loginId.trim(), password);
       navigate(user.actorType === 'admin' ? '/admin' : '/dashboard', { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.');
+      setError(err instanceof ApiError ? err.message : t.login.failed);
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-slate-100 px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-slate-100 px-4">
+      <div className="absolute right-4 top-4">
+        <LanguageSwitcher />
+      </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-lg shadow-sky-600/20">
             <GraduationCap size={32} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Welcome back</h1>
-          <p className="mt-1 text-sm text-slate-500">Sign in to your account to continue</p>
+          <h1 className="text-2xl font-bold text-slate-900">{t.login.title}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t.login.subtitle}</p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-5">
             <Input
-              label="Phone number"
+              label={t.login.phone}
               type="text"
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
@@ -51,7 +57,7 @@ export function Login() {
               required
             />
             <Input
-              label="Password"
+              label={t.login.password}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -62,16 +68,16 @@ export function Login() {
               <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>
             )}
             <Button type="submit" disabled={loading} className="w-full">
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? t.login.submitting : t.login.submit}
               {!loading && <ArrowRight size={18} />}
             </Button>
           </form>
 
           <div className="mt-6 border-t border-slate-100 pt-6">
             <p className="text-center text-sm text-slate-500">
-              Don't have an account?{' '}
+              {t.login.noAccount}{' '}
               <Link to="/register" className="font-medium text-sky-600 hover:text-sky-700">
-                Register your organization
+                {t.login.register}
               </Link>
             </p>
           </div>
@@ -79,7 +85,7 @@ export function Login() {
 
         <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
           <Lock size={12} />
-          Your data is secure and isolated per organization
+          {t.login.secure}
         </p>
       </div>
     </div>

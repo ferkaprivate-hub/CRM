@@ -1,0 +1,54 @@
+import { Module } from '@nestjs/common';
+import { AcademicYearsService } from './academic-years.service';
+import { ClassesService } from './classes.service';
+import { CurriculumService } from './curriculum.service';
+import { GradesService } from './grades.service';
+import { LessonSessionsService } from './lesson-sessions.service';
+import { ScheduleService } from './schedule.service';
+import { SchoolAccessService } from './school-access.service';
+import { SchoolConfigService } from './school-config.service';
+import { SchoolReportsService } from './school-reports.service';
+import { ClockService } from '../../common/services/clock.service';
+import {
+  CurriculumController,
+  GradesController,
+  LessonSessionsController,
+  ScheduleController,
+  SchoolClassesController,
+  SchoolReportsController,
+  SchoolSetupController,
+  TranscriptsController,
+} from './school.controller';
+import { StudentRecordsService } from './student-records.service';
+import { TeacherHomeService } from './teacher-home.service';
+import { TranscriptsService } from './transcripts.service';
+
+/** Private-school academic records. Every route is `@SchoolOnly()`. */
+@Module({
+  controllers: [
+    SchoolSetupController,
+    SchoolClassesController,
+    CurriculumController,
+    ScheduleController,
+    GradesController,
+    LessonSessionsController,
+    SchoolReportsController,
+    TranscriptsController,
+  ],
+  providers: [
+    ClockService,
+    SchoolAccessService,
+    AcademicYearsService,
+    SchoolConfigService,
+    ClassesService,
+    CurriculumService,
+    ScheduleService,
+    GradesService,
+    LessonSessionsService,
+    SchoolReportsService,
+    StudentRecordsService,
+    TranscriptsService,
+    TeacherHomeService,
+  ],
+})
+export class SchoolModule {}
