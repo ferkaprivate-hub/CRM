@@ -48,8 +48,10 @@ const fk = (
 // ── Reading the old free text ───────────────────────────────────────────────
 
 /**
- * Day names as the three languages abbreviate them, longest first so that
- * "Shanba" is not swallowed by "Sha" and "Чт" is not matched inside "Чет".
+ * Day names as the three languages abbreviate them, **longest first**: the
+ * matcher blanks each word out as it consumes it, so a short form listed
+ * before a long one would eat its prefix — "Sha" would swallow "Shanba" and
+ * leave "nba" behind. Anything added here goes in length order, not at the end.
  * The value is the ISO weekday.
  */
 const DAY_WORDS: [string, number][] = [
@@ -79,7 +81,7 @@ interface ParsedSchedule {
  * length, and an invented end time is what would make the camera button appear
  * at the wrong moment — so those stay as text for a person to fix.
  */
-export function parseSchedule(raw: string): ParsedSchedule | null {
+function parseSchedule(raw: string): ParsedSchedule | null {
   const text = raw.toLowerCase();
 
   const times = [...text.matchAll(/(\d{1,2})[:.](\d{2})/g)].map(
