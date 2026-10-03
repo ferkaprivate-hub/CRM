@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { schoolApi } from '@/api/school';
 import type { TeacherAccountResultDto } from '@edu/contracts';
 import { useCan } from '@/lib/permissions';
+import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 
 /** A teacher's name is flattened onto every group row, so both families move. */
 const TEACHER_KEYS = [qk.teachers.all, qk.courses.all];
@@ -31,8 +32,7 @@ export function Teachers() {
   // Private schools can give a teacher their own sign-in; course centers cannot.
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
-  const [credentials, setCredentials] = useState<TeacherAccountResultDto | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [busyAccount, setBusyAccount] = useState<string | null>(null);
 
   const runAccountAction = async (teacherId: string, action: () => Promise<TeacherAccountResultDto | unknown>) => {
@@ -40,8 +40,13 @@ export function Teachers() {
     try {
       const result = await action();
       if (result && typeof result === 'object' && 'tempPassword' in result) {
-        setCredentials(result as TeacherAccountResultDto);
-        setCopied(false);
+        const r = result as TeacherAccountResultDto;
+        const teacher = teachers.find((x) => x.id === teacherId);
+        setCredentials({
+          name: teacher ? `${teacher.firstName} ${teacher.lastName}`.trim() : r.phone,
+          phone: r.phone,
+          password: r.tempPassword,
+        });
       }
       await refresh();
     } catch (err) {
@@ -262,11 +267,14 @@ export function Teachers() {
                               />
                               {can('teachers.accounts') && (
                                 <button
-                                  onClick={() => runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id))}
+                                  onClick={() => {
+                                  if (!confirm(t.credentials.confirmChange(`${teacher.firstName} ${teacher.lastName}`.trim()))) return;
+                                  void runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id));
+                                }}
                                   disabled={busyAccount === teacher.id}
                                   className="rounded-lg px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-50"
                                 >
-                                  {t.school.teacherAccount.reset}
+                                  {t.credentials.changePassword}
                                 </button>
                               )}
                               {can('teachers.accounts') && (
@@ -326,34 +334,7 @@ export function Teachers() {
         )}
       </div>
 
-      <Modal open={credentials !== null} onClose={() => setCredentials(null)} title={t.school.teacherAccount.title} size="sm">
-        {credentials && (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500">{t.school.teacherAccount.body}</p>
-            <div className="rounded-lg bg-slate-50 p-4 text-sm">
-              <p className="text-slate-600">
-                {t.school.teacherAccount.phone}: <span className="font-medium text-slate-900">{credentials.phone}</span>
-              </p>
-              <p className="mt-1 text-slate-600">
-                {t.school.teacherAccount.password}: <span className="font-mono font-medium text-slate-900">{credentials.tempPassword}</span>
-              </p>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(`${credentials.phone}
-${credentials.tempPassword}`);
-                  setCopied(true);
-                }}
-                className="mt-2 text-xs font-medium text-sky-600 hover:text-sky-700"
-              >
-                {copied ? t.school.teacherAccount.copied : t.school.teacherAccount.copy}
-              </button>
-            </div>
-            <div className="flex justify-end">
-              <Button onClick={() => setCredentials(null)}>{t.common.close}</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
 
       {/* Add/Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.teachers.editTitle : t.teachers.add} size="lg">

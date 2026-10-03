@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
@@ -111,8 +111,21 @@ export class StaffService {
     return { user: await this.findOne(user.id), tempPassword };
   }
 
+  /**
+   * The director's account is the director's alone to change. With roles, a
+   * member may hold "edit staff" without being the director — and editing the
+   * director's phone, or making them a new password and reading it, would
+   * hand that member the whole organization.
+   */
+  private assertMayTouch(target: User): void {
+    if (target.isDirector && this.tenant.actor?.id !== target.id) {
+      throw new ForbiddenException(msg('role.directorProtected'));
+    }
+  }
+
   async update(id: string, dto: UpdateStaffDto): Promise<User> {
     const existing = await this.findOne(id);
+    this.assertMayTouch(existing);
     if (dto.roleId !== undefined) {
       // The director is unrestricted by definition; giving them a role would
       // either do nothing or, worse, look as if it limited them.
@@ -158,6 +171,7 @@ export class StaffService {
 
   async resetPassword(id: string): Promise<{ user: User; tempPassword: string }> {
     const user = await this.findOne(id);
+    this.assertMayTouch(user);
     const tempPassword = this.passwords.generateTempPassword();
     await this.updateAndRevoke(id, {
       passwordHash: await this.passwords.hash(tempPassword),

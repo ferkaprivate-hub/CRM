@@ -4,11 +4,13 @@ import { useOffices, useRefresh, useRoles, useStaff } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
-import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle } from 'lucide-react';
+import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle, KeyRound } from 'lucide-react';
 import type { Profile } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
 import { useRoleName } from '@/lib/roleName';
+import { useAuth } from '@/lib/auth';
+import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 
 const STAFF_KEYS = [qk.staff.all];
 
@@ -36,8 +38,12 @@ export function Staff() {
   const staff = staffData?.items ?? [];
   const { data: officeData } = useOffices({ pageSize: 100 });
   const offices = officeData?.items ?? [];
-  // Shown once after creating an account and never stored anywhere.
-  const [_tempPassword, setTempPassword] = useState<string | null>(null);
+  const { user } = useAuth();
+  // Sign-in details, shown once after creating an account or changing its
+  // password, and never stored anywhere in readable form.
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  // The director's own row is theirs alone to edit; the server refuses anyone else.
+  const mayTouch = (s: Profile) => !s.isDirector || Boolean(user?.isDirector);
   const refresh = useRefresh(STAFF_KEYS);
   const [search, setSearch] = useState('');
   const [officeFilter, setOfficeFilter] = useState('all');
@@ -94,7 +100,7 @@ export function Staff() {
         // Creates a REAL account. The old screen inserted a profile row with no
         // backing auth user, so everyone it "added" could never sign in.
         const created = await staffApi.create(payload);
-        setTempPassword(created.tempPassword);
+        setCredentials({ name: created.user.fullName, phone: created.user.phone, password: created.tempPassword });
       }
       setModalOpen(false);
       await refresh();
@@ -102,6 +108,17 @@ export function Staff() {
       setError(err instanceof ApiError ? err.message : t.staff.saveFailed);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** A new random password; the old one stops working and their sessions end. */
+  const changePassword = async (s: Profile) => {
+    if (!confirm(t.credentials.confirmChange(s.fullName))) return;
+    try {
+      const result = await staffApi.resetPassword(s.id);
+      setCredentials({ name: s.fullName, phone: s.phone, password: result.tempPassword });
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : t.credentials.changeFailed);
     }
   };
 
@@ -228,13 +245,23 @@ export function Staff() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex justify-end gap-1">
-                        {can('staff.update') && (
+                        {can('staff.update') && mayTouch(s) && (
                           <button
                             onClick={() => openEdit(s)}
                             className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
                             title={t.common.edit}
                           >
                             <Pencil size={16} />
+                          </button>
+                        )}
+                        {can('staff.update') && mayTouch(s) && (
+                          <button
+                            onClick={() => changePassword(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-amber-600"
+                            title={t.credentials.changePassword}
+                            aria-label={t.credentials.changePassword}
+                          >
+                            <KeyRound size={16} />
                           </button>
                         )}
                         {can('staff.delete') && !s.isDirector && (
@@ -287,6 +314,8 @@ export function Staff() {
           </div>
         </form>
       </Modal>
+
+      <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
     </div>
   );
 }

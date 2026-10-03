@@ -898,6 +898,11 @@ export const MESSAGES = {
     uz: 'Direktor to‘liq huquqqa ega va unga rol berilmaydi.',
     ru: 'У директора полный доступ, роль ему не назначается.',
   },
+  'role.directorProtected': {
+    en: 'Only the director can change the director’s account or password.',
+    uz: 'Direktor hisobi va parolini faqat direktorning o‘zi o‘zgartira oladi.',
+    ru: 'Учётную запись и пароль директора может менять только сам директор.',
+  },
   'role.directorCannotBeDisabled': {
     en: 'The director account cannot be disabled.',
     uz: 'Direktor hisobini o‘chirib bo‘lmaydi.',

@@ -818,6 +818,25 @@ export const en = {
     hint: 'A room is removed only once no lesson uses it. School timetable rooms are typed on the timetable itself and are separate from this list.',
   },
 
+  credentials: {
+    title: 'Sign-in details',
+    intro: (name: string) => `Give these to ${name}. They can sign in right away.`,
+    link: 'Website',
+    login: 'Login (phone number)',
+    password: 'Password',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyAll: 'Copy all',
+    done: 'Done',
+    onceOnly: 'The password is shown only now and cannot be looked up later. If it is lost, use Change password to make a new one.',
+    message: (link: string, login: string, password: string) =>
+      `Your Eduway sign-in\nWebsite: ${link}\nLogin: ${login}\nPassword: ${password}`,
+    changePassword: 'Change password',
+    confirmChange: (name: string) =>
+      `Make a new password for ${name}? Their current password stops working and they are signed out everywhere.`,
+    changeFailed: 'Could not change the password. Please try again.',
+  },
+
   permissions: {
     title: 'Permissions',
     subtitle: 'Roles decide what each person can open and what they can do there.',

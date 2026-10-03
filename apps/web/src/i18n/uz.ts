@@ -806,6 +806,25 @@ export const uz: Dictionary = {
     hint: 'Xona faqat unda hech qanday dars qolmaganda o‘chiriladi. Maktab dars jadvalidagi xonalar jadvalning o‘zida yoziladi va bu ro‘yxatdan alohida.',
   },
 
+  credentials: {
+    title: 'Kirish ma’lumotlari',
+    intro: (name: string) => `Bularni ${name}ga bering. U darhol tizimga kira oladi.`,
+    link: 'Sayt',
+    login: 'Login (telefon raqami)',
+    password: 'Parol',
+    copy: 'Nusxalash',
+    copied: 'Nusxalandi',
+    copyAll: 'Hammasini nusxalash',
+    done: 'Tayyor',
+    onceOnly: 'Parol faqat hozir ko‘rsatiladi, keyin uni ko‘rib bo‘lmaydi. Yo‘qolsa, «Parolni o‘zgartirish» orqali yangisini yarating.',
+    message: (link: string, login: string, password: string) =>
+      `Eduway’ga kirish\nSayt: ${link}\nLogin: ${login}\nParol: ${password}`,
+    changePassword: 'Parolni o‘zgartirish',
+    confirmChange: (name: string) =>
+      `${name} uchun yangi parol yaratasizmi? Hozirgi paroli ishlamay qoladi va u barcha qurilmalardan chiqariladi.`,
+    changeFailed: 'Parolni o‘zgartirib bo‘lmadi. Qayta urinib ko‘ring.',
+  },
+
   permissions: {
     title: 'Ruxsatlar',
     subtitle: 'Rollar har bir odam nimani ochishi va u yerda nima qila olishini belgilaydi.',
