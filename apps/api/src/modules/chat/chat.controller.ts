@@ -43,6 +43,19 @@ export class ChatController {
     return this.service.openThread(this.caller(req), dto);
   }
 
+  /**
+   * The conversation this caller already has, if any.
+   *
+   * The widget used to remember its thread id in `localStorage` alone, so the
+   * same person on a second device — or after clearing site data — saw an
+   * empty chat while their conversation sat on the server.
+   */
+  @Public()
+  @Get('threads/mine')
+  async mine(@Req() req: Request, @Headers('x-visitor-id') visitorId?: string) {
+    return (await this.service.findOpenThread(this.caller(req), visitorId)) ?? null;
+  }
+
   @Public()
   @Get('threads/:id/messages')
   messages(

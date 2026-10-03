@@ -29,11 +29,19 @@ interface SocketPrincipal {
  * there is no second token to mint, leak or expire independently. A connection
  * that cannot be identified is closed rather than left anonymous.
  *
+ * **The path must stay under `/api`.** The access cookie is set with
+ * `path=/api`, so a socket served from `/socket.io` is a socket the browser
+ * sends no cookie to: the handshake arrives anonymous, this closes it, and
+ * every realtime feature dies silently while HTTP carries on working. That
+ * was the state of things until it was found. Widening the cookie to `/`
+ * would fix it too, at the cost of sending the access token with every static
+ * asset — so the socket moved instead.
+ *
  * Rooms:
  *   user:<actorType>:<id>  — notifications addressed to one principal
  *   thread:<id>            — one support conversation
  */
-@WebSocketGateway({ path: '/socket.io', cors: false })
+@WebSocketGateway({ path: '/api/socket.io', cors: false })
 export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(AppGateway.name);
 

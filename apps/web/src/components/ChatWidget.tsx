@@ -53,12 +53,37 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     role: profile?.actorType === 'admin' ? 'Platform admin' : 'Organization user',
   };
 
+  /**
+   * Restore the conversation from the server, not just from this browser.
+   *
+   * The id was remembered in `localStorage` alone, so the same person on a
+   * second device — or after clearing site data — met an empty chat while
+   * their conversation sat on the server untouched. The stored id is still
+   * used first because it needs no request; the server is the fallback that
+   * makes the history follow the person rather than the browser.
+   */
   useEffect(() => {
+    let cancelled = false;
     const stored = localStorage.getItem(THREAD_KEY);
     if (stored) {
       setThreadId(stored);
-      loadMessages(stored);
+      void loadMessages(stored);
+      return;
     }
+    void (async () => {
+      try {
+        const thread = (await chatApi.mine()) as { id?: string } | null;
+        if (cancelled || !thread?.id) return;
+        setThreadId(thread.id);
+        localStorage.setItem(THREAD_KEY, thread.id);
+        await loadMessages(thread.id);
+      } catch {
+        // No conversation yet, or signed out — the empty prompt is correct.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const { socket, subscribeThread, unsubscribeThread } = useSocket();

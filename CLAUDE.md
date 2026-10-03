@@ -144,6 +144,29 @@ resource family, so the list page's invalidation refreshes the open panel too; a
 panel holding its rows in `useState` cannot see an edit made in the list modal
 behind it.
 
+**The socket lives at `/api/socket.io`, and must stay under `/api`.** It is
+authenticated by the same httpOnly access cookie as the HTTP API, and that
+cookie is set with `path=/api`. A socket served from `/socket.io` is therefore
+a socket the browser sends no cookie to: the handshake arrives anonymous, the
+gateway closes it, and every realtime feature dies silently while HTTP carries
+on working — which is exactly how it shipped, unnoticed, until live chat was
+reported broken. Widening the cookie to `/` would fix it too, at the cost of
+sending the access token with every static asset. The Caddy matcher needs no
+change, because `/api/*` already covers it, and the Vite dev proxy needs
+`ws: true` on `/api`.
+
+**A server-side `disconnect()` is final.** socket.io-client does not reconnect
+after one (`reason === 'io server disconnect'`), so a handshake rejected for an
+ordinary, temporary reason — a cold load where the access cookie is still the
+expired one and the refresh lands a moment later — would kill realtime until
+the page was reloaded. `SocketProvider` retries a few times with a backoff and
+then stops.
+
+**The chat widget restores its thread from the server**, not only from
+`localStorage` (`GET /chat/threads/mine`, which never creates one). The stored
+id is still tried first because it needs no request; the server is what makes
+a conversation follow the person rather than the browser.
+
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.

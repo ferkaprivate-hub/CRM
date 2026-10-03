@@ -224,6 +224,8 @@ export const chatApi = {
     visitorPhone?: string;
     userRole?: string;
   }) => http.post<Row>('/chat/threads', body),
+  /** The conversation this person already has, or null. Creates nothing. */
+  mine: () => http.get<Row | null>('/chat/threads/mine'),
   messages: (threadId: string) => http.get<Row[]>(`/chat/threads/${threadId}/messages`),
   send: (threadId: string, text: string) =>
     http.post<Row>(`/chat/threads/${threadId}/messages`, { text }),

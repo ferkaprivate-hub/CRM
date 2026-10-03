@@ -38,6 +38,30 @@ export class ChatService {
     return this.ds.getRepository(ChatMessage);
   }
 
+  /**
+   * The caller's open conversation, or null.
+   *
+   * Separate from `openThread` because it must never create one: the widget
+   * asks this on every page load just to restore history, and creating there
+   * would litter the table with an empty thread for everybody who has the app
+   * open and never says a word.
+   */
+  async findOpenThread(caller: Caller, visitorId?: string): Promise<ChatThread | null> {
+    if (caller.actorId) {
+      return this.threads.findOne({
+        where: { actorType: caller.actorType!, actorId: caller.actorId, status: 'open' },
+        order: { lastMessageAt: 'DESC' },
+      });
+    }
+    if (visitorId) {
+      return this.threads.findOne({
+        where: { visitorId, status: 'open' },
+        order: { lastMessageAt: 'DESC' },
+      });
+    }
+    return null;
+  }
+
   /** Reuse the caller's open thread rather than opening a new one each visit. */
   async openThread(
     caller: Caller,
