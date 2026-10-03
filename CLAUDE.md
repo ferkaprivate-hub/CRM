@@ -167,6 +167,14 @@ then stops.
 id is still tried first because it needs no request; the server is what makes
 a conversation follow the person rather than the browser.
 
+**Only a reply reaches a school.** A visitor's message is forwarded to the
+Telegram group; staff answer by *replying* to it (or `/reply <threadId> …`),
+matched by Telegram message id. A loose message in the group is ignored — the
+original fell back to "the most recently active conversation", which sent
+ordinary group chatter to whichever school wrote last. The widget draws a sent
+message at once and `settle()` swaps it for the real one when it arrives over
+the socket; without that match every message showed twice.
+
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
