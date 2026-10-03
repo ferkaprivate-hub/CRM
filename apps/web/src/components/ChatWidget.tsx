@@ -13,6 +13,24 @@ interface ChatMessage {
   createdAt: string;
 }
 
+/**
+ * Add a message the server has confirmed, replacing the placeholder we drew
+ * for it when it was sent.
+ *
+ * Without this a sent message appeared twice: once as the optimistic copy and
+ * once as the real one pushed over the socket — which only began happening
+ * when the socket started working. The two have different ids, so matching
+ * the placeholder by sender and text is the only way to know they are one.
+ */
+function settle(list: ChatMessage[], real: ChatMessage): ChatMessage[] {
+  if (list.some((m) => m.id === real.id)) return list;
+  if (real.sender === 'visitor') {
+    const i = list.findIndex((m) => m.id.startsWith('temp-') && m.text === real.text);
+    if (i !== -1) return [...list.slice(0, i), real, ...list.slice(i + 1)];
+  }
+  return [...list, real];
+}
+
 const THREAD_KEY = 'support_thread_id';
 const LAST_READ_KEY = 'support_last_read_at';
 
@@ -99,7 +117,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
     const onMessage = (msg: ChatMessage & { threadId?: string }) => {
       if (msg.threadId && msg.threadId !== threadId) return;
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setMessages((prev) => settle(prev, msg));
       if (msg.sender === 'staff' && !open) setUnreadCount((c) => c + 1);
     };
 
@@ -165,7 +183,8 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
       localStorage.setItem(THREAD_KEY, newThreadId);
       setMessages([{ id: `temp-${Date.now()}`, sender: 'visitor', text, createdAt: new Date().toISOString() }]);
 
-      await chatApi.send(newThreadId, text);
+      const saved = (await chatApi.send(newThreadId, text)) as unknown as ChatMessage;
+      setMessages((prev) => settle(prev, saved));
     } catch {
       setInput(text);
       setMessages([{ id: 'err', sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
@@ -183,7 +202,8 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     setMessages(prev => [...prev, tempMsg]);
 
     try {
-      await chatApi.send(threadId, text);
+      const saved = (await chatApi.send(threadId, text)) as unknown as ChatMessage;
+      setMessages((prev) => settle(prev, saved));
     } catch (err) {
       // A thread that no longer exists, or is no longer ours, would fail
       // every retry. Forget it so the next message opens a fresh one rather

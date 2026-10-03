@@ -143,11 +143,15 @@ export class TelegramService {
   /**
    * Which thread an inbound group message belongs to.
    *
-   * Three strategies, reproduced from the original edge function in the same
-   * order of precedence:
+   * Two ways in, and nothing else:
    *   1. `/reply <threadId> <text>` — explicit, wins over everything
    *   2. a native Telegram reply to a message we sent — matched by message id
-   *   3. a plain message — attributed to the most recently active open thread
+   *
+   * A plain message that replies to nothing is **not** delivered. The group is
+   * a working room, so people talk in it; the original function guessed that a
+   * loose message answered the most recently active conversation, which sent
+   * ordinary group chatter to whichever school had written last. Answering a
+   * school means replying to that school's message.
    */
   async resolveInbound(message: {
     text: string;
@@ -174,13 +178,7 @@ export class TelegramService {
       if (original) return { threadId: original.threadId, text };
     }
 
-    if (text.startsWith('/')) return null;
-
-    const recent = await this.ds.getRepository(ChatThread).findOne({
-      where: { status: 'open' },
-      order: { lastMessageAt: 'DESC' },
-    });
-    return recent ? { threadId: recent.id, text } : null;
+    return null;
   }
 
   /** Reply-threading target: prefer the last staff message, else the last of any. */
