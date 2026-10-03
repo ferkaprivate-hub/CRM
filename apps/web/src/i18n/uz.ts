@@ -776,6 +776,11 @@ export const uz: Dictionary = {
     step2Body:
       'Telegram guruh yarating, botingizni qo‘shing va guruhning chat ID raqamini oling. Uni guruhdan biror xabarni {userinfobot} ga yuborib bilish mumkin.',
     groupChatId: 'Guruh chat ID',
+    leadsChatId: 'CRM lidlar guruhi chat ID',
+    leadsChatIdHint: 'Reklama formasidan kelgan yangi lidlar yuboriladigan alohida guruh. Shu botni unga ham qo‘shing.',
+    sendTest: 'Sinov xabarini yuborish',
+    testSent: 'Yuborildi — guruhni tekshiring.',
+    testFailed: (why: string) => `Telegram rad etdi: ${why || 'noma’lum xato'}. Avval saqlang va bot guruhda ekanini tekshiring.`,
     step3: '3-qadam: Webhookni o‘rnating',
     step3Body: 'Telegram yangilanishlarni qayerga yuborishini bildirish uchun terminalda bu buyruqni bajaring:',
     webhookUrl: 'Webhook manzili:',

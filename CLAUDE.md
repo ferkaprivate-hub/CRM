@@ -425,7 +425,11 @@ answer the same empty success, so a script learns nothing. Notifications are
 fired after the row is saved and not awaited: an outage at Telegram must never
 make a customer see an error. New leads notify every owner in-app and post
 plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
-message) to `TELEGRAM_LEADS_CHAT_ID`, a second group using the **same bot**. The
+message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
+in the Live Chat tab beside the support group's id (`TELEGRAM_LEADS_CHAT_ID` is
+only the fallback) — a second group using the **same bot**. Each id has a
+*Send test message* button that reports Telegram's own answer, because "saved"
+says nothing about whether the bot is actually in the group. The
 support webhook ignores anything said in that group.
 
 ## Deployment

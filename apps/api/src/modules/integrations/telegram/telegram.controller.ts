@@ -1,8 +1,9 @@
 import {
   Body, Controller, Get, Headers, HttpCode, HttpStatus, Patch, Post, UseGuards,
 } from '@nestjs/common';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Public } from '../../../common/decorators/public.decorator';
+import { validationMessage } from '../../../common/i18n';
 import { PlatformOwnerGuard } from '../../../common/guards/platform-owner.guard';
 import { ChatService } from '../../chat/chat.service';
 import { TelegramService } from './telegram.service';
@@ -11,8 +12,15 @@ class UpdateTelegramDto {
   /** Write-only. Never returned by any endpoint. */
   @IsOptional() @IsString() @MaxLength(200) botToken?: string;
   @IsOptional() @IsString() @MaxLength(50) groupChatId?: string;
+  /** A group's id is a negative number, e.g. -1001234567890. */
+  @IsOptional() @IsString() @Matches(/^-?\d{5,20}$/, { message: validationMessage('validation.chatId') }) leadsChatId?: string;
   @IsOptional() @IsString() @MaxLength(200) webhookSecret?: string;
   @IsOptional() @IsString() @MaxLength(400) webhookUrl?: string;
+}
+
+class TestTelegramDto {
+  @IsIn(['support', 'leads'])
+  target: 'support' | 'leads';
 }
 
 interface TelegramMessage {
@@ -62,7 +70,7 @@ export class TelegramController {
 
     // The bot sits in two groups: support, and new sales leads. Nothing said in
     // the leads group is ever a reply to a customer, whatever it looks like.
-    const leadsChat = this.telegram.leadsChatId();
+    const leadsChat = config.leadsChatId;
     if (leadsChat && message.chat && String(message.chat.id) === leadsChat) return { ok: true };
 
     const resolved = await this.telegram.resolveInbound({
@@ -83,6 +91,7 @@ export class TelegramController {
     return {
       configured: Boolean(c.botToken && c.groupChatId),
       groupChatId: c.groupChatId,
+      leadsChatId: c.leadsChatId,
       webhookUrl: c.webhookUrl,
       webhookSecretSet: Boolean(c.webhookSecret),
     };
@@ -93,6 +102,13 @@ export class TelegramController {
   async update(@Body() dto: UpdateTelegramDto) {
     await this.telegram.saveConfig(dto);
     return this.status();
+  }
+
+  @UseGuards(PlatformOwnerGuard)
+  @Post('test')
+  @HttpCode(HttpStatus.OK)
+  test(@Body() dto: TestTelegramDto) {
+    return this.telegram.testSend(dto.target);
   }
 
   @UseGuards(PlatformOwnerGuard)

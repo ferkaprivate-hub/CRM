@@ -126,6 +126,11 @@ export const MESSAGES = {
   },
 
   // ── Field validation ─────────────────────────────────────────────────────
+  'validation.chatId': {
+    en: 'A Telegram group chat ID is a number, e.g. -1001234567890.',
+    uz: 'Telegram guruh chat ID raqam bo‘ladi, masalan: -1001234567890.',
+    ru: 'ID чата группы Telegram — это число, например -1001234567890.',
+  },
   'validation.phone': {
     en: 'Enter a valid Uzbek phone number, e.g. +998 90 123 45 67.',
     uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',

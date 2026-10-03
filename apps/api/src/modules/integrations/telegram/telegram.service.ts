@@ -9,6 +9,7 @@ import { ChatMessage, ChatThread, TelegramSettings } from '../../../database/ent
 export interface TelegramConfig {
   botToken: string | null;
   groupChatId: string | null;
+  leadsChatId: string | null;
   webhookSecret: string | null;
   webhookUrl: string | null;
 }
@@ -48,6 +49,7 @@ export class TelegramService {
     return {
       botToken: row?.botToken ?? this.env.TELEGRAM_BOT_TOKEN ?? null,
       groupChatId: row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID ?? null,
+      leadsChatId: row?.leadsChatId ?? this.env.TELEGRAM_LEADS_CHAT_ID ?? null,
       webhookSecret: row?.webhookSecret ?? this.env.TELEGRAM_WEBHOOK_SECRET ?? null,
       webhookUrl: row?.webhookUrl ?? this.env.TELEGRAM_WEBHOOK_URL ?? null,
     };
@@ -114,15 +116,37 @@ export class TelegramService {
    * Never throws, for the same reason `sendToGroup` does not.
    */
   async sendToLeadsGroup(text: string): Promise<{ messageId: number | null }> {
-    const { botToken } = await this.config();
-    const chatId = this.env.TELEGRAM_LEADS_CHAT_ID ?? null;
-    if (!botToken || !chatId) return { messageId: null };
-    return this.sendText(botToken, chatId, text, { html: false });
+    const { botToken, leadsChatId } = await this.config();
+    if (!botToken || !leadsChatId) return { messageId: null };
+    return this.sendText(botToken, leadsChatId, text, { html: false });
   }
 
-  /** The leads group's chat id, so the webhook can tell its two groups apart. */
-  leadsChatId(): string | null {
-    return this.env.TELEGRAM_LEADS_CHAT_ID ?? null;
+  /**
+   * Post a short test line to one of the two groups and report Telegram's own
+   * answer. "Saved" proves nothing about whether the bot is actually in the
+   * group; this does, and Telegram's description ("chat not found", "bot is
+   * not a member") says what to fix.
+   */
+  async testSend(target: 'support' | 'leads'): Promise<{ ok: boolean; description?: string }> {
+    const c = await this.config();
+    const chatId = target === 'support' ? c.groupChatId : c.leadsChatId;
+    if (!c.botToken) return { ok: false, description: 'No bot token is set.' };
+    if (!chatId) return { ok: false, description: 'No chat ID is set for this group.' };
+    const text =
+      target === 'support'
+        ? 'Eduway test: live chat messages will arrive in this group.'
+        : 'Eduway test: new CRM leads will arrive in this group.';
+    try {
+      const res = await fetch(this.api(c.botToken, 'sendMessage'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text }),
+      });
+      const body = (await res.json()) as { ok?: boolean; description?: string };
+      return { ok: Boolean(body.ok), description: body.description };
+    } catch (error) {
+      return { ok: false, description: (error as Error).message };
+    }
   }
 
   private async sendText(

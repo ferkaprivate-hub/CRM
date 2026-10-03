@@ -787,6 +787,11 @@ export const en = {
     step2Body:
       'Create a Telegram group, add your bot, and get the group’s chat ID. You can find it by forwarding a message from the group to {userinfobot}.',
     groupChatId: 'Group Chat ID',
+    leadsChatId: 'CRM leads group chat ID',
+    leadsChatIdHint: 'A separate group where new leads from the advert form are posted. Add the same bot to it.',
+    sendTest: 'Send test message',
+    testSent: 'Sent — check the group.',
+    testFailed: (why: string) => `Telegram refused: ${why || 'unknown error'}. Save first, and make sure the bot is in the group.`,
     step3: 'Step 3: Set the webhook',
     step3Body: 'Run this command in your terminal to tell Telegram where to send updates:',
     webhookUrl: 'Webhook URL:',

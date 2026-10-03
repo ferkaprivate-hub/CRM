@@ -291,6 +291,8 @@ export const adminApi = {
     http.patch<OrganizationDto>(`/admin/organizations/${id}`, body),
   telegram: () => http.get<Row>('/integrations/telegram'),
   updateTelegram: (body: unknown) => http.patch<Row>('/integrations/telegram', body),
+  testTelegram: (target: 'support' | 'leads') =>
+    http.post<{ ok: boolean; description?: string }>('/integrations/telegram/test', { target }),
 };
 
 export const publicApi = {

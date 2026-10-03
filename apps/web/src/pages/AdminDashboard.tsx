@@ -674,6 +674,9 @@ function LiveChatTab() {
   const { t } = useI18n();
   const [botToken, setBotToken] = useState('');
   const [groupChatId, setGroupChatId] = useState('');
+  const [leadsChatId, setLeadsChatId] = useState('');
+  const [testing, setTesting] = useState<'support' | 'leads' | null>(null);
+  const [testResult, setTestResult] = useState<{ target: 'support' | 'leads'; ok: boolean; text: string } | null>(null);
   const [webhookSecret, setWebhookSecret] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -686,6 +689,7 @@ function LiveChatTab() {
       // never serialized to a browser — the field below is write-only.
       const status = await adminApi.telegram();
       setGroupChatId((status.groupChatId as string) ?? '');
+      setLeadsChatId((status.leadsChatId as string) ?? '');
       setThreads([]);
       setLoading(false);
     })();
@@ -699,7 +703,8 @@ function LiveChatTab() {
         // Empty means "leave it alone" rather than "clear it", so reopening the
         // screen and saving does not wipe a token you cannot see.
         botToken: botToken || undefined,
-        groupChatId: groupChatId || undefined,
+        groupChatId: groupChatId.trim() || undefined,
+        leadsChatId: leadsChatId.trim() || undefined,
         webhookSecret: webhookSecret || undefined,
       });
       setBotToken('');
@@ -716,6 +721,31 @@ function LiveChatTab() {
   };
 
   const webhookUrl = `${window.location.origin}/api/integrations/telegram/webhook`;
+
+  // Tests what is saved, not what is typed — so save first, then test.
+  const runTest = async (target: 'support' | 'leads') => {
+    setTesting(target);
+    setTestResult(null);
+    try {
+      const r = await adminApi.testTelegram(target);
+      setTestResult({ target, ok: r.ok, text: r.ok ? t.admin.testSent : t.admin.testFailed(r.description ?? '') });
+    } catch (err) {
+      setTestResult({ target, ok: false, text: err instanceof ApiError ? err.message : t.admin.testFailed('') });
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const testRow = (target: 'support' | 'leads') => (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      <Button type="button" variant="secondary" size="sm" disabled={testing !== null} onClick={() => runTest(target)}>
+        {testing === target ? t.common.saving : t.admin.sendTest}
+      </Button>
+      {testResult?.target === target && (
+        <span className={`text-sm ${testResult.ok ? 'text-emerald-600' : 'text-red-600'}`}>{testResult.text}</span>
+      )}
+    </div>
+  );
 
   if (loading) return <Spinner />;
 
@@ -773,6 +803,18 @@ function LiveChatTab() {
               onChange={(e) => setGroupChatId(e.target.value)}
               placeholder="-1001234567890"
             />
+            {testRow('support')}
+          </div>
+
+          <div>
+            <Input
+              label={t.admin.leadsChatId}
+              value={leadsChatId}
+              onChange={(e) => setLeadsChatId(e.target.value)}
+              placeholder="-1001234567890"
+            />
+            <p className="mt-1 text-xs text-slate-400">{t.admin.leadsChatIdHint}</p>
+            {testRow('leads')}
           </div>
 
           <div>
