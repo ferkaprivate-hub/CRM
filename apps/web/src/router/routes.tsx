@@ -9,6 +9,7 @@ import { Dashboard } from '@/pages/Dashboard';
 import { Debtors } from '@/pages/Debtors';
 import { Expenses } from '@/pages/Expenses';
 import { Landing } from '@/pages/Landing';
+import { LeadForm } from '@/pages/LeadForm';
 import { Login } from '@/pages/Login';
 import { Payments } from '@/pages/Payments';
 import { PrivateSchool } from '@/pages/PrivateSchool';
@@ -195,5 +196,8 @@ export const router = createBrowserRouter([
   // The public front page. Deliberately outside every guard, so a signed-in
   // customer can still reach it; the header swaps sign-in for a link into the app.
   { path: '/', element: <Landing /> },
+  // Where adverts land. Outside every guard: whoever follows the link is a
+  // stranger, and a signed-in customer opening it should still see the form.
+  { path: '/apply', element: <LeadForm /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ]);

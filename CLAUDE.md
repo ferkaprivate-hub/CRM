@@ -381,6 +381,40 @@ A finished task drops out of the band at the top of a student's profile and
 appears in the Task history tab; nothing is deleted to make that happen, and
 reopening brings it back.
 
+## Sales CRM (platform dashboard)
+
+The platform's own pipeline for people who answered an Instagram advert: the
+**CRM** and **Team** tabs of the admin dashboard (`pages/admin/Crm.tsx`,
+`Team.tsx`), `modules/crm/`. Nothing in it belongs to a customer organization,
+so `leads`, `lead_statuses`, `lead_campaigns` and `lead_comments` carry no
+`organization_id`, have no RLS, and `crm_app` is **revoked** from them — they
+are reached only through the admin connection.
+
+**Two kinds of platform account.** `admins.role` is `owner` or `crm_member`.
+`PlatformAdminGuard` means "a platform account"; **`PlatformOwnerGuard`** means
+the owner and now guards `/admin/*`, the Telegram settings, support-chat reads
+(`ChatService.assertAccess`, the socket's `subscribe:thread`) and everything
+that shapes the CRM. A member reaches the CRM routes only, and the service
+narrows them to leads assigned to them — a lead somebody else holds answers
+*not found*, not *forbidden*. The assignee may move their own lead's status and
+comment; only the owner assigns, deletes, or edits statuses/campaigns/team.
+
+**Statuses are rows the owner edits.** Exactly one is the default (partial
+unique index) and new leads start there; a status with leads, or the default,
+cannot be deleted (the API says why). A campaign's `code` is never edited — it
+is already printed in live adverts. The advert link is built in the browser from
+`window.location.origin` (`/apply?c=<code>&utm_*`), so test shows test links and
+production production, with nothing to configure.
+
+**Intake is `POST /api/leads`, public.** Throttled, honeypot field `website`,
+and a repeat of the same phone within ten minutes is dropped — all of them
+answer the same empty success, so a script learns nothing. Notifications are
+fired after the row is saved and not awaited: an outage at Telegram must never
+make a customer see an error. New leads notify every owner in-app and post
+plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
+message) to `TELEGRAM_LEADS_CHAT_ID`, a second group using the **same bot**. The
+support webhook ignores anything said in that group.
+
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.

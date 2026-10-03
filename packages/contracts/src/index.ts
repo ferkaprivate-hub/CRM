@@ -7,3 +7,4 @@ export * from './events';
 export * from './school';
 export * from './rooms';
 export * from './tasks';
+export * from './crm';

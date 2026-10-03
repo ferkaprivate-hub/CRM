@@ -1,4 +1,4 @@
-import type { ActorType, OrgType, UserRole } from '@edu/contracts';
+import type { ActorType, AdminRole, OrgType, UserRole } from '@edu/contracts';
 
 /**
  * Access token claims.
@@ -25,4 +25,6 @@ export interface AuthenticatedPrincipal {
   /** Org users only. Read from the database per request, not from the token. */
   role: UserRole | null;
   orgType: OrgType | null;
+  /** Platform admins only: `owner`, or a `crm_member` who reaches the CRM alone. */
+  adminRole: AdminRole | null;
 }

@@ -1,4 +1,4 @@
-import type { Language, UserRole } from '@edu/contracts';
+import type { AdminRole, Language, UserRole } from '@edu/contracts';
 import { http } from './http';
 
 export interface Me {
@@ -10,6 +10,8 @@ export interface Me {
   mustChangePassword: boolean;
   /** `teacher` accounts reach only the school pages meant for them. */
   role: UserRole | null;
+  /** Platform admins only: `crm_member` reaches the sales CRM and nothing else. */
+  adminRole: AdminRole | null;
   avatarUrl: string | null;
   /** `null` until the person picks one; the browser's language applies until then. */
   language: Language | null;

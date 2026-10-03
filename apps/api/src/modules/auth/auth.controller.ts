@@ -134,6 +134,7 @@ export class AuthController {
       phone: loaded.profile.phone,
       mustChangePassword: loaded.profile.mustChangePassword,
       role: loaded.auth.role,
+      adminRole: loaded.auth.adminRole,
       // The stored value is already a public URL from the storage service;
       // exposing it as `avatarUrl` keeps key-to-URL logic out of the browser.
       avatarUrl: loaded.profile.avatarImageId,

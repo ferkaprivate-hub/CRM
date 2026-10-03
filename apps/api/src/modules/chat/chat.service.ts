@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import type { ActorType } from '@edu/contracts';
+import type { ActorType, AdminRole } from '@edu/contracts';
 import { ChatMessage, ChatThread, Organization } from '../../database/entities';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AppGateway } from '../realtime/app.gateway';
@@ -12,6 +12,8 @@ interface Caller {
   actorType: ActorType | null;
   actorId: string | null;
   organizationId: string | null;
+  /** Platform admins only. A CRM member is an admin who may not triage support. */
+  adminRole?: AdminRole | null;
 }
 
 function orgTypeLabel(type: string | null): string {
@@ -113,8 +115,8 @@ export class ChatService {
     const thread = await this.threads.findOne({ where: { id: threadId } });
     if (!thread) throw new NotFoundException(msg('notFound.conversation'));
 
-    // Platform admins triage every conversation.
-    if (caller.actorType === 'admin') return thread;
+    // The platform owner triages every conversation.
+    if (caller.actorType === 'admin' && caller.adminRole === 'owner') return thread;
 
     // Signed-in owner.
     if (

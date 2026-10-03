@@ -11,6 +11,7 @@ import {
   adminApi,
   camerasApi,
   coursesApi,
+  crmApi,
   discountsApi,
   enrollmentsApi,
   expensesApi,
@@ -152,6 +153,37 @@ export const useTasks = (params: ListParams = {}, enabled = true) =>
     staleTime: 15_000,
     refetchOnWindowFocus: true,
   });
+
+/**
+ * The CRM polls, because a new lead arrives from outside this browser: the
+ * advert form is somebody else's session. The bell is pushed over the socket,
+ * but the list itself would otherwise sit unchanged until a manual reload.
+ */
+export const useLeadStatuses = () =>
+  useQuery({ queryKey: qk.crm.statuses, queryFn: () => crmApi.statuses(), staleTime: 30_000 });
+
+export const useLeadCampaigns = (enabled = true) =>
+  useQuery({ queryKey: qk.crm.campaigns, queryFn: () => crmApi.campaigns(), enabled, staleTime: 30_000 });
+
+export const useLeads = (params: ListParams = {}) =>
+  useQuery({
+    queryKey: qk.crm.leads(params),
+    queryFn: () => crmApi.leads(params),
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+
+export const useLead = (id: string | null) =>
+  useQuery({
+    queryKey: qk.crm.lead(id ?? ''),
+    queryFn: () => crmApi.lead(id!),
+    enabled: Boolean(id),
+    refetchInterval: 20_000,
+  });
+
+export const useTeam = (enabled = true) =>
+  useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });
 
 export const useStaff = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.staff.list(params), queryFn: () => staffApi.list(params), ...listOptions });

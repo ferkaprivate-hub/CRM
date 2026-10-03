@@ -3,7 +3,7 @@ import {
   DefaultValuePipe,
 } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
+import { PlatformOwnerGuard } from '../../common/guards/platform-owner.guard';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { OrganizationListQueryDto, UpdateOrganizationDto } from './dto/organization.dto';
 import { RegistrationListQueryDto, RejectRegistrationDto } from './dto/registration.dto';
@@ -15,7 +15,7 @@ import { RegistrationsService } from './registrations.service';
  * discriminator is 'admin', so an organization token cannot reach these routes
  * even though it is perfectly valid elsewhere.
  */
-@UseGuards(PlatformAdminGuard)
+@UseGuards(PlatformOwnerGuard)
 @Controller('admin')
 export class AdminController {
   constructor(

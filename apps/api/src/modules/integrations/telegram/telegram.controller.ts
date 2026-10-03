@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { Public } from '../../../common/decorators/public.decorator';
-import { PlatformAdminGuard } from '../../../common/guards/platform-admin.guard';
+import { PlatformOwnerGuard } from '../../../common/guards/platform-owner.guard';
 import { ChatService } from '../../chat/chat.service';
 import { TelegramService } from './telegram.service';
 
@@ -15,9 +15,16 @@ class UpdateTelegramDto {
   @IsOptional() @IsString() @MaxLength(400) webhookUrl?: string;
 }
 
+interface TelegramMessage {
+  message_id: number;
+  chat?: { id: number };
+  text?: string;
+  reply_to_message?: { message_id: number };
+}
+
 interface TelegramUpdate {
-  message?: { message_id: number; text?: string; reply_to_message?: { message_id: number } };
-  edited_message?: { message_id: number; text?: string; reply_to_message?: { message_id: number } };
+  message?: TelegramMessage;
+  edited_message?: TelegramMessage;
 }
 
 @Controller('integrations/telegram')
@@ -53,6 +60,11 @@ export class TelegramController {
     const message = update.message ?? update.edited_message;
     if (!message?.text) return { ok: true };
 
+    // The bot sits in two groups: support, and new sales leads. Nothing said in
+    // the leads group is ever a reply to a customer, whatever it looks like.
+    const leadsChat = this.telegram.leadsChatId();
+    if (leadsChat && message.chat && String(message.chat.id) === leadsChat) return { ok: true };
+
     const resolved = await this.telegram.resolveInbound({
       text: message.text,
       replyToMessageId: message.reply_to_message?.message_id ?? null,
@@ -64,7 +76,7 @@ export class TelegramController {
   }
 
   /** Status only. The token and secret are never serialized. */
-  @UseGuards(PlatformAdminGuard)
+  @UseGuards(PlatformOwnerGuard)
   @Get()
   async status() {
     const c = await this.telegram.config();
@@ -76,14 +88,14 @@ export class TelegramController {
     };
   }
 
-  @UseGuards(PlatformAdminGuard)
+  @UseGuards(PlatformOwnerGuard)
   @Patch()
   async update(@Body() dto: UpdateTelegramDto) {
     await this.telegram.saveConfig(dto);
     return this.status();
   }
 
-  @UseGuards(PlatformAdminGuard)
+  @UseGuards(PlatformOwnerGuard)
   @Post('register-webhook')
   async register() {
     const c = await this.telegram.config();

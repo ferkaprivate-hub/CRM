@@ -102,16 +102,44 @@ export class TelegramService {
   ): Promise<{ messageId: number | null }> {
     const { botToken, groupChatId } = await this.config();
     if (!botToken || !groupChatId) return { messageId: null };
+    return this.sendText(botToken, groupChatId, text, { markdown: true, replyToMessageId });
+  }
 
+  /**
+   * Post a new sales lead into the leads group.
+   *
+   * Plain text, not Markdown: a lead's words are typed by a stranger on a
+   * public form, and one stray `_` or `*` makes Telegram reject a Markdown
+   * message outright — losing the very lead it was meant to announce.
+   * Never throws, for the same reason `sendToGroup` does not.
+   */
+  async sendToLeadsGroup(text: string): Promise<{ messageId: number | null }> {
+    const { botToken } = await this.config();
+    const chatId = this.env.TELEGRAM_LEADS_CHAT_ID ?? null;
+    if (!botToken || !chatId) return { messageId: null };
+    return this.sendText(botToken, chatId, text, { markdown: false });
+  }
+
+  /** The leads group's chat id, so the webhook can tell its two groups apart. */
+  leadsChatId(): string | null {
+    return this.env.TELEGRAM_LEADS_CHAT_ID ?? null;
+  }
+
+  private async sendText(
+    botToken: string,
+    chatId: string,
+    text: string,
+    opts: { markdown: boolean; replyToMessageId?: number | null },
+  ): Promise<{ messageId: number | null }> {
     try {
       const res = await fetch(this.api(botToken, 'sendMessage'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          chat_id: groupChatId,
+          chat_id: chatId,
           text,
-          parse_mode: 'Markdown',
-          ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+          ...(opts.markdown ? { parse_mode: 'Markdown' } : {}),
+          ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId } : {}),
         }),
       });
       const body = (await res.json()) as { ok?: boolean; result?: { message_id?: number } };

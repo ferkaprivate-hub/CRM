@@ -73,6 +73,7 @@ export class JwtAuthGuard implements CanActivate {
       tokenVersion: principal.auth.tokenVersion,
       role: principal.auth.role,
       orgType: principal.auth.orgType,
+      adminRole: principal.auth.adminRole,
     };
 
     this.tenant.setPrincipal({

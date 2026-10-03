@@ -757,6 +757,11 @@ export const MESSAGES = {
   },
 
   // ── Tasks ─────────────────────────────────────────────────────
+  'auth.ownerOnly': {
+    en: 'Only the platform owner can do this.',
+    uz: 'Buni faqat platforma egasi qila oladi.',
+    ru: 'Это может сделать только владелец платформы.',
+  },
   // Distinct from `auth.adminOnly`, which is about *platform* administrators.
   'auth.orgAdminOnly': {
     en: 'Only an administrator of your organization can do this.',
@@ -852,6 +857,87 @@ export const MESSAGES = {
   },
 
   // ── SMS ──────────────────────────────────────────────────────────────────
+  // ── Sales CRM ──────────────────────────────────────────────────────────────
+  'notFound.lead': {
+    en: 'Lead not found.',
+    uz: 'Lid topilmadi.',
+    ru: 'Лид не найден.',
+  },
+  'notFound.leadStatus': {
+    en: 'Status not found.',
+    uz: 'Status topilmadi.',
+    ru: 'Статус не найден.',
+  },
+  'notFound.leadCampaign': {
+    en: 'Campaign not found.',
+    uz: 'Kampaniya topilmadi.',
+    ru: 'Кампания не найдена.',
+  },
+  'notFound.teamMember': {
+    en: 'Team member not found.',
+    uz: 'Jamoa a’zosi topilmadi.',
+    ru: 'Участник команды не найден.',
+  },
+  'crm.statusNameTaken': {
+    en: 'A status with that name already exists.',
+    uz: 'Bunday nomli status allaqachon bor.',
+    ru: 'Статус с таким названием уже существует.',
+  },
+  'crm.statusIsDefault': {
+    en: 'This is the status new leads start in. Make another status the default first, then delete this one.',
+    uz: 'Yangi lidlar shu statusdan boshlanadi. Avval boshqa statusni asosiy qiling, keyin buni o‘chiring.',
+    ru: 'С этого статуса начинаются новые лиды. Сначала сделайте основным другой статус, затем удалите этот.',
+  },
+  'crm.statusInUse': {
+    en: '{count} lead(s) are in this status. Move them to another status first.',
+    uz: 'Bu statusda {count} ta lid bor. Avval ularni boshqa statusga o‘tkazing.',
+    ru: 'В этом статусе {count} лид(ов). Сначала переведите их в другой статус.',
+  },
+  'crm.reorderMismatch': {
+    en: 'The order must list every status exactly once.',
+    uz: 'Tartibda har bir status aynan bir marta bo‘lishi kerak.',
+    ru: 'В порядке должен быть каждый статус ровно один раз.',
+  },
+  'crm.codeCollision': {
+    en: 'Could not generate a unique campaign code. Please try again.',
+    uz: 'Kampaniya uchun noyob kod yaratib bo‘lmadi. Qayta urinib ko‘ring.',
+    ru: 'Не удалось создать уникальный код кампании. Попробуйте ещё раз.',
+  },
+  'crm.ownerOnlyAssign': {
+    en: 'Only the platform owner can assign a lead.',
+    uz: 'Lidni faqat platforma egasi biriktira oladi.',
+    ru: 'Назначать лид может только владелец платформы.',
+  },
+  'crm.assigneeInvalid': {
+    en: 'That person cannot be assigned: they do not exist or are disabled.',
+    uz: 'Bu odamni biriktirib bo‘lmaydi: u mavjud emas yoki o‘chirilgan.',
+    ru: 'Этого человека нельзя назначить: его нет или он отключён.',
+  },
+  'crm.noStatuses': {
+    en: 'There are no lead statuses. Add one before leads can arrive.',
+    uz: 'Lid statuslari yo‘q. Lidlar kelishi uchun avval status qo‘shing.',
+    ru: 'Нет статусов лидов. Добавьте статус, чтобы лиды могли поступать.',
+  },
+  'crm.ownerNotEditable': {
+    en: 'The owner account cannot be changed here.',
+    uz: 'Egasining hisobini bu yerda o‘zgartirib bo‘lmaydi.',
+    ru: 'Учётную запись владельца здесь изменить нельзя.',
+  },
+  'crm.newLeadTitle': {
+    en: 'New lead',
+    uz: 'Yangi lid',
+    ru: 'Новый лид',
+  },
+  'crm.assignedTitle': {
+    en: 'A lead was assigned to you',
+    uz: 'Sizga lid biriktirildi',
+    ru: 'Вам назначен лид',
+  },
+  'crm.commentTitle': {
+    en: 'New comment from {name}',
+    uz: '{name} yangi izoh qoldirdi',
+    ru: 'Новый комментарий от {name}',
+  },
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which
   // cuts a segment from 160 characters to 70. Russian cannot avoid that; the

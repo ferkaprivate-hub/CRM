@@ -10,7 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
-import type { ActorType, Language, OrgType, UserRole } from '@edu/contracts';
+import type { ActorType, AdminRole, Language, OrgType, UserRole } from '@edu/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { Admin, Organization, User } from '../../database/entities';
@@ -294,6 +294,7 @@ export class AuthService {
       tokenVersion: number;
       role: UserRole | null;
       orgType: OrgType | null;
+      adminRole: AdminRole | null;
     };
     profile: {
       fullName: string;
@@ -318,6 +319,7 @@ export class AuthService {
           tokenVersion: user.tokenVersion,
           role: user.role,
           orgType: user.organization?.type ?? null,
+          adminRole: null,
         },
         profile: {
           fullName: user.fullName,
@@ -339,6 +341,7 @@ export class AuthService {
         tokenVersion: admin.tokenVersion,
         role: null,
         orgType: null,
+        adminRole: admin.role,
       },
       profile: {
         fullName: admin.fullName,

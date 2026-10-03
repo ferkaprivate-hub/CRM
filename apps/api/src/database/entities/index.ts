@@ -43,6 +43,7 @@ import { Room } from './room.entity';
 import { Settings } from './settings.entity';
 import { Student } from './student.entity';
 import { Task } from './task.entity';
+import { Lead, LeadCampaign, LeadComment, LeadStatus } from './lead.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
@@ -86,6 +87,10 @@ export {
   Settings,
   Student,
   Task,
+  Lead,
+  LeadCampaign,
+  LeadComment,
+  LeadStatus,
   StudentDiscount,
   Teacher,
   TelegramSettings,
@@ -129,6 +134,10 @@ export const entities = [
   Settings,
   Student,
   Task,
+  Lead,
+  LeadCampaign,
+  LeadComment,
+  LeadStatus,
   StudentDiscount,
   Teacher,
   TelegramSettings,

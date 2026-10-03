@@ -4,7 +4,7 @@ import {
   CheckCircle2, XCircle, Clock, Phone, Briefcase, Eye,
   TrendingUp, UserPlus, AlertCircle, Copy, Check,
   ChevronLeft, ChevronRight, Filter, X, Search,
-  MessageCircle, Save,
+  MessageCircle, Save, Handshake, UserCog,
 } from 'lucide-react';
 import { adminApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -12,6 +12,9 @@ import { useAuth } from '@/lib/auth';
 import { Button, Input, Modal, Badge, Spinner, Select } from '@/components/ui';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
+import { NotificationBell } from '@/components/NotificationBell';
+import { CrmTab } from '@/pages/admin/Crm';
+import { TeamTab } from '@/pages/admin/Team';
 import { normalizePhone } from '@edu/core';
 import type { RegistrationRequest, Organization } from '@/types/database';
 import { useI18n } from '@/i18n';
@@ -21,12 +24,16 @@ import { formatDate, formatDateTime, formatNumber, formatWeekday } from '@/lib/f
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
-type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat';
+type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat' | 'crm' | 'team';
 
 export function AdminDashboard() {
   const { user: profile, signOut } = useAuth();
   const { t } = useI18n();
-  const [tab, setTab] = useState<AdminTab>('overview');
+  // A CRM member signs in to this same dashboard but is shown the CRM and
+  // nothing else. The server refuses every other route to them regardless;
+  // this only keeps them out of pages that would answer 403.
+  const isOwner = profile?.adminRole !== 'crm_member';
+  const [tab, setTab] = useState<AdminTab>(isOwner ? 'overview' : 'crm');
   const [profileOpen, setProfileOpen] = useState(false);
   const [requests, setRequests] = useState<RegistrationRequest[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -36,6 +43,10 @@ export function AdminDashboard() {
   const [approveModal, setApproveModal] = useState<RegistrationRequest | null>(null);
 
   const fetchData = async () => {
+    if (!isOwner) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const [reqRes, orgRes, visitRes] = await Promise.all([
       adminApi.registrations({ pageSize: 100 }),
@@ -82,6 +93,7 @@ export function AdminDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <NotificationBell onOpenChat={isOwner ? () => setTab('livechat') : undefined} onNavigate={(link) => { if (link === 'crm') setTab('crm'); }} />
             <LanguageSwitcher />
             <ThemeToggle />
             <button onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100">
@@ -104,11 +116,13 @@ export function AdminDashboard() {
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {/* Tabs */}
         <div className="mb-6 flex gap-1 overflow-x-auto rounded-xl bg-white p-1.5 shadow-sm">
-          <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={<LayoutDashboard size={18} />} label={t.admin.tabs.overview} />
-          <TabButton active={tab === 'requests'} onClick={() => setTab('requests')} icon={<Users size={18} />} label={`${t.admin.tabs.requests}${pendingRequests.length > 0 ? ` (${pendingRequests.length})` : ''}`} />
-          <TabButton active={tab === 'organizations'} onClick={() => setTab('organizations')} icon={<Building2 size={18} />} label={t.admin.tabs.organizations} />
-          <TabButton active={tab === 'analytics'} onClick={() => setTab('analytics')} icon={<BarChart3 size={18} />} label={t.admin.tabs.analytics} />
-          <TabButton active={tab === 'livechat'} onClick={() => setTab('livechat')} icon={<MessageCircle size={18} />} label={t.admin.tabs.liveChat} />
+          {isOwner && <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={<LayoutDashboard size={18} />} label={t.admin.tabs.overview} />}
+          {isOwner && <TabButton active={tab === 'requests'} onClick={() => setTab('requests')} icon={<Users size={18} />} label={`${t.admin.tabs.requests}${pendingRequests.length > 0 ? ` (${pendingRequests.length})` : ''}`} />}
+          {isOwner && <TabButton active={tab === 'organizations'} onClick={() => setTab('organizations')} icon={<Building2 size={18} />} label={t.admin.tabs.organizations} />}
+          {isOwner && <TabButton active={tab === 'analytics'} onClick={() => setTab('analytics')} icon={<BarChart3 size={18} />} label={t.admin.tabs.analytics} />}
+          {isOwner && <TabButton active={tab === 'livechat'} onClick={() => setTab('livechat')} icon={<MessageCircle size={18} />} label={t.admin.tabs.liveChat} />}
+          <TabButton active={tab === 'crm'} onClick={() => setTab('crm')} icon={<Handshake size={18} />} label={t.admin.tabs.crm} />
+          {isOwner && <TabButton active={tab === 'team'} onClick={() => setTab('team')} icon={<UserCog size={18} />} label={t.admin.tabs.team} />}
         </div>
 
         {loading ? <Spinner /> : (
@@ -134,9 +148,11 @@ export function AdminDashboard() {
             {tab === 'analytics' && (
               <AnalyticsTab visits={visits} uniqueVisitors={uniqueVisitors} totalRegistrations={requests.length} />
             )}
-            {tab === 'livechat' && (
+            {tab === 'livechat' && isOwner && (
               <LiveChatTab />
             )}
+            {tab === 'crm' && <CrmTab isOwner={isOwner} />}
+            {tab === 'team' && isOwner && <TeamTab />}
           </>
         )}
       </div>
@@ -154,7 +170,7 @@ export function AdminDashboard() {
 
       <ProfileEditor open={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      <ChatWidget />
+      {isOwner && <ChatWidget />}
     </div>
   );
 }

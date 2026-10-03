@@ -13,6 +13,7 @@ import { SchoolAttendance1789200000000 } from './1789200000000-SchoolAttendance'
 import { RoomsCameras1789300000000 } from './1789300000000-RoomsCameras';
 import { RoomOfficeRequired1789400000000 } from './1789400000000-RoomOfficeRequired';
 import { Tasks1789500000000 } from './1789500000000-Tasks';
+import { LeadsCrm1789600000000 } from './1789600000000-LeadsCrm';
 
 export const migrations = [
   Extensions1787900000000,
@@ -24,4 +25,5 @@ export const migrations = [
   RoomsCameras1789300000000,
   RoomOfficeRequired1789400000000,
   Tasks1789500000000,
+  LeadsCrm1789600000000,
 ];

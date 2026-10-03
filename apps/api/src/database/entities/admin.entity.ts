@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import type { Language, UserStatus } from '@edu/contracts';
+import type { AdminRole, Language, UserStatus } from '@edu/contracts';
 import { TimestampedEntity } from './base.entity';
 
 /**
@@ -34,6 +34,13 @@ export class Admin extends TimestampedEntity {
    */
   @Column({ type: 'varchar', length: 2, nullable: true })
   language: Language | null;
+
+  /**
+   * `owner` runs the platform. `crm_member` signs in to the same dashboard
+   * but reaches only the sales CRM, and only the leads handed to them.
+   */
+  @Column({ type: 'varchar', length: 20, default: 'owner' })
+  role: AdminRole;
 
   @Column({ type: 'varchar', length: 20, default: 'active' })
   status: UserStatus;

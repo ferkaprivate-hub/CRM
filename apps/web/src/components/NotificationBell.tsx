@@ -6,9 +6,11 @@ import { formatDate } from '@/lib/format';
 
 interface NotificationBellProps {
   onOpenChat?: () => void;
+  /** Any other `link` a notification carries, e.g. `crm` on the platform dashboard. */
+  onNavigate?: (link: string) => void;
 }
 
-export function NotificationBell({ onOpenChat }: NotificationBellProps) {
+export function NotificationBell({ onOpenChat, onNavigate }: NotificationBellProps) {
   const { notifications, unreadCount, loading, markAllRead, markRead } = useNotifications();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -28,6 +30,8 @@ export function NotificationBell({ onOpenChat }: NotificationBellProps) {
     markRead(id);
     if (link === 'chat' && onOpenChat) {
       onOpenChat();
+    } else if (link && link !== 'chat') {
+      onNavigate?.(link);
     }
     setOpen(false);
   };

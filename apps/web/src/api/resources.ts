@@ -1,4 +1,5 @@
 import type {
+  AdminMemberDto,
   CameraLiveDto,
   CameraTestResultDto,
   CourseDto,
@@ -6,6 +7,11 @@ import type {
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
+  LeadCampaignDto,
+  LeadCommentDto,
+  LeadDetailDto,
+  LeadDto,
+  LeadStatusDto,
   ExpenseDto,
   Language,
   NotificationDto,
@@ -106,6 +112,37 @@ export const tasksApi = {
   create: (body: unknown) => http.post<TaskDto>('/tasks', body),
   update: (id: string, body: unknown) => http.patch<TaskDto>(`/tasks/${id}`, body),
   remove: (id: string) => http.delete<TaskDto>(`/tasks/${id}`),
+};
+
+/**
+ * The platform's sales CRM. Everything here needs a platform account; the
+ * server narrows a CRM member to their own leads whatever is asked for.
+ */
+export const crmApi = {
+  statuses: () => http.get<LeadStatusDto[]>('/crm/statuses'),
+  createStatus: (body: unknown) => http.post<LeadStatusDto>('/crm/statuses', body),
+  updateStatus: (id: string, body: unknown) => http.patch<LeadStatusDto>(`/crm/statuses/${id}`, body),
+  removeStatus: (id: string) => http.delete<void>(`/crm/statuses/${id}`),
+  reorderStatuses: (ids: string[]) => http.put<LeadStatusDto[]>('/crm/statuses/order', { ids }),
+
+  campaigns: () => http.get<LeadCampaignDto[]>('/crm/campaigns'),
+  createCampaign: (body: unknown) => http.post<LeadCampaignDto>('/crm/campaigns', body),
+  updateCampaign: (id: string, body: unknown) => http.patch<LeadCampaignDto>(`/crm/campaigns/${id}`, body),
+  removeCampaign: (id: string) => http.delete<void>(`/crm/campaigns/${id}`),
+
+  leads: (params: ListParams = {}) => http.get<Paginated<LeadDto>>(`/crm/leads${qs(params)}`),
+  lead: (id: string) => http.get<LeadDetailDto>(`/crm/leads/${id}`),
+  updateLead: (id: string, body: unknown) => http.patch<LeadDetailDto>(`/crm/leads/${id}`, body),
+  removeLead: (id: string) => http.delete<void>(`/crm/leads/${id}`),
+  comment: (id: string, body: string) => http.post<LeadCommentDto>(`/crm/leads/${id}/comments`, { body }),
+
+  team: () => http.get<AdminMemberDto[]>('/crm/team'),
+  addMember: (body: unknown) =>
+    http.post<{ member: AdminMemberDto; tempPassword: string }>('/crm/team', body),
+  setMemberStatus: (id: string, status: 'active' | 'disabled') =>
+    http.patch<AdminMemberDto>(`/crm/team/${id}/status`, { status }),
+  resetMemberPassword: (id: string) =>
+    http.post<{ tempPassword: string }>(`/crm/team/${id}/reset-password`),
 };
 
 export const staffApi = {
@@ -257,6 +294,16 @@ export const adminApi = {
 };
 
 export const publicApi = {
+  /** The advert form. The answer is always the same empty success. */
+  submitLead: (body: {
+    orgType: string;
+    name: string;
+    position: string;
+    phone: string;
+    message: string;
+    campaign?: string;
+    website?: string;
+  }) => http.post<{ ok: true }>('/leads', body),
   bootstrap: () => http.get<{ needsSetup: boolean }>('/auth/bootstrap'),
   register: (body: {
     orgType: string;
