@@ -34,7 +34,6 @@ export class ChatController {
       actorType: p?.actorType ?? null,
       actorId: p?.id ?? null,
       organizationId: p?.organizationId ?? null,
-      adminRole: p?.adminRole ?? null,
     };
   }
 

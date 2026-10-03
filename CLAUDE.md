@@ -175,6 +175,20 @@ ordinary group chatter to whichever school wrote last. The widget draws a sent
 message at once and `settle()` swaps it for the real one when it arrives over
 the socket; without that match every message showed twice.
 
+**A conversation is private to the person who opened it — the platform owner
+included.** `ChatService.assertAccess` and the socket's `subscribe:thread`
+admit only the thread's own actor (or the anonymous visitor id it was opened
+under). The owner used to be let through to every thread, and since the
+widget remembered one thread id per *browser*, signing in as the owner where
+somebody else had chatted showed their conversation and posted the owner's
+words into it. Support answers from Telegram, so nobody needs that access. The
+widget's storage keys are per account (`support_thread_id:<actorType>:<id>`).
+
+The Telegram message is built on the server from the sender's **account**, read
+fresh on each message — organization, its type, name, role (and position), phone
+— never from what the browser claims. It is sent as HTML with the text escaped:
+Markdown made Telegram reject any message containing an unmatched `_` or `*`.
+
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
@@ -392,8 +406,7 @@ are reached only through the admin connection.
 
 **Two kinds of platform account.** `admins.role` is `owner` or `crm_member`.
 `PlatformAdminGuard` means "a platform account"; **`PlatformOwnerGuard`** means
-the owner and now guards `/admin/*`, the Telegram settings, support-chat reads
-(`ChatService.assertAccess`, the socket's `subscribe:thread`) and everything
+the owner and now guards `/admin/*`, the Telegram settings and everything
 that shapes the CRM. A member reaches the CRM routes only, and the service
 narrows them to leads assigned to them — a lead somebody else holds answers
 *not found*, not *forbidden*. The assignee may move their own lead's status and

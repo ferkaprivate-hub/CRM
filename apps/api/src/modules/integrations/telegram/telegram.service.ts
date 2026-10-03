@@ -102,7 +102,7 @@ export class TelegramService {
   ): Promise<{ messageId: number | null }> {
     const { botToken, groupChatId } = await this.config();
     if (!botToken || !groupChatId) return { messageId: null };
-    return this.sendText(botToken, groupChatId, text, { markdown: true, replyToMessageId });
+    return this.sendText(botToken, groupChatId, text, { html: true, replyToMessageId });
   }
 
   /**
@@ -117,7 +117,7 @@ export class TelegramService {
     const { botToken } = await this.config();
     const chatId = this.env.TELEGRAM_LEADS_CHAT_ID ?? null;
     if (!botToken || !chatId) return { messageId: null };
-    return this.sendText(botToken, chatId, text, { markdown: false });
+    return this.sendText(botToken, chatId, text, { html: false });
   }
 
   /** The leads group's chat id, so the webhook can tell its two groups apart. */
@@ -129,7 +129,7 @@ export class TelegramService {
     botToken: string,
     chatId: string,
     text: string,
-    opts: { markdown: boolean; replyToMessageId?: number | null },
+    opts: { html: boolean; replyToMessageId?: number | null },
   ): Promise<{ messageId: number | null }> {
     try {
       const res = await fetch(this.api(botToken, 'sendMessage'), {
@@ -138,7 +138,10 @@ export class TelegramService {
         body: JSON.stringify({
           chat_id: chatId,
           text,
-          ...(opts.markdown ? { parse_mode: 'Markdown' } : {}),
+          // HTML, never Markdown: the caller escapes the user's text, and an
+          // unmatched `_` or `*` in a message makes Telegram refuse a
+          // Markdown message outright, losing it.
+          ...(opts.html ? { parse_mode: 'HTML' } : {}),
           ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId } : {}),
         }),
       });

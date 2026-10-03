@@ -11,7 +11,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { Server, Socket } from 'socket.io';
-import type { ActorType, AdminRole } from '@edu/contracts';
+import type { ActorType } from '@edu/contracts';
 import { ACCESS_COOKIE } from '../auth/cookie.service';
 import { AuthService } from '../auth/auth.service';
 import { ChatThread } from '../../database/entities';
@@ -20,7 +20,6 @@ interface SocketPrincipal {
   id: string;
   actorType: ActorType;
   organizationId: string | null;
-  adminRole: AdminRole | null;
 }
 
 /**
@@ -89,7 +88,6 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
         id: principal.auth.id,
         actorType: principal.auth.actorType,
         organizationId: principal.auth.organizationId,
-        adminRole: principal.auth.adminRole,
       };
       client.data.principal = p;
       await client.join(this.userRoom(p.actorType, p.id));
@@ -120,12 +118,9 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       .findOne({ where: { id: body.threadId } });
     if (!thread) return { ok: false, reason: 'not found' };
 
-    // The platform owner sees every conversation; everyone else only their
-    // own. A CRM member is a platform admin too, but support chats are not
-    // theirs to read.
-    const owns =
-      (principal.actorType === 'admin' && principal.adminRole === 'owner') ||
-      (thread.actorType === principal.actorType && thread.actorId === principal.id);
+    // Only the person whose conversation it is — the owner included. Support
+    // answers from Telegram, so nobody needs to listen in on someone else's.
+    const owns = thread.actorType === principal.actorType && thread.actorId === principal.id;
     if (!owns) return { ok: false, reason: 'forbidden' };
 
     await client.join(this.threadRoom(thread.id));

@@ -31,8 +31,18 @@ function settle(list: ChatMessage[], real: ChatMessage): ChatMessage[] {
   return [...list, real];
 }
 
-const THREAD_KEY = 'support_thread_id';
-const LAST_READ_KEY = 'support_last_read_at';
+/**
+ * Storage keys are per account. They used to be one key per browser, so the
+ * next person to sign in on the same machine inherited the previous person's
+ * conversation — and the server, which then let the platform owner open any
+ * thread, happily showed it. The old shared keys are removed on sight.
+ */
+const LEGACY_THREAD_KEY = 'support_thread_id';
+const LEGACY_LAST_READ_KEY = 'support_last_read_at';
+const storageKeys = (actorType: string | undefined, id: string | undefined) => {
+  const who = `${actorType ?? 'visitor'}:${id ?? 'anon'}`;
+  return { thread: `support_thread_id:${who}`, lastRead: `support_last_read_at:${who}` };
+};
 
 interface ChatContext {
   userId: string;
@@ -63,6 +73,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
   const [threadId, setThreadId] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { thread: threadKey, lastRead: lastReadKey } = storageKeys(profile?.actorType, profile?.id);
 
   const context: ChatContext = {
     userId: profile?.id ?? '',
@@ -83,8 +94,15 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
    */
   useEffect(() => {
     let cancelled = false;
+    // A different account in the same tab starts from nothing, never from
+    // whatever the last one had open.
+    setThreadId(null);
+    setMessages([]);
+    setUnreadCount(0);
+    localStorage.removeItem(LEGACY_THREAD_KEY);
+    localStorage.removeItem(LEGACY_LAST_READ_KEY);
     void (async () => {
-      const stored = localStorage.getItem(THREAD_KEY);
+      const stored = localStorage.getItem(threadKey);
       if (stored) {
         setThreadId(stored);
         if (await loadMessages(stored)) return;
@@ -96,7 +114,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
         const thread = (await chatApi.mine()) as { id?: string } | null;
         if (cancelled || !thread?.id) return;
         setThreadId(thread.id);
-        localStorage.setItem(THREAD_KEY, thread.id);
+        localStorage.setItem(threadKey, thread.id);
         await loadMessages(thread.id);
       } catch {
         // No conversation yet, or signed out — the empty prompt is correct.
@@ -105,7 +123,8 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run per account, nothing else
+  }, [threadKey]);
 
   const { socket, subscribeThread, unsubscribeThread } = useSocket();
 
@@ -147,7 +166,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
       const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
       setMessages(data);
 
-      const lastRead = localStorage.getItem(LAST_READ_KEY);
+      const lastRead = localStorage.getItem(lastReadKey);
       setUnreadCount(
         data.filter((m) => m.sender === 'staff' && (!lastRead || m.createdAt > lastRead)).length,
       );
@@ -161,7 +180,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
   /** Forget a thread this browser can no longer reach, so a new one can start. */
   const forgetThread = () => {
-    localStorage.removeItem(THREAD_KEY);
+    localStorage.removeItem(threadKey);
     setThreadId(null);
     setMessages([]);
   };
@@ -180,7 +199,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
       });
       const newThreadId = thread.id as string;
       setThreadId(newThreadId);
-      localStorage.setItem(THREAD_KEY, newThreadId);
+      localStorage.setItem(threadKey, newThreadId);
       setMessages([{ id: `temp-${Date.now()}`, sender: 'visitor', text, createdAt: new Date().toISOString() }]);
 
       const saved = (await chatApi.send(newThreadId, text)) as unknown as ChatMessage;
@@ -220,7 +239,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
   const markAsRead = () => {
     const now = new Date().toISOString();
-    localStorage.setItem(LAST_READ_KEY, now);
+    localStorage.setItem(lastReadKey, now);
     setUnreadCount(0);
   };
 
