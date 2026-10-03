@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Send, Loader2, Headphones } from 'lucide-react';
 import { chatApi } from '@/api/resources';
+import { ApiError } from '@/api/http';
 import { useSocket } from '@/lib/socket';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/i18n';
@@ -64,13 +65,15 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
    */
   useEffect(() => {
     let cancelled = false;
-    const stored = localStorage.getItem(THREAD_KEY);
-    if (stored) {
-      setThreadId(stored);
-      void loadMessages(stored);
-      return;
-    }
     void (async () => {
+      const stored = localStorage.getItem(THREAD_KEY);
+      if (stored) {
+        setThreadId(stored);
+        if (await loadMessages(stored)) return;
+        // Stored but unreachable: drop it and ask the server instead.
+        if (cancelled) return;
+        forgetThread();
+      }
       try {
         const thread = (await chatApi.mine()) as { id?: string } | null;
         if (cancelled || !thread?.id) return;
@@ -111,16 +114,38 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const loadMessages = async (tId: string) => {
+  /**
+   * Load a conversation. Returns false when the thread is gone.
+   *
+   * The `finally` is the whole point: this used to clear `loading` only on
+   * the happy path, so a thread id left in `localStorage` that no longer
+   * resolved — a deleted thread, or one belonging to an account somebody
+   * since signed out of — threw here and left the widget spinning for ever,
+   * with every send going to the same dead thread.
+   */
+  const loadMessages = async (tId: string): Promise<boolean> => {
     setLoading(true);
-    const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
-    setMessages(data);
+    try {
+      const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
+      setMessages(data);
 
-    const lastRead = localStorage.getItem(LAST_READ_KEY);
-    setUnreadCount(
-      data.filter((m) => m.sender === 'staff' && (!lastRead || m.createdAt > lastRead)).length,
-    );
-    setLoading(false);
+      const lastRead = localStorage.getItem(LAST_READ_KEY);
+      setUnreadCount(
+        data.filter((m) => m.sender === 'staff' && (!lastRead || m.createdAt > lastRead)).length,
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Forget a thread this browser can no longer reach, so a new one can start. */
+  const forgetThread = () => {
+    localStorage.removeItem(THREAD_KEY);
+    setThreadId(null);
+    setMessages([]);
   };
 
   const startChat = async () => {
@@ -159,8 +184,16 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
     try {
       await chatApi.send(threadId, text);
-    } catch {
-      setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
+    } catch (err) {
+      // A thread that no longer exists, or is no longer ours, would fail
+      // every retry. Forget it so the next message opens a fresh one rather
+      // than failing for ever against the same dead id.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+        forgetThread();
+        setInput(text);
+      } else {
+        setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
+      }
     }
     setSending(false);
   };
