@@ -42,6 +42,7 @@ import { RegistrationRequest } from './registration-request.entity';
 import { Room } from './room.entity';
 import { Settings } from './settings.entity';
 import { Student } from './student.entity';
+import { Task } from './task.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
@@ -84,6 +85,7 @@ export {
   Room,
   Settings,
   Student,
+  Task,
   StudentDiscount,
   Teacher,
   TelegramSettings,
@@ -126,6 +128,7 @@ export const entities = [
   Room,
   Settings,
   Student,
+  Task,
   StudentDiscount,
   Teacher,
   TelegramSettings,

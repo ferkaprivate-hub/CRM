@@ -756,6 +756,49 @@ export const MESSAGES = {
     ru: 'Кабинет {room} в это время занят классом {class}.',
   },
 
+  // ── Tasks ─────────────────────────────────────────────────────
+  // Distinct from `auth.adminOnly`, which is about *platform* administrators.
+  'auth.orgAdminOnly': {
+    en: 'Only an administrator of your organization can do this.',
+    uz: 'Buni faqat tashkilotingiz administratori qila oladi.',
+    ru: 'Это может сделать только администратор вашей организации.',
+  },
+  'notFound.task': {
+    en: 'Task not found.',
+    uz: 'Topshiriq topilmadi.',
+    ru: 'Задача не найдена.',
+  },
+  'task.assigneeInvalid': {
+    en: 'Choose a staff member to do this. Teachers can’t be given tasks.',
+    uz: 'Bajaradigan xodimni tanlang. O‘qituvchilarga topshiriq berilmaydi.',
+    ru: 'Выберите сотрудника. Преподавателям задачи не назначаются.',
+  },
+  'task.assigneeDisabled': {
+    en: 'That staff account is disabled.',
+    uz: 'Bu xodim hisobi o‘chirilgan.',
+    ru: 'Эта учётная запись отключена.',
+  },
+  'task.statusOnly': {
+    en: 'You can change the status of your own task, nothing else.',
+    uz: 'O‘z topshirig‘ingizning faqat holatini o‘zgartira olasiz.',
+    ru: 'Вы можете менять только статус своей задачи.',
+  },
+  'task.notYours': {
+    en: 'This task is assigned to somebody else.',
+    uz: 'Bu topshiriq boshqa odamga berilgan.',
+    ru: 'Эта задача назначена другому.',
+  },
+  'task.assignedTitle': {
+    en: 'New task',
+    uz: 'Yangi topshiriq',
+    ru: 'Новая задача',
+  },
+  'task.overdueTitle': {
+    en: 'Task overdue',
+    uz: 'Topshiriq muddati o‘tdi',
+    ru: 'Срок задачи истёк',
+  },
+
   // ── Rooms and cameras ──────────────────────────────────────
   'notFound.room': {
     en: 'Room not found.',

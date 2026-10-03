@@ -16,6 +16,7 @@ import { Register } from '@/pages/Register';
 import { Settings } from '@/pages/Settings';
 import { Setup } from '@/pages/Setup';
 import { Staff } from '@/pages/Staff';
+import { Tasks } from '@/pages/Tasks';
 import { Students } from '@/pages/Students';
 import { Teachers } from '@/pages/Teachers';
 import { useI18n } from '@/i18n';
@@ -175,6 +176,7 @@ export const router = createBrowserRouter([
           { path: '/groups', element: <Courses /> },
           { path: '/groups/:id', element: <Courses /> },
           { path: '/cameras', element: <Cameras /> },
+          { path: '/tasks', element: <Tasks /> },
           { path: '/finance/payments', element: <Payments /> },
           { path: '/finance/debtors', element: <Debtors /> },
           { path: '/finance/expenses', element: <Expenses /> },

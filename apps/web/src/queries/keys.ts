@@ -38,6 +38,10 @@ export const qk = {
     all: ['cameras'] as const,
     live: ['cameras', 'live'] as const,
   },
+  tasks: {
+    all: ['tasks'] as const,
+    list: (filters: Record<string, unknown>) => ['tasks', 'list', filters] as const,
+  },
   staff: {
     all: ['staff'] as const,
     list: (filters: Record<string, unknown>) => ['staff', 'list', filters] as const,
@@ -155,4 +159,6 @@ export const FINANCE_KEYS = [
  * lists: a transfer changes a student's status, a teacher login changes the
  * teachers table.
  */
+export const TASK_KEYS = [qk.tasks.all, qk.notifications.all, qk.students.all];
+
 export const SCHOOL_KEYS = [qk.school.all, qk.students.all, qk.teachers.all];

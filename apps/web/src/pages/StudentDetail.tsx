@@ -20,6 +20,7 @@ import {
   SchoolStudentActions,
   StudentAttendanceTab,
 } from '@/pages/school/StudentSchoolPanel';
+import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/components/StudentTasks';
 
 interface StudentDetailProps {
   studentId: string;
@@ -48,7 +49,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const refresh = useRefresh(FINANCE_KEYS);
 
   const [tab, setTab] = useState<
-    'groups' | 'payments' | 'months' | 'logs' | 'history' | 'schoolGrades' | 'attendance'
+    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'history' | 'schoolGrades' | 'attendance'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -249,6 +250,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
     { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
     { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
+    // Next to the activity log, because both answer "what happened here".
+    { key: 'tasks' as const, label: t.tasks.historyTab, icon: <ClipboardList size={16} /> },
   ];
 
   return (
@@ -256,6 +259,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       <button onClick={onBack} className="mb-4 flex items-center gap-2 text-sm text-slate-500 transition hover:text-slate-900">
         <ArrowLeft size={16} /> {t.studentDetail.back}
       </button>
+
+      <StudentOpenTasks studentId={studentId} />
 
       {/* Profile header */}
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -273,6 +278,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <StudentTaskButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
             {isSchool && (
               <SchoolStudentActions studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
             )}
@@ -550,6 +556,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           )}
         </div>
       )}
+
+      {tab === 'tasks' && <StudentTaskHistory studentId={studentId} />}
 
       {/* Add to group modal */}
       <Modal open={addGroupOpen} onClose={() => setAddGroupOpen(false)} title={t.studentDetail.addToGroup} size="sm">

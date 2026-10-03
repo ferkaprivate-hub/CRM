@@ -14,6 +14,7 @@ import type {
   PaymentDto,
   RegistrationRequestDto,
   RoomDto,
+  TaskDto,
   SettingsDto,
   StudentDiscountDto,
   StudentDto,
@@ -94,6 +95,17 @@ export const camerasApi = {
    */
   streamUrl: (roomId: string) => `/api/cameras/${roomId}/stream`,
   snapshotUrl: (roomId: string) => `/api/cameras/${roomId}/snapshot`,
+};
+
+/**
+ * Tasks are not paginated: a list of outstanding work that needs paging is a
+ * list nobody is working through. The server caps it.
+ */
+export const tasksApi = {
+  list: (params: ListParams = {}) => http.get<TaskDto[]>(`/tasks${qs(params)}`),
+  create: (body: unknown) => http.post<TaskDto>('/tasks', body),
+  update: (id: string, body: unknown) => http.patch<TaskDto>(`/tasks/${id}`, body),
+  remove: (id: string) => http.delete<TaskDto>(`/tasks/${id}`),
 };
 
 export const staffApi = {

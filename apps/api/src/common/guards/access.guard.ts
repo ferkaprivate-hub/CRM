@@ -2,7 +2,7 @@ import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import type { AuthenticatedPrincipal } from '../../modules/auth/jwt.types';
-import { SCHOOL_ONLY_KEY, TEACHER_ACCESS_KEY } from '../decorators/access.decorator';
+import { ADMIN_ONLY_KEY, SCHOOL_ONLY_KEY, TEACHER_ACCESS_KEY } from '../decorators/access.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { msg } from '../i18n';
 
@@ -11,6 +11,7 @@ import { msg } from '../i18n';
  *
  *  - `@SchoolOnly()` routes answer only to private-school organizations. The
  *    menu hides them for course centers, but hiding is not enforcement.
+ *  - `@AdminOnly()` routes answer only to the `admin` role.
  *  - Teacher accounts reach only routes marked `@TeacherAccess()`. Everything
  *    else — payments, staff, settings, other classes — is closed to them by
  *    default, so a new route cannot leak to teachers by being forgotten.
@@ -36,6 +37,11 @@ export class AccessGuard implements CanActivate {
     const schoolOnly = this.reflector.getAllAndOverride<boolean>(SCHOOL_ONLY_KEY, targets);
     if (schoolOnly && principal.orgType !== 'private_school') {
       throw new ForbiddenException(msg('school.onlySchools'));
+    }
+
+    const adminOnly = this.reflector.getAllAndOverride<boolean>(ADMIN_ONLY_KEY, targets);
+    if (adminOnly && principal.role !== 'admin') {
+      throw new ForbiddenException(msg('auth.orgAdminOnly'));
     }
 
     if (principal.role === 'teacher') {

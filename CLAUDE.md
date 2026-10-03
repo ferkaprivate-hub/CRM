@@ -312,6 +312,44 @@ room in that same response, so no second endpoint exists to disagree with it.
 None of the camera routes is marked `@TeacherAccess()`, which is what keeps
 teachers out — watching classrooms is for the administration.
 
+## Tasks
+
+Work a boss hands to a member of staff. A task may hang off a student — the
+button sits with the other actions on the profile — or stand on its own, so
+`student_id` is nullable and `assignee_id` is not: an unassigned task is a
+note, and notes belong elsewhere.
+
+**This is the first place `users.role` is actually enforced.** `@AdminOnly()`
+in `common/decorators/access.decorator.ts` sits alongside `@SchoolOnly()` and
+`@TeacherAccess()`, and `AccessGuard` reads all three. Creating, rewriting,
+reassigning and deleting are admin-only; an assignee may change the status of
+their *own* task and nothing else, which the service checks rather than the
+guard, because it depends on the row. Teachers are shut out by the guard's
+existing default and cannot be chosen as an assignee either — they never see
+the Staff screens, so a task given to one is a task nobody can open.
+
+**`overdue` is never stored.** Whether a task is late is a question about
+today, and a stored answer is wrong by the next morning; it is derived on
+every read from `due_date` and `ClockService.today()`. The browser is not
+asked either — `TaskDto.overdue` comes from the server, so a laptop left open
+overnight cannot colour the wrong rows red. `overdue_notified_at` is the
+opposite kind of fact — "have we already told them" — so that one *is* stored,
+and it is what stops the sweep sending the same notification every hour. It
+clears when a task is reopened or given a new deadline, so it can warn again.
+
+`TaskOverdueSweep` runs on a plain interval rather than `@nestjs/schedule`:
+it is the only scheduled job in the system, and a dependency to express "once
+an hour" is not worth it yet — when a second job appears (the refresh-token
+purge is the obvious one), that is the moment to bring the scheduler in. It
+reads on the **admin** connection, because a timer has no request behind it
+and therefore no `app.org_id`, and RLS would hand a tenant-scoped query
+nothing at all. One pass covers every organization, which is fine because
+`APP_TIMEZONE` is global.
+
+A finished task drops out of the band at the top of a student's profile and
+appears in the Task history tab; nothing is deleted to make that happen, and
+reopening brings it back.
+
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.

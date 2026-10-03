@@ -24,6 +24,7 @@ import {
   staffApi,
   studentDiscountsApi,
   studentsApi,
+  tasksApi,
   teachersApi,
   type ListParams,
 } from '@/api/resources';
@@ -136,6 +137,20 @@ export const useCameraLive = (enabled = true) =>
     enabled,
     refetchInterval: 30_000,
     staleTime: 15_000,
+  });
+
+/**
+ * Tasks for a person or a student. Refetched on focus, unlike the rest of the
+ * app: a boss assigning work in another tab is exactly the change somebody
+ * coming back to this one needs to see.
+ */
+export const useTasks = (params: ListParams = {}, enabled = true) =>
+  useQuery({
+    queryKey: qk.tasks.list(params),
+    queryFn: () => tasksApi.list(params),
+    enabled,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
   });
 
 export const useStaff = (params: ListParams = {}) =>

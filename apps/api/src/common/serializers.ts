@@ -8,6 +8,7 @@ import type {
   Paginated,
   PaymentDto,
   RoomDto,
+  TaskDto,
   SettingsDto,
   StudentDto,
   TeacherDto,
@@ -22,6 +23,7 @@ import type {
   Organization,
   Payment,
   Room,
+  Task,
   Settings,
   Student,
   Teacher,
@@ -148,6 +150,28 @@ export function toRoomDto(r: Room): RoomDto {
     hasCamera: r.cameraConfigured,
     cameraNote: r.cameraNote,
     createdAt: r.createdAt?.toISOString?.() ?? String(r.createdAt),
+  };
+}
+
+/**
+ * `overdue` is passed in rather than worked out here: it depends on today in
+ * the organization's zone, which a pure serializer has no business knowing.
+ */
+export function toTaskDto(t: Task, overdue: boolean): TaskDto {
+  return {
+    id: t.id,
+    description: t.description,
+    dueDate: t.dueDate,
+    status: t.status,
+    assigneeId: t.assigneeId,
+    assigneeName: t.assignee?.fullName ?? '',
+    studentId: t.studentId,
+    studentName: t.student ? name(t.student.firstName, t.student.lastName) : null,
+    createdById: t.createdById,
+    createdByName: t.createdBy?.fullName ?? null,
+    overdue,
+    completedAt: t.completedAt?.toISOString?.() ?? null,
+    createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
   };
 }
 

@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
+import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import type { Me } from '@/api/auth';
@@ -13,7 +13,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
-  | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras'
+  | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras' | '/tasks'
   | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
   | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
   | '/school/journal' | '/school/monitoring';
@@ -180,6 +180,8 @@ export function Layout({ children }: SidebarProps) {
             <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label={t.nav.groups} collapsed={desktopCollapsed} />
 
             <NavButton active={current.startsWith('/cameras')} onClick={() => handleNav('/cameras')} icon={<Video size={20} />} label={t.nav.cameras} collapsed={desktopCollapsed} />
+
+            <NavButton active={current.startsWith('/tasks')} onClick={() => handleNav('/tasks')} icon={<CheckSquare size={20} />} label={t.nav.tasks} collapsed={desktopCollapsed} />
 
             {/* Finance submenu */}
             {desktopCollapsed ? (
