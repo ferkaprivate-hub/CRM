@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { enrollmentsApi, studentsApi } from '@/api/resources';
 import { useCourses, useOffices, useRefresh, useSettings, useStudents } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
@@ -49,14 +50,20 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   const [form, setForm] = useState<StudentInsert>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // The id lives in the URL, so a student can be linked to — from the task
+  // list, from global search, or from a pasted address — and the back button
+  // leaves the profile instead of the page.
+  const navigate = useNavigate();
+  const { id: routeId } = useParams<{ id: string }>();
+  const detailId = routeId ?? null;
+  const openDetail = (id: string) => navigate(`/students/${id}`);
 
   useEffect(() => {
     if (initialDetailId) {
-      setDetailId(initialDetailId);
+      navigate(`/students/${initialDetailId}`);
       onDetailConsumed?.();
     }
-  }, [initialDetailId]);
+  }, [initialDetailId, navigate]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [officeFilter, setOfficeFilter] = useState<string>('all');
 
@@ -183,7 +190,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
     return (
       <StudentDetail
         studentId={detailId}
-        onBack={() => { setDetailId(null); void refresh(); }}
+        onBack={() => { navigate('/students'); void refresh(); }}
         onEdit={(s) => openEdit(s)}
       />
     );
@@ -259,7 +266,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="cursor-pointer transition hover:bg-slate-50/50" onClick={() => setDetailId(s.id)}>
+                  <tr key={s.id} className="cursor-pointer transition hover:bg-slate-50/50" onClick={() => openDetail(s.id)}>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-sm font-semibold text-sky-700">
@@ -297,7 +304,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                     <td className="px-6 py-4">
                       <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => setDetailId(s.id)}
+                          onClick={() => openDetail(s.id)}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
                           title={t.common.viewDetails}
                         >

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ClipboardList, Plus } from 'lucide-react';
-import type { TaskDto } from '@edu/contracts';
+import type { TaskDto, TaskStatus } from '@edu/contracts';
 import { useAuth } from '@/lib/auth';
 import { useRefresh, useStaff, useTasks } from '@/queries/hooks';
 import { TASK_KEYS } from '@/queries/keys';
@@ -25,7 +25,9 @@ export function Tasks() {
   const refresh = useRefresh(TASK_KEYS);
 
   const [view, setView] = useState<View>('open');
-  const [assignee, setAssignee] = useState<string>('me');
+  // A boss opens this to see the whole school, not their own three errands;
+  // a member only ever sees their own, whatever this says.
+  const [assignee, setAssignee] = useState<string>(isAdmin ? 'all' : 'me');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TaskDto | null>(null);
 
@@ -38,6 +40,14 @@ export function Tasks() {
   const { data: tasks, isLoading } = useTasks(params);
   const rows = tasks ?? [];
   const overdue = rows.filter((x) => x.overdue).length;
+
+  // What state everything is in, at a glance — the question an admin opens
+  // this page to answer.
+  const counts = rows.reduce<Record<string, number>>((acc, task) => {
+    acc[task.status] = (acc[task.status] ?? 0) + 1;
+    return acc;
+  }, {});
+  const shown: TaskStatus[] = view === 'open' ? ['open', 'in_progress'] : ['done', 'cancelled'];
 
   const openAdd = () => {
     setEditing(null);
@@ -86,6 +96,25 @@ export function Tasks() {
         )}
       </div>
 
+      {/* A tally of the rows on screen, so "who is on what" needs no counting. */}
+      {rows.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {shown.map((status) => (
+            <span
+              key={status}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600"
+            >
+              {t.tasks.status[status]} <span className="font-semibold text-slate-900">{counts[status] ?? 0}</span>
+            </span>
+          ))}
+          {overdue > 0 && (
+            <span className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700">
+              {t.tasks.overdueCount(overdue)}
+            </span>
+          )}
+        </div>
+      )}
+
       {isLoading ? (
         <Spinner />
       ) : (
@@ -106,9 +135,16 @@ export function Tasks() {
       )}
 
       {rows.length === 0 && view === 'open' && (
-        <p className="mt-3 flex items-center justify-center gap-2 text-xs text-slate-400">
-          <ClipboardList size={14} /> {t.tasks.emptyHint}
-        </p>
+        <div className="mt-3 flex flex-col items-center gap-3">
+          <p className="flex items-center gap-2 text-xs text-slate-400">
+            <ClipboardList size={14} /> {isAdmin ? t.tasks.emptyHintAdmin : t.tasks.emptyHint}
+          </p>
+          {isAdmin && (
+            <Button variant="secondary" size="sm" onClick={openAdd}>
+              <Plus size={15} /> {t.tasks.addTitle}
+            </Button>
+          )}
+        </div>
       )}
 
       <TaskFormModal

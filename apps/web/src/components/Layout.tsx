@@ -169,6 +169,9 @@ export function Layout({ children }: SidebarProps) {
               </>
             ) : (
               <>
+            {/* First, because it is the answer to "what should I be doing". */}
+            <NavButton active={current.startsWith('/tasks')} onClick={() => handleNav('/tasks')} icon={<CheckSquare size={20} />} label={t.nav.tasks} collapsed={desktopCollapsed} />
+
             <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label={t.nav.dashboard} collapsed={desktopCollapsed} />
 
             <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label={t.nav.students} collapsed={desktopCollapsed} />
@@ -180,8 +183,6 @@ export function Layout({ children }: SidebarProps) {
             <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label={t.nav.groups} collapsed={desktopCollapsed} />
 
             <NavButton active={current.startsWith('/cameras')} onClick={() => handleNav('/cameras')} icon={<Video size={20} />} label={t.nav.cameras} collapsed={desktopCollapsed} />
-
-            <NavButton active={current.startsWith('/tasks')} onClick={() => handleNav('/tasks')} icon={<CheckSquare size={20} />} label={t.nav.tasks} collapsed={desktopCollapsed} />
 
             {/* Finance submenu */}
             {desktopCollapsed ? (

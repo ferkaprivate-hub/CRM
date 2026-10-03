@@ -842,6 +842,7 @@ export const en = {
     emptyOpen: 'Nothing to do here.',
     emptyDone: 'Nothing finished yet.',
     emptyHint: 'Tasks assigned to you appear here.',
+    emptyHintAdmin: 'Nothing outstanding anywhere. Hand something out to get started.',
     status: {
       open: 'To do',
       in_progress: 'In progress',

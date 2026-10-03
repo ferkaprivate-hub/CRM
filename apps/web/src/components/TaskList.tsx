@@ -1,4 +1,5 @@
-import { AlertTriangle, Check, Pencil, Play, Trash2, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, Pencil, Play, Trash2, Undo2, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import type { TaskDto, TaskStatus } from '@edu/contracts';
 import { tasksApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -32,6 +33,7 @@ const TONE: Record<TaskStatus, string> = {
  */
 export function TaskList({ tasks, canManage, showStudent = true, onEdit, onChanged, empty }: Props) {
   const { t } = useI18n();
+  const navigate = useNavigate();
 
   const setStatus = async (task: TaskDto, status: TaskStatus) => {
     try {
@@ -84,7 +86,18 @@ export function TaskList({ tasks, canManage, showStudent = true, onEdit, onChang
                 )}
 
                 <span className="text-slate-500">{t.tasks.assignedTo(task.assigneeName)}</span>
-                {showStudent && task.studentName && <span className="text-slate-500">· {task.studentName}</span>}
+                {/* The whole point of naming a student is being able to get
+                    to them; reading the name and then hunting for it in the
+                    list is what made this hard to follow. */}
+                {showStudent && task.studentId && task.studentName && (
+                  <button
+                    onClick={() => navigate(`/students/${task.studentId}`)}
+                    className="inline-flex items-center gap-1 font-medium text-sky-700 underline-offset-2 hover:underline"
+                  >
+                    {task.studentName}
+                    <ExternalLink size={11} />
+                  </button>
+                )}
                 {task.createdByName && <span className="text-slate-400">· {t.tasks.by(task.createdByName)}</span>}
               </div>
             </div>

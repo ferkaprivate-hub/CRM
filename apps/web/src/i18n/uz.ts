@@ -830,6 +830,7 @@ export const uz: Dictionary = {
     emptyOpen: 'Bu yerda bajariladigan ish yo‘q.',
     emptyDone: 'Hali hech narsa tugatilmagan.',
     emptyHint: 'Sizga berilgan topshiriqlar shu yerda ko‘rinadi.',
+    emptyHintAdmin: 'Hech qayerda bajarilmagan ish yo‘q. Boshlash uchun topshiriq bering.',
     status: {
       open: 'Bajarilishi kerak',
       in_progress: 'Bajarilmoqda',
