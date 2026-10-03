@@ -107,6 +107,9 @@ export interface AdminMemberDto {
   fullName: string;
   phone: string;
   role: AdminRole;
+  /** A team member's role; null for the owner. */
+  roleId: string | null;
+  roleName: string | null;
   status: 'active' | 'disabled';
   lastLoginAt: Timestamp | null;
   createdAt: Timestamp;
@@ -115,4 +118,5 @@ export interface AdminMemberDto {
 export interface CreateAdminMemberInput {
   fullName: string;
   phone: string;
+  roleId: string;
 }

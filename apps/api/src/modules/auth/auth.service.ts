@@ -10,10 +10,10 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
-import type { ActorType, AdminRole, Language, OrgType, UserRole } from '@edu/contracts';
+import type { ActorType, AdminRole, Grants, Language, OrgType, UserRole } from '@edu/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
-import { Admin, Organization, User } from '../../database/entities';
+import { Admin, AdminRole as AdminRoleEntity, Organization, User } from '../../database/entities';
 import type { AccessTokenPayload } from './jwt.types';
 import { PasswordService } from './password.service';
 import { RefreshTokenService } from './refresh-token.service';
@@ -295,6 +295,8 @@ export class AuthService {
       role: UserRole | null;
       orgType: OrgType | null;
       adminRole: AdminRole | null;
+      grants: Grants;
+      isDirector: boolean;
     };
     profile: {
       fullName: string;
@@ -309,7 +311,7 @@ export class AuthService {
       // without a second query.
       const user = await this.adminDataSource
         .getRepository(User)
-        .findOne({ where: { id: actorId }, relations: { organization: true } });
+        .findOne({ where: { id: actorId }, relations: { organization: true, assignedRole: true } });
       if (!user || user.status === 'disabled') return null;
       return {
         auth: {
@@ -320,6 +322,13 @@ export class AuthService {
           role: user.role,
           orgType: user.organization?.type ?? null,
           adminRole: null,
+          // No role and not the director means nothing at all, rather than
+          // everything: an account that slipped through without a role must
+          // not inherit the run of the place.
+          grants: user.isDirector
+            ? { all: true, permissions: [] }
+            : { all: false, permissions: user.assignedRole?.permissions ?? [] },
+          isDirector: user.isDirector,
         },
         profile: {
           fullName: user.fullName,
@@ -333,6 +342,10 @@ export class AuthService {
 
     const admin = await this.adminDataSource.getRepository(Admin).findOne({ where: { id: actorId } });
     if (!admin || admin.status === 'disabled') return null;
+    const adminRole =
+      admin.role !== 'owner' && admin.adminRoleId
+        ? await this.adminDataSource.getRepository(AdminRoleEntity).findOne({ where: { id: admin.adminRoleId } })
+        : null;
     return {
       auth: {
         id: admin.id,
@@ -342,6 +355,11 @@ export class AuthService {
         role: null,
         orgType: null,
         adminRole: admin.role,
+        grants:
+          admin.role === 'owner'
+            ? { all: true, permissions: [] }
+            : { all: false, permissions: adminRole?.permissions ?? [] },
+        isDirector: false,
       },
       profile: {
         fullName: admin.fullName,

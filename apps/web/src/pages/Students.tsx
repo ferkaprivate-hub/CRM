@@ -9,6 +9,7 @@ import { UserPlus, Search, Pencil, Trash2, Users, Eye, X } from 'lucide-react';
 import { StudentDetail } from '@/pages/StudentDetail';
 import type { Student, StudentInsert, StudentStatus, Gender } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 const emptyForm: StudentInsert = {
   firstName: '',
@@ -32,6 +33,7 @@ interface StudentsProps {
 }
 
 export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = {}) {
+  const can = useCan();
   const { t } = useI18n();
   const { data: studentData, isLoading: loading } = useStudents({ pageSize: 100 });
   const students = studentData?.items ?? [];
@@ -201,7 +203,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
       <PageHeader
         title={t.students.title}
         subtitle={t.students.subtitle}
-        action={
+        action={can('students.create') &&
           <Button onClick={openAdd}>
             <UserPlus size={18} /> {t.students.add}
           </Button>
@@ -310,20 +312,24 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                         >
                           <Eye size={16} />
                         </button>
-                        <button
-                          onClick={() => openEdit(s)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                          title={t.common.edit}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(s)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                          title={t.common.delete}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {can('students.update') && (
+                          <button
+                            onClick={() => openEdit(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
+                            title={t.common.edit}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        )}
+                        {can('students.delete') && (
+                          <button
+                            onClick={() => handleDelete(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                            title={t.common.delete}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -16,6 +16,7 @@ import { useDebouncedValue, useLead, useLeadCampaigns, useLeads, useLeadStatuses
 import { CRM_KEYS } from '@/queries/keys';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 type Sub = 'leads' | 'statuses' | 'campaigns';
 
@@ -50,10 +51,15 @@ function fail(err: unknown, fallback: string) {
  * a member sees the leads handed to them and writes comments on them. The
  * server enforces all of that — hiding a tab here is only tidiness.
  */
-export function CrmTab({ isOwner }: { isOwner: boolean }) {
+export function CrmTab() {
   const { t } = useI18n();
+  const can = useCan();
   const [sub, setSub] = useState<Sub>('leads');
-  const subs: Sub[] = isOwner ? ['leads', 'statuses', 'campaigns'] : ['leads'];
+  const subs: Sub[] = [
+    'leads',
+    ...(can('crm.statuses') ? (['statuses'] as const) : []),
+    ...(can('crm.campaigns') ? (['campaigns'] as const) : []),
+  ];
 
   return (
     <div>
@@ -78,17 +84,21 @@ export function CrmTab({ isOwner }: { isOwner: boolean }) {
         </div>
       )}
 
-      {sub === 'leads' && <LeadsView isOwner={isOwner} />}
-      {sub === 'statuses' && isOwner && <StatusesView />}
-      {sub === 'campaigns' && isOwner && <CampaignsView />}
+      {sub === 'leads' && <LeadsView />}
+      {sub === 'statuses' && can('crm.statuses') && <StatusesView />}
+      {sub === 'campaigns' && can('crm.campaigns') && <CampaignsView />}
     </div>
   );
 }
 
 // ── Leads ─────────────────────────────────────────────────────────────────
 
-function LeadsView({ isOwner }: { isOwner: boolean }) {
+function LeadsView() {
   const { t } = useI18n();
+  const can = useCan();
+  // "See everyone's leads" is what makes the assignee and campaign filters mean
+  // anything; without it the server returns only the caller's own.
+  const isOwner = can('crm.viewAll');
   const { data: statuses } = useLeadStatuses();
   const { data: campaigns } = useLeadCampaigns(isOwner);
   const { data: team } = useTeam(isOwner);
@@ -197,7 +207,7 @@ function LeadsView({ isOwner }: { isOwner: boolean }) {
         </div>
       )}
 
-      <LeadModal id={openId} isOwner={isOwner} onClose={() => setOpenId(null)} />
+      <LeadModal id={openId} onClose={() => setOpenId(null)} />
     </div>
   );
 }
@@ -231,8 +241,10 @@ function LeadRow({ lead, onOpen }: { lead: LeadDto; onOpen: () => void }) {
   );
 }
 
-function LeadModal({ id, isOwner, onClose }: { id: string | null; isOwner: boolean; onClose: () => void }) {
+function LeadModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useI18n();
+  const can = useCan();
+  const isOwner = can('crm.assign');
   const refresh = useRefresh(CRM_KEYS);
   const { data: lead } = useLead(id);
   const { data: statuses } = useLeadStatuses();
@@ -296,7 +308,7 @@ function LeadModal({ id, isOwner, onClose }: { id: string | null; isOwner: boole
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Select label={t.crm.detail.status} value={lead.statusId} onChange={(e) => patch({ statusId: e.target.value })}>
+            <Select label={t.crm.detail.status} value={lead.statusId} disabled={!can('crm.update')} onChange={(e) => patch({ statusId: e.target.value })}>
               {(statuses ?? []).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -338,7 +350,9 @@ function LeadModal({ id, isOwner, onClose }: { id: string | null; isOwner: boole
               </ul>
             )}
 
+            {can('crm.comment', 'crm.delete') && (
             <form onSubmit={send} className="mt-3 space-y-2">
+              {can('crm.comment') && (
               <Textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -346,17 +360,23 @@ function LeadModal({ id, isOwner, onClose }: { id: string | null; isOwner: boole
                 rows={3}
                 maxLength={2000}
               />
+              )}
               <div className="flex items-center justify-between">
-                <Button type="submit" size="sm" disabled={busy || !comment.trim()}>
-                  {t.crm.detail.addComment}
-                </Button>
-                {isOwner && (
+                {can('crm.comment') ? (
+                  <Button type="submit" size="sm" disabled={busy || !comment.trim()}>
+                    {t.crm.detail.addComment}
+                  </Button>
+                ) : (
+                  <span />
+                )}
+                {can('crm.delete') && (
                   <button type="button" onClick={remove} className="flex items-center gap-1 text-sm text-rose-600 hover:text-rose-700">
                     <Trash2 size={14} /> {t.crm.detail.delete}
                   </button>
                 )}
               </div>
             </form>
+            )}
           </div>
         </div>
       )}

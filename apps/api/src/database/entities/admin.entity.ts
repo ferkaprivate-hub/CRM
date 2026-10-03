@@ -42,6 +42,10 @@ export class Admin extends TimestampedEntity {
   @Column({ type: 'varchar', length: 20, default: 'owner' })
   role: AdminRole;
 
+  /** A team member's role. The owner holds none and needs none. */
+  @Column({ type: 'uuid', nullable: true })
+  adminRoleId: string | null;
+
   @Column({ type: 'varchar', length: 20, default: 'active' })
   status: UserStatus;
 

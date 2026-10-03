@@ -1,7 +1,5 @@
 import { IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { USER_STATUSES, type UserRole, type UserStatus } from '@edu/contracts';
-
-const STAFF_ROLES = ['admin', 'member'] as const;
+import { USER_STATUSES, type UserStatus } from '@edu/contracts';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 
 export class CreateStaffDto {
@@ -17,9 +15,9 @@ export class CreateStaffDto {
   @IsOptional() @IsString() @MaxLength(100)
   position?: string | null;
 
-  // Teacher sign-ins are managed from the Teachers page, never from Staff.
-  @IsOptional() @IsIn(STAFF_ROLES)
-  role?: UserRole;
+  /** What they may do. Required: an account with no role can do nothing. */
+  @IsUUID()
+  roleId: string;
 
   @IsOptional() @IsUUID()
   officeId?: string | null;
@@ -42,9 +40,8 @@ export class UpdateStaffDto {
   @IsOptional() @IsString() @MaxLength(100)
   position?: string | null;
 
-  // Teacher sign-ins are managed from the Teachers page, never from Staff.
-  @IsOptional() @IsIn(STAFF_ROLES)
-  role?: UserRole;
+  @IsOptional() @IsUUID()
+  roleId?: string;
 
   @IsOptional() @IsUUID()
   officeId?: string | null;

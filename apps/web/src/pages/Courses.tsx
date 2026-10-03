@@ -12,6 +12,7 @@ import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
 import { scheduleSummary } from '@/lib/sessions';
 import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 const emptyForm: CourseInsert = {
   name: '',
@@ -34,6 +35,7 @@ interface CoursesProps {
 }
 
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
+  const can = useCan();
   const { t } = useI18n();
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
@@ -188,7 +190,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       <PageHeader
         title={t.groups.title}
         subtitle={t.groups.subtitle}
-        action={
+        action={can('groups.create') &&
           <Button onClick={openAdd}>
             <BookPlus size={18} /> {t.groups.add}
           </Button>
@@ -284,12 +286,16 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                     <button onClick={() => setDetailId(c.id)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.viewDetails}>
                       <Eye size={16} />
                     </button>
-                    <button onClick={() => openEdit(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
-                      <Pencil size={16} />
-                    </button>
-                    <button onClick={() => handleDelete(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
-                      <Trash2 size={16} />
-                    </button>
+                    {can('groups.update') && (
+                      <button onClick={() => openEdit(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
+                        <Pencil size={16} />
+                      </button>
+                    )}
+                    {can('groups.delete') && (
+                      <button onClick={() => handleDelete(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

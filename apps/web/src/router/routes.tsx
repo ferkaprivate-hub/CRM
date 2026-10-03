@@ -1,5 +1,7 @@
 import { Navigate, Outlet, createBrowserRouter } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
+import { RequireDirector, RequirePermission } from '@/router/guards';
+import { Permissions } from '@/pages/Permissions';
 import { useAuth } from '@/lib/auth';
 import { Spinner } from '@/components/ui';
 import { AdminDashboard } from '@/pages/AdminDashboard';
@@ -75,12 +77,14 @@ function RequireSchool() {
   return <Outlet />;
 }
 
-/** Teachers see their own three pages and nothing else. */
-function RequireNotTeacher() {
-  const { user, loading } = useAuth();
-  if (loading) return <FullPageSpinner />;
-  if (user?.role === 'teacher') return <Navigate to="/school/home" replace />;
-  return <Outlet />;
+/** A role that opens no page at all. The director can fix it from Permissions. */
+function NoAccess() {
+  const { t } = useI18n();
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center">
+      <p className="max-w-sm text-center text-sm text-slate-500">{t.permissions.noAccess}</p>
+    </div>
+  );
 }
 
 function RequireAnonymous() {
@@ -142,49 +146,40 @@ export const router = createBrowserRouter([
       {
         element: <CrmLayout />,
         children: [
-          // Private-school screens. A teacher reaches only /school/home,
-          // /school/grades and /school/my-schedule.
+          // Private-school screens. Each opens to the role that names it; a
+          // teacher's role usually names only My lessons, the journal and grades.
           {
             element: <RequireSchool />,
             children: [
-              { path: '/school/home', element: <TeacherHome /> },
-              { path: '/school/grades', element: <SchoolGrades /> },
-              { path: '/school/my-schedule', element: <TeacherHome /> },
-              // The journal and one open lesson are a teacher's daily work.
-              { path: '/school/journal', element: <LessonJournal /> },
-              { path: '/school/lesson/:id', element: <LessonSession /> },
-              {
-                element: <RequireNotTeacher />,
-                children: [
-                  { path: '/school/curriculum', element: <SchoolCurriculum /> },
-                  { path: '/school/classes', element: <SchoolClasses /> },
-                  { path: '/school/classes/:id', element: <SchoolClassDetail /> },
-                  { path: '/school/schedule', element: <SchoolSchedule /> },
-                  { path: '/school/monitoring', element: <SchoolMonitoring /> },
-                ],
-              },
+              { path: '/school/home', element: <RequirePermission any={['myLessons.view']}><TeacherHome /></RequirePermission> },
+              { path: '/school/my-schedule', element: <RequirePermission any={['myLessons.view']}><TeacherHome /></RequirePermission> },
+              { path: '/school/grades', element: <RequirePermission any={['grades.view']}><SchoolGrades /></RequirePermission> },
+              { path: '/school/journal', element: <RequirePermission any={['journal.view', 'myLessons.view']}><LessonJournal /></RequirePermission> },
+              { path: '/school/lesson/:id', element: <RequirePermission any={['journal.view', 'myLessons.view']}><LessonSession /></RequirePermission> },
+              { path: '/school/curriculum', element: <RequirePermission any={['curriculum.view']}><SchoolCurriculum /></RequirePermission> },
+              { path: '/school/classes', element: <RequirePermission any={['classes.view']}><SchoolClasses /></RequirePermission> },
+              { path: '/school/classes/:id', element: <RequirePermission any={['classes.view']}><SchoolClassDetail /></RequirePermission> },
+              { path: '/school/schedule', element: <RequirePermission any={['schedule.view']}><SchoolSchedule /></RequirePermission> },
+              { path: '/school/monitoring', element: <RequirePermission any={['monitoring.view']}><SchoolMonitoring /></RequirePermission> },
             ],
           },
-          {
-            element: <RequireNotTeacher />,
-            children: [
-          { path: '/dashboard', element: <Dashboard /> },
-          { path: '/students', element: <Students /> },
-          // Detail views are real routes now, so a student can be linked to.
-          { path: '/students/:id', element: <Students /> },
-          { path: '/teachers', element: <Teachers /> },
-          { path: '/staff', element: <Staff /> },
-          { path: '/groups', element: <Courses /> },
-          { path: '/groups/:id', element: <Courses /> },
-          { path: '/cameras', element: <Cameras /> },
-          { path: '/tasks', element: <Tasks /> },
-          { path: '/finance/payments', element: <Payments /> },
-          { path: '/finance/debtors', element: <Debtors /> },
-          { path: '/finance/expenses', element: <Expenses /> },
-          { path: '/settings', element: <Settings /> },
-          { path: '/settings/:tab', element: <Settings /> },
-            ],
-          },
+          { path: '/dashboard', element: <RequirePermission any={['dashboard.view']}><Dashboard /></RequirePermission> },
+          { path: '/students', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },
+          // Detail views are real routes, so a student can be linked to.
+          { path: '/students/:id', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },
+          { path: '/teachers', element: <RequirePermission any={['teachers.view']}><Teachers /></RequirePermission> },
+          { path: '/staff', element: <RequirePermission any={['staff.view']}><Staff /></RequirePermission> },
+          { path: '/groups', element: <RequirePermission any={['groups.view']}><Courses /></RequirePermission> },
+          { path: '/groups/:id', element: <RequirePermission any={['groups.view']}><Courses /></RequirePermission> },
+          { path: '/cameras', element: <RequirePermission any={['cameras.view']}><Cameras /></RequirePermission> },
+          { path: '/tasks', element: <RequirePermission any={['tasks.view']}><Tasks /></RequirePermission> },
+          { path: '/finance/payments', element: <RequirePermission any={['payments.view']}><Payments /></RequirePermission> },
+          { path: '/finance/debtors', element: <RequirePermission any={['debtors.view']}><Debtors /></RequirePermission> },
+          { path: '/finance/expenses', element: <RequirePermission any={['expenses.view']}><Expenses /></RequirePermission> },
+          { path: '/settings', element: <RequirePermission any={['settings.view']}><Settings /></RequirePermission> },
+          { path: '/settings/:tab', element: <RequirePermission any={['settings.view']}><Settings /></RequirePermission> },
+          { path: '/permissions', element: <RequireDirector><Permissions /></RequireDirector> },
+          { path: '/no-access', element: <NoAccess /> },
         ],
       },
     ],

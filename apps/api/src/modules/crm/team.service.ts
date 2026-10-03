@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
 import type { AdminMemberDto } from '@edu/contracts';
 import { msg } from '../../common/i18n';
-import { Admin, User } from '../../database/entities';
+import { Admin, AdminRole, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import type { CreateMemberDto } from './dto/crm.dto';
@@ -32,21 +32,45 @@ export class TeamService {
     return this.ds.getRepository(Admin);
   }
 
-  private toDto(a: Admin): AdminMemberDto {
+  private toDto(a: Admin, roleNames: Map<string, string>): AdminMemberDto {
     return {
       id: a.id,
       fullName: a.fullName,
       phone: a.phone,
       role: a.role,
+      roleId: a.adminRoleId,
+      roleName: a.adminRoleId ? (roleNames.get(a.adminRoleId) ?? null) : null,
       status: a.status === 'disabled' ? 'disabled' : 'active',
       lastLoginAt: a.lastLoginAt ? a.lastLoginAt.toISOString() : null,
       createdAt: a.createdAt.toISOString(),
     };
   }
 
+  private async roleNames(): Promise<Map<string, string>> {
+    const roles = await this.ds.getRepository(AdminRole).find();
+    return new Map(roles.map((r) => [r.id, r.name]));
+  }
+
+  private async assertRole(roleId: string): Promise<void> {
+    if (!(await this.ds.getRepository(AdminRole).exist({ where: { id: roleId } }))) {
+      throw new NotFoundException(msg('notFound.role'));
+    }
+  }
+
+  private async dto(id: string): Promise<AdminMemberDto> {
+    return this.toDto((await this.admins.findOne({ where: { id } }))!, await this.roleNames());
+  }
+
   async list(): Promise<AdminMemberDto[]> {
-    const rows = await this.admins.find({ order: { role: 'ASC', fullName: 'ASC' } });
-    return rows.map((a) => this.toDto(a));
+    const [rows, names] = await Promise.all([this.admins.find({ order: { role: 'ASC', fullName: 'ASC' } }), this.roleNames()]);
+    return rows.map((a) => this.toDto(a, names));
+  }
+
+  async setRole(id: string, roleId: string): Promise<AdminMemberDto> {
+    await this.member(id);
+    await this.assertRole(roleId);
+    await this.admins.update(id, { adminRoleId: roleId });
+    return this.dto(id);
   }
 
   async create(dto: CreateMemberDto): Promise<{ member: AdminMemberDto; tempPassword: string }> {
@@ -57,6 +81,7 @@ export class TeamService {
       this.admins.findOne({ where: { phone } }),
     ]);
     if (user || admin) throw new ConflictException(msg('account.phoneTaken'));
+    await this.assertRole(dto.roleId);
 
     const tempPassword = this.passwords.generateTempPassword();
     const saved = await this.admins.save(
@@ -65,10 +90,11 @@ export class TeamService {
         fullName: dto.fullName,
         passwordHash: await this.passwords.hash(tempPassword),
         role: 'crm_member',
+        adminRoleId: dto.roleId,
         status: 'active',
       }),
     );
-    return { member: this.toDto(saved), tempPassword };
+    return { member: await this.dto(saved.id), tempPassword };
   }
 
   private async member(id: string): Promise<Admin> {
@@ -88,7 +114,7 @@ export class TeamService {
     const admin = await this.member(id);
     await this.admins.update(id, { status });
     if (status === 'disabled') await this.endSessions(admin);
-    return this.toDto((await this.admins.findOne({ where: { id } }))!);
+    return this.dto(id);
   }
 
   async resetPassword(id: string): Promise<{ tempPassword: string }> {

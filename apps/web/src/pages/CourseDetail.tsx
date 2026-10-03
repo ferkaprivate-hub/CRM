@@ -13,6 +13,7 @@ import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
+import { useCan } from '@/lib/permissions';
 
 interface CourseDetailProps {
   courseId: string;
@@ -21,6 +22,7 @@ interface CourseDetailProps {
 }
 
 export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
+  const can = useCan();
   const { t } = useI18n();
   // Keyed under the courses family, so the edit modal on the list page behind
   // this panel — and any enrolment or fee change made here — refreshes what is
@@ -39,7 +41,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // Which room this group is in *right now*, decided by the server's clock.
   // The browser is not asked: a laptop with the wrong time, or simply left
   // open since yesterday, would otherwise offer the wrong camera.
-  const { data: live } = useCameraLive();
+  // Watching a classroom is the Cameras menu's; nobody else asks.
+  const { data: live } = useCameraLive(can('cameras.view'));
 
   const [cameraOpen, setCameraOpen] = useState(false);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
@@ -215,9 +218,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                   <Video size={16} /> {t.groupDetail.watchCamera}
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => onEdit(course)}>
-                <Pencil size={16} /> {t.groupDetail.edit}
-              </Button>
+              {can('groups.update') && (
+                <Button variant="secondary" onClick={() => onEdit(course)}>
+                  <Pencil size={16} /> {t.groupDetail.edit}
+                </Button>
+              )}
             </div>
             {liveRoom?.now && (
               <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -298,9 +303,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             {isFull && (
               <span className="text-sm text-rose-500">{t.groupDetail.groupFull}</span>
             )}
-            <Button size="sm" onClick={() => setAddStudentOpen(true)} disabled={isFull || availableStudents.length === 0}>
-              <UserPlus size={16} /> {t.groupDetail.addStudent}
-            </Button>
+            {can('groups.enroll') && (
+              <Button size="sm" onClick={() => setAddStudentOpen(true)} disabled={isFull || availableStudents.length === 0}>
+                <UserPlus size={16} /> {t.groupDetail.addStudent}
+              </Button>
+            )}
           </div>
           {enrollments.length === 0 ? (
             <EmptyState icon={<Users size={32} />} title={t.groupDetail.noStudentsTitle} description={t.groupDetail.noStudentsBody} />
@@ -348,7 +355,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                   <Gift size={10} />
                                   {sd.discountName}
                                   {sd.applyTo === 'specific_month' && sd.targetMonth && ` (${sd.targetMonth.slice(0, 7)})`}
-                                  <button onClick={() => handleRemoveDiscount(sd)} className="ml-0.5 text-amber-400 hover:text-rose-500"><X size={10} /></button>
+                                  {can('students.update') && <button onClick={() => handleRemoveDiscount(sd)} className="ml-0.5 text-amber-400 hover:text-rose-500"><X size={10} /></button>}
                                 </span>
                               ))}
                             </div>
@@ -394,19 +401,25 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                     <>
                                       <div className="fixed inset-0 z-40" onClick={() => setMenuOpenFor(null)} />
                                       <div className="absolute right-0 z-50 mt-1 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-                                        <button onClick={() => openChangeFee(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
-                                          <DollarSign size={14} /> {t.groupDetail.changeFee}
-                                        </button>
-                                        <button onClick={() => openGiveDiscount(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
-                                          <Gift size={14} /> {t.groupDetail.giveDiscount}
-                                        </button>
+                                        {can('groups.enroll') && (
+                                          <button onClick={() => openChangeFee(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
+                                            <DollarSign size={14} /> {t.groupDetail.changeFee}
+                                          </button>
+                                        )}
+                                        {can('students.update') && (
+                                          <button onClick={() => openGiveDiscount(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
+                                            <Gift size={14} /> {t.groupDetail.giveDiscount}
+                                          </button>
+                                        )}
                                       </div>
                                     </>
                                   )}
                                 </div>
-                                <button onClick={() => handleRemove(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.groupDetail.removeFromGroup}>
-                                  <Trash2 size={16} />
-                                </button>
+                                {can('groups.enroll') && (
+                                  <button onClick={() => handleRemove(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.groupDetail.removeFromGroup}>
+                                    <Trash2 size={16} />
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>

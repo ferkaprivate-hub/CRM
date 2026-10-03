@@ -10,6 +10,7 @@ import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { schoolApi } from '@/api/school';
 import type { TeacherAccountResultDto } from '@edu/contracts';
+import { useCan } from '@/lib/permissions';
 
 /** A teacher's name is flattened onto every group row, so both families move. */
 const TEACHER_KEYS = [qk.teachers.all, qk.courses.all];
@@ -25,6 +26,7 @@ const emptyForm: TeacherInsert = {
 };
 
 export function Teachers() {
+  const can = useCan();
   const { t } = useI18n();
   // Private schools can give a teacher their own sign-in; course centers cannot.
   const { organization } = useAuth();
@@ -146,7 +148,7 @@ export function Teachers() {
       <PageHeader
         title={t.teachers.title}
         subtitle={t.teachers.subtitle}
-        action={
+        action={can('teachers.create') &&
           <Button onClick={openAdd}>
             <UserPlus size={18} /> {t.teachers.add}
           </Button>
@@ -258,26 +260,30 @@ export function Teachers() {
                                 status={teacher.loginStatus === 'active' ? 'active' : 'inactive'}
                                 label={teacher.loginStatus === 'active' ? t.school.teacherAccount.active : t.school.teacherAccount.disabled}
                               />
-                              <button
-                                onClick={() => runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id))}
-                                disabled={busyAccount === teacher.id}
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-50"
-                              >
-                                {t.school.teacherAccount.reset}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  const next = teacher.loginStatus === 'active' ? 'disabled' : 'active';
-                                  if (next === 'disabled' && !confirm(t.school.teacherAccount.confirmDisable)) return;
-                                  void runAccountAction(teacher.id, () => schoolApi.setTeacherLoginStatus(teacher.id, next));
-                                }}
-                                disabled={busyAccount === teacher.id}
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
-                              >
-                                {teacher.loginStatus === 'active' ? t.school.teacherAccount.disable : t.school.teacherAccount.enable}
-                              </button>
+                              {can('teachers.accounts') && (
+                                <button
+                                  onClick={() => runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id))}
+                                  disabled={busyAccount === teacher.id}
+                                  className="rounded-lg px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-50"
+                                >
+                                  {t.school.teacherAccount.reset}
+                                </button>
+                              )}
+                              {can('teachers.accounts') && (
+                                <button
+                                  onClick={() => {
+                                    const next = teacher.loginStatus === 'active' ? 'disabled' : 'active';
+                                    if (next === 'disabled' && !confirm(t.school.teacherAccount.confirmDisable)) return;
+                                    void runAccountAction(teacher.id, () => schoolApi.setTeacherLoginStatus(teacher.id, next));
+                                  }}
+                                  disabled={busyAccount === teacher.id}
+                                  className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
+                                >
+                                  {teacher.loginStatus === 'active' ? t.school.teacherAccount.disable : t.school.teacherAccount.enable}
+                                </button>
+                              )}
                             </div>
-                          ) : (
+                          ) : can('teachers.accounts') ? (
                             <Button
                               size="sm"
                               variant="secondary"
@@ -286,25 +292,29 @@ export function Teachers() {
                             >
                               {t.school.teacherAccount.create}
                             </Button>
-                          )}
+                          ) : null}
                         </td>
                       )}
                       <td className="px-6 py-4">
                         <div className="flex justify-end gap-1">
-                          <button
-                            onClick={() => openEdit(teacher)}
-                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                            title={t.common.edit}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(teacher)}
-                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                            title={t.common.delete}
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          {can('teachers.update') && (
+                            <button
+                              onClick={() => openEdit(teacher)}
+                              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
+                              title={t.common.edit}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                          )}
+                          {can('teachers.delete') && (
+                            <button
+                              onClick={() => handleDelete(teacher)}
+                              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                              title={t.common.delete}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

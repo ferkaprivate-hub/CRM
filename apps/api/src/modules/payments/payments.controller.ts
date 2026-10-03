@@ -1,3 +1,4 @@
+import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { mapPage, toPaymentDto } from '../../common/serializers';
@@ -23,16 +24,19 @@ export class PaymentsController {
   constructor(private readonly service: PaymentsService) {}
 
   @Get()
+  @Permission('payments.view')
   async list(@Query() query: PaymentListQueryDto) {
     return mapPage(await this.service.list(query), toPaymentDto);
   }
 
   @Get('timeline')
+  @Permission('payments.view')
   timeline(@Query() query: TimelineQueryDto) {
     return this.service.timeline(query);
   }
 
   @Get(':id')
+  @Permission('payments.view')
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return toPaymentDto(await this.service.findOne(id));
   }
@@ -42,35 +46,41 @@ export class PaymentsController {
    * server finds or creates the month's row and computes what it is worth.
    */
   @Post('record')
+  @Permission('payments.create')
   @AuditLog({ entityType: 'payment', action: 'record', describe: describe('Recorded') })
   async record(@Body() dto: RecordPaymentDto) {
     return toPaymentDto(await this.service.record(dto));
   }
 
   @Post(':id/mark-paid')
+  @Permission('payments.create')
   @AuditLog({ entityType: 'payment', action: 'mark_paid', describe: describe('Settled') })
   async markPaid(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkPaidDto) {
     return toPaymentDto(await this.service.markPaid(id, dto.paymentMethod));
   }
 
   @Post('generate-month')
+  @Permission('payments.create')
   generateMonth(@Body() dto: GenerateMonthDto) {
     return this.service.generateMonth(dto.billingMonth);
   }
 
   @Post()
+  @Permission('payments.create')
   @AuditLog({ entityType: 'payment', action: 'create', describe: describe('Created') })
   async create(@Body() dto: CreatePaymentDto) {
     return toPaymentDto(await this.service.create(dto as never));
   }
 
   @Patch(':id')
+  @Permission('payments.update')
   @AuditLog({ entityType: 'payment', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdatePaymentDto) {
     return toPaymentDto(await this.service.update(id, dto as never));
   }
 
   @Delete(':id')
+  @Permission('payments.delete')
   @AuditLog({ entityType: 'payment', action: 'delete', describe: describe('Deleted') })
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     return toPaymentDto(await this.service.remove(id));

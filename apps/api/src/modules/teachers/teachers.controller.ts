@@ -4,7 +4,7 @@ import { mapPage, toTeacherDto } from '../../common/serializers';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import type { Teacher } from '../../database/entities';
 import type { TeacherAccountResultDto } from '@edu/contracts';
-import { SchoolOnly } from '../../common/decorators/access.decorator';
+import { Permission, SchoolOnly } from '../../common/decorators/access.decorator';
 import { TeacherAccountsService } from './teacher-accounts.service';
 import {
   CreateTeacherAccountDto,
@@ -28,28 +28,33 @@ export class TeachersController {
   ) {}
 
   @Get()
+  @Permission('teachers.view', 'groups.view', 'classes.view', 'curriculum.view', 'schedule.view')
   async list(@Query() query: PaginationQueryDto) {
     return mapPage(await this.service.list(query), toTeacherDto);
   }
 
   @Get(':id')
+  @Permission('teachers.view', 'groups.view', 'classes.view', 'curriculum.view', 'schedule.view')
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return toTeacherDto(await this.service.findOne(id));
   }
 
   @Post()
+  @Permission('teachers.create')
   @AuditLog({ entityType: 'teacher', action: 'create', describe: describe('Created') })
   async create(@Body() dto: CreateTeacherDto) {
     return toTeacherDto(await this.service.create(dto));
   }
 
   @Patch(':id')
+  @Permission('teachers.update')
   @AuditLog({ entityType: 'teacher', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTeacherDto) {
     return toTeacherDto(await this.service.update(id, dto));
   }
 
   @Delete(':id')
+  @Permission('teachers.delete')
   @AuditLog({ entityType: 'teacher', action: 'delete', describe: describe('Deleted') })
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     return toTeacherDto(await this.service.remove(id));
@@ -59,6 +64,7 @@ export class TeachersController {
   // The generated password is in the response once and never stored.
 
   @Post(':id/account')
+  @Permission('teachers.accounts')
   @SchoolOnly()
   @AuditLog({
     entityType: 'teacher',
@@ -70,10 +76,11 @@ export class TeachersController {
     }),
   })
   createAccount(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateTeacherAccountDto) {
-    return this.accounts.create(id, dto.phone);
+    return this.accounts.create(id, dto.phone, dto.roleId);
   }
 
   @Post(':id/account/reset-password')
+  @Permission('teachers.accounts')
   @SchoolOnly()
   @AuditLog({
     entityType: 'teacher',
@@ -89,6 +96,7 @@ export class TeachersController {
   }
 
   @Patch(':id/account')
+  @Permission('teachers.accounts')
   @SchoolOnly()
   async setAccountStatus(
     @Param('id', ParseUUIDPipe) id: string,

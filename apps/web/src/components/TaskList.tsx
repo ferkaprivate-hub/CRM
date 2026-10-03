@@ -8,8 +8,10 @@ import { useI18n } from '@/i18n';
 
 interface Props {
   tasks: TaskDto[];
-  /** Admins may rewrite and delete; an assignee may only move their own along. */
+  /** May rewrite, reassign and cancel (`tasks.update`); an assignee may only move their own along. */
   canManage: boolean;
+  /** May delete (`tasks.delete`). Defaults to `canManage`. */
+  canDelete?: boolean;
   /** Hidden on a student's own page, where every task names the same student. */
   showStudent?: boolean;
   onEdit?: (task: TaskDto) => void;
@@ -31,7 +33,7 @@ const TONE: Record<TaskStatus, string> = {
  * a laptop with yesterday's clock, or simply left open overnight, would
  * otherwise colour the wrong rows red.
  */
-export function TaskList({ tasks, canManage, showStudent = true, onEdit, onChanged, empty }: Props) {
+export function TaskList({ tasks, canManage, canDelete = canManage, showStudent = true, onEdit, onChanged, empty }: Props) {
   const { t } = useI18n();
   const navigate = useNavigate();
 
@@ -148,7 +150,7 @@ export function TaskList({ tasks, canManage, showStudent = true, onEdit, onChang
                   <Pencil size={15} />
                 </button>
               )}
-              {canManage && (
+              {canDelete && (
                 <button
                   onClick={() => remove(task)}
                   title={t.common.delete}

@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { ChatService } from './chat.service';
-import { TeacherAccess } from '../../common/decorators/access.decorator';
+import { AnyUser } from '../../common/decorators/access.decorator';
 
 class OpenThreadDto {
   @IsOptional() @IsString() @MaxLength(64) visitorId?: string;
@@ -23,7 +23,7 @@ class SendMessageDto {
  * callers are still identified — the guard populates `principal` when a valid
  * cookie is present — so ownership checks still apply to them.
  */
-@TeacherAccess()
+@AnyUser()
 @Controller('chat')
 export class ChatController {
   constructor(private readonly service: ChatService) {}

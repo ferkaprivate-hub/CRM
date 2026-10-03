@@ -1,20 +1,32 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { can } from '@edu/contracts';
 import type { AuthenticatedPrincipal } from '../../modules/auth/jwt.types';
-import { ADMIN_ONLY_KEY, SCHOOL_ONLY_KEY, TEACHER_ACCESS_KEY } from '../decorators/access.decorator';
+import {
+  ANY_USER_KEY,
+  DIRECTOR_ONLY_KEY,
+  PERMISSION_KEY,
+  SCHOOL_ONLY_KEY,
+} from '../decorators/access.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { msg } from '../i18n';
 
 /**
- * Who may reach a route, beyond being signed in.
+ * Who may reach an organization route, beyond being signed in.
  *
- *  - `@SchoolOnly()` routes answer only to private-school organizations. The
- *    menu hides them for course centers, but hiding is not enforcement.
- *  - `@AdminOnly()` routes answer only to the `admin` role.
- *  - Teacher accounts reach only routes marked `@TeacherAccess()`. Everything
- *    else — payments, staff, settings, other classes — is closed to them by
- *    default, so a new route cannot leak to teachers by being forgotten.
+ *  - `@SchoolOnly()` routes answer only to private schools. The menu hides
+ *    them for course centres, but hiding is not enforcement.
+ *  - `@DirectorOnly()` routes answer only to the organization's director.
+ *  - `@Permission(...)` routes need one of the listed permissions in the
+ *    caller's role. The director holds every permission.
+ *  - `@AnyUser()` routes are open to every signed-in account.
+ *  - Anything else is the **director's alone**. Closed by default, so a route
+ *    that nobody annotated is unreachable rather than open to every role.
+ *
+ * Platform admins are not judged here — their routes carry
+ * `PlatformAdminGuard`, and an admin token has no organization for an org
+ * route to work with in the first place.
  *
  * Runs after `JwtAuthGuard`, which puts the principal on the request.
  */
@@ -28,27 +40,29 @@ export class AccessGuard implements CanActivate {
 
     const principal = context.switchToHttp().getRequest<Request & { principal?: AuthenticatedPrincipal }>()
       .principal;
-    if (!principal) {
-      // Unauthenticated: only public routes got this far, and they have no
-      // school or role requirement.
-      return true;
-    }
+    // Unauthenticated: only public routes got this far.
+    if (!principal || principal.actorType !== 'user') return true;
 
     const schoolOnly = this.reflector.getAllAndOverride<boolean>(SCHOOL_ONLY_KEY, targets);
     if (schoolOnly && principal.orgType !== 'private_school') {
       throw new ForbiddenException(msg('school.onlySchools'));
     }
 
-    const adminOnly = this.reflector.getAllAndOverride<boolean>(ADMIN_ONLY_KEY, targets);
-    if (adminOnly && principal.role !== 'admin') {
-      throw new ForbiddenException(msg('auth.orgAdminOnly'));
+    if (this.reflector.getAllAndOverride<boolean>(DIRECTOR_ONLY_KEY, targets)) {
+      if (!principal.isDirector) throw new ForbiddenException(msg('auth.directorOnly'));
+      return true;
     }
 
-    if (principal.role === 'teacher') {
-      const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets);
-      const allowed = this.reflector.getAllAndOverride<boolean>(TEACHER_ACCESS_KEY, targets);
-      if (!allowed && !isPublic) throw new ForbiddenException(msg('auth.teacherForbidden'));
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) return true;
+    if (principal.grants.all) return true;
+
+    const wanted = this.reflector.getAllAndOverride<string[] | undefined>(PERMISSION_KEY, targets);
+    if (wanted) {
+      if (can(principal.grants, ...wanted)) return true;
+      throw new ForbiddenException(msg('auth.permissionDenied'));
     }
-    return true;
+    if (this.reflector.getAllAndOverride<boolean>(ANY_USER_KEY, targets)) return true;
+
+    throw new ForbiddenException(msg('auth.permissionDenied'));
   }
 }

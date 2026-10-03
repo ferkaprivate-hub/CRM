@@ -127,6 +127,15 @@ export class CreateMemberDto {
 
   @IsUzPhone()
   phone: string;
+
+  /** What they may do. Required: a team member with no role can do nothing. */
+  @IsUUID()
+  roleId: string;
+}
+
+export class SetMemberRoleDto {
+  @IsUUID()
+  roleId: string;
 }
 
 export class SetMemberStatusDto {

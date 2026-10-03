@@ -862,6 +862,47 @@ export const MESSAGES = {
   },
 
   // ── SMS ──────────────────────────────────────────────────────────────────
+  // ── Roles and permissions ──────────────────────────────────────────────────
+  'auth.permissionDenied': {
+    en: 'Your role does not allow this.',
+    uz: 'Rolingiz bunga ruxsat bermaydi.',
+    ru: 'Ваша роль этого не позволяет.',
+  },
+  'auth.directorOnly': {
+    en: 'Only the director can do this.',
+    uz: 'Buni faqat direktor qila oladi.',
+    ru: 'Это может сделать только директор.',
+  },
+  'notFound.role': {
+    en: 'Role not found.',
+    uz: 'Rol topilmadi.',
+    ru: 'Роль не найдена.',
+  },
+  'role.nameTaken': {
+    en: 'A role with that name already exists.',
+    uz: 'Bunday nomli rol allaqachon bor.',
+    ru: 'Роль с таким названием уже существует.',
+  },
+  'role.inUse': {
+    en: '{count} person(s) hold this role. Give them another role first.',
+    uz: 'Bu rol {count} kishida bor. Avval ularga boshqa rol bering.',
+    ru: 'Эта роль у {count} человек(а). Сначала назначьте им другую роль.',
+  },
+  'role.required': {
+    en: 'Choose a role for this account.',
+    uz: 'Bu hisob uchun rol tanlang.',
+    ru: 'Выберите роль для этой учётной записи.',
+  },
+  'role.directorHasNone': {
+    en: 'The director has full access and holds no role.',
+    uz: 'Direktor to‘liq huquqqa ega va unga rol berilmaydi.',
+    ru: 'У директора полный доступ, роль ему не назначается.',
+  },
+  'role.directorCannotBeDisabled': {
+    en: 'The director account cannot be disabled.',
+    uz: 'Direktor hisobini o‘chirib bo‘lmaydi.',
+    ru: 'Учётную запись директора нельзя отключить.',
+  },
   // ── Sales CRM ──────────────────────────────────────────────────────────────
   'notFound.lead': {
     en: 'Lead not found.',
@@ -909,9 +950,9 @@ export const MESSAGES = {
     ru: 'Не удалось создать уникальный код кампании. Попробуйте ещё раз.',
   },
   'crm.ownerOnlyAssign': {
-    en: 'Only the platform owner can assign a lead.',
-    uz: 'Lidni faqat platforma egasi biriktira oladi.',
-    ru: 'Назначать лид может только владелец платформы.',
+    en: 'You do not have permission to assign leads.',
+    uz: 'Sizda lidlarni biriktirish huquqi yo‘q.',
+    ru: 'У вас нет права назначать лиды.',
   },
   'crm.assigneeInvalid': {
     en: 'That person cannot be assigned: they do not exist or are disabled.',

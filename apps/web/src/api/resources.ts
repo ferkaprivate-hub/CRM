@@ -12,6 +12,8 @@ import type {
   LeadDetailDto,
   LeadDto,
   LeadStatusDto,
+  RoleDto,
+  RoleMemberDto,
   ExpenseDto,
   Language,
   NotificationDto,
@@ -141,8 +143,28 @@ export const crmApi = {
     http.post<{ member: AdminMemberDto; tempPassword: string }>('/crm/team', body),
   setMemberStatus: (id: string, status: 'active' | 'disabled') =>
     http.patch<AdminMemberDto>(`/crm/team/${id}/status`, { status }),
+  setMemberRole: (id: string, roleId: string) =>
+    http.patch<AdminMemberDto>(`/crm/team/${id}/role`, { roleId }),
   resetMemberPassword: (id: string) =>
     http.post<{ tempPassword: string }>(`/crm/team/${id}/reset-password`),
+};
+
+/** An organization's roles. Shaping them is the director's alone. */
+export const rolesApi = {
+  list: () => http.get<RoleDto[]>('/roles'),
+  create: (body: unknown) => http.post<RoleDto>('/roles', body),
+  update: (id: string, body: unknown) => http.patch<RoleDto>(`/roles/${id}`, body),
+  remove: (id: string) => http.delete<void>(`/roles/${id}`),
+  people: () => http.get<RoleMemberDto[]>('/roles/people'),
+  assign: (userId: string, roleId: string) => http.patch<RoleMemberDto[]>(`/roles/people/${userId}`, { roleId }),
+};
+
+/** The platform team's roles. Shaping them is the owner's alone. */
+export const platformRolesApi = {
+  list: () => http.get<RoleDto[]>('/platform-roles'),
+  create: (body: unknown) => http.post<RoleDto>('/platform-roles', body),
+  update: (id: string, body: unknown) => http.patch<RoleDto>(`/platform-roles/${id}`, body),
+  remove: (id: string) => http.delete<void>(`/platform-roles/${id}`),
 };
 
 export const staffApi = {

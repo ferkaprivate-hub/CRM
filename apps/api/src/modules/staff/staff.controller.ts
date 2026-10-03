@@ -1,3 +1,4 @@
+import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
@@ -12,16 +13,19 @@ export class StaffController {
   constructor(private readonly service: StaffService) {}
 
   @Get()
+  @Permission('staff.view', 'tasks.create', 'tasks.viewAll')
   list(@Query() query: PaginationQueryDto) {
     return this.service.list(query);
   }
 
   @Get(':id')
+  @Permission('staff.view', 'tasks.create', 'tasks.viewAll')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.findOne(id);
   }
 
   @Post()
+  @Permission('staff.create')
   @AuditLog({
     entityType: 'staff',
     action: 'create',
@@ -36,6 +40,7 @@ export class StaffController {
   }
 
   @Patch(':id')
+  @Permission('staff.update')
   @AuditLog({
     entityType: 'staff',
     action: 'update',
@@ -50,6 +55,7 @@ export class StaffController {
   }
 
   @Delete(':id')
+  @Permission('staff.delete')
   @AuditLog({
     entityType: 'staff',
     action: 'delete',
@@ -64,6 +70,7 @@ export class StaffController {
   }
 
   @Post(':id/reset-password')
+  @Permission('staff.update')
   @AuditLog({
     entityType: 'staff',
     action: 'reset_password',

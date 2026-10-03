@@ -226,10 +226,11 @@ save with a 400. That shipped once, on the student and group editors.
 
 Organizations are `course_center` or `private_school`. A school keeps every course-centre
 screen and gains the academic ones: **Curriculum, Classes, Schedule, Grades**, school tabs
-on the student profile, and the **Tabel**. Two guards enforce that, in
-`common/guards/access.guard.ts`: `@SchoolOnly()` refuses a course centre, and a `teacher`
-account reaches only routes marked `@TeacherAccess()`. Both default to closed, so a new
-route is unreachable for a teacher until someone opens it deliberately.
+on the student profile, and the **Tabel**. `@SchoolOnly()` in
+`common/guards/access.guard.ts` refuses a course centre; who may open each school screen is
+a role permission like everything else (see **Roles and permissions**). `users.role ===
+'teacher'` still matters inside the school services: it is what limits a teacher to their
+own class × subject pairs (`SchoolAccessService`), whatever menus their role opens.
 
 The spine is `academic_years` → `grading_periods` (four quarters or two semesters, chosen
 per year and generated from its dates) → `classes` (year + grade + section, displayed
@@ -354,8 +355,7 @@ The browser never decides what "now" is: a laptop with the wrong time would put
 the camera button on the wrong room. The group detail page finds its own live
 room in that same response, so no second endpoint exists to disagree with it.
 
-None of the camera routes is marked `@TeacherAccess()`, which is what keeps
-teachers out — watching classrooms is for the administration.
+Watching is `cameras.view`; attaching a camera is `cameras.manage`.
 
 ## Tasks
 
@@ -364,14 +364,11 @@ button sits with the other actions on the profile — or stand on its own, so
 `student_id` is nullable and `assignee_id` is not: an unassigned task is a
 note, and notes belong elsewhere.
 
-**This is the first place `users.role` is actually enforced.** `@AdminOnly()`
-in `common/decorators/access.decorator.ts` sits alongside `@SchoolOnly()` and
-`@TeacherAccess()`, and `AccessGuard` reads all three. Creating, rewriting,
-reassigning and deleting are admin-only; an assignee may change the status of
-their *own* task and nothing else, which the service checks rather than the
-guard, because it depends on the row. Teachers are shut out by the guard's
-existing default and cannot be chosen as an assignee either — they never see
-the Staff screens, so a task given to one is a task nobody can open.
+Creating, rewriting and deleting are `tasks.create` / `tasks.update` /
+`tasks.delete`; without `tasks.viewAll` a person sees only their own tasks. An
+assignee may change the status of their *own* task without `tasks.update`,
+which the service checks rather than the guard, because it depends on the row.
+Teacher accounts cannot be chosen as an assignee.
 
 **`overdue` is never stored.** Whether a task is late is a question about
 today, and a stored answer is wrong by the next morning; it is derived on
@@ -395,6 +392,59 @@ A finished task drops out of the band at the top of a student's profile and
 appears in the Task history tab; nothing is deleted to make that happen, and
 reopening brings it back.
 
+## Roles and permissions
+
+**Each organization has one director and everyone else holds one role.** The
+director (`users.is_director`, the account created when the registration was
+approved; a partial unique index allows one per organization) is unrestricted
+and alone manages roles, on the director-only **Permissions** screen. A role
+(`roles`, tenant-scoped) is a name plus `<menu>.<action>` strings. The platform
+mirrors it: the owner (`admins.role = 'owner'`) is unrestricted, team members
+hold one `admin_roles` row, managed on the dashboard's Permissions tab.
+
+**The catalogs live in `@edu/contracts/permissions.ts`** — `ORG_PERMISSION_CATALOG`
+and `PLATFORM_PERMISSION_CATALOG` — and both sides read them: the API checks the
+strings, the role editor is drawn from them. Every menu has `view` (it appears,
+and its content is readable — nothing more); the other actions are what a
+person may *do* there. An action without its menu's `view` means nothing, and
+`normalizePermissions` strips it on save, server and client alike.
+
+**Every route declares what it needs, and an undeclared route is the
+director's alone.** `@Permission('students.create')` (several = any one of
+them — a list that feeds pickers on other screens names each screen that reads
+it), `@AnyUser()` for the account's own profile, notifications, chat and the
+small lookups every screen needs, `@DirectorOnly()` for role management.
+`AccessGuard` enforces it for organization users; `PlatformAdminGuard` does the
+same with `@PlatformPermissionOf(...)` for platform routes, where an undeclared
+route is the owner's. Closed by default, so forgetting the decorator locks a
+route rather than opening it.
+
+**Grants are read from the role on every request** (`loadPrincipal` joins the
+role; `principal.grants` is `{ all, permissions }`), so a role edited this
+minute applies this minute — there is no token to re-issue. An account with no
+role and not the director gets nothing, never everything. Services that scope
+data by permission read `can(principal.grants, ...)`: tasks (`tasks.viewAll`)
+and leads (`crm.viewAll` — without it a person sees only leads assigned to
+them).
+
+**The interface hides what the role does not allow** — menus, routes
+(`RequirePermission` in `router/guards.tsx`, which sends a person to the first
+page their role opens, or `/no-access`), and every create/edit/delete button
+(`useCan()` from `lib/permissions.ts`). Screens where a whole area is
+view-only (Settings, a lesson's register and marks) wrap it in a disabled
+`<fieldset>`. A detail panel that loads a part the role cannot read — a
+student's payments without `payments.view` — gets it empty (`orEmpty` in the
+detail hooks) instead of failing the panel. Hiding is a convenience; the
+server is the guard.
+
+**Nobody lost access on upgrade.** The Roles migration made, per
+organization, "Full access" (every admin but the director), "Staff member"
+(what a member could do before: all but handing out tasks and seeing others'),
+and "Teacher" (schools: exactly the teacher screens). New organizations get the
+same three from `modules/roles/default-roles.ts`. Their `code` lets the
+interface translate the name until the director renames it. Existing CRM
+members got "CRM member" (`crm.view`, `crm.update`, `crm.comment`).
+
 ## Sales CRM (platform dashboard)
 
 The platform's own pipeline for people who answered an Instagram advert: the
@@ -404,13 +454,12 @@ so `leads`, `lead_statuses`, `lead_campaigns` and `lead_comments` carry no
 `organization_id`, have no RLS, and `crm_app` is **revoked** from them — they
 are reached only through the admin connection.
 
-**Two kinds of platform account.** `admins.role` is `owner` or `crm_member`.
-`PlatformAdminGuard` means "a platform account"; **`PlatformOwnerGuard`** means
-the owner and now guards `/admin/*`, the Telegram settings and everything
-that shapes the CRM. A member reaches the CRM routes only, and the service
-narrows them to leads assigned to them — a lead somebody else holds answers
-*not found*, not *forbidden*. The assignee may move their own lead's status and
-comment; only the owner assigns, deletes, or edits statuses/campaigns/team.
+**Platform accounts follow platform roles** (see **Roles and permissions**):
+each CRM action is a permission — `crm.update` (status), `crm.comment`,
+`crm.assign`, `crm.delete`, `crm.statuses`, `crm.campaigns`. Without
+`crm.viewAll` a person sees only the leads assigned to them, and a lead
+somebody else holds answers *not found*, not *forbidden*. New leads notify the
+owner and everyone whose role has `crm.viewAll`.
 
 **Statuses are rows the owner edits.** Exactly one is the default (partial
 unique index) and new leads start there; a status with leads, or the default,

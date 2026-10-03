@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ClipboardList, Plus } from 'lucide-react';
 import type { TaskDto, TaskStatus } from '@edu/contracts';
 import { useAuth } from '@/lib/auth';
+import { useCan } from '@/lib/permissions';
 import { useRefresh, useStaff, useTasks } from '@/queries/hooks';
 import { TASK_KEYS } from '@/queries/keys';
 import { TaskFormModal } from '@/components/TaskFormModal';
@@ -21,7 +22,10 @@ type View = 'open' | 'done';
 export function Tasks() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const can = useCan();
+  // "See everyone's tasks" is a permission now, not the admin role.
+  const isAdmin = can('tasks.viewAll');
+  const canCreate = can('tasks.create');
   const refresh = useRefresh(TASK_KEYS);
 
   const [view, setView] = useState<View>('open');
@@ -31,7 +35,7 @@ export function Tasks() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TaskDto | null>(null);
 
-  const { data: staffData } = useStaff({ pageSize: 100 });
+  const { data: staffData } = useStaff({ pageSize: 100 }, isAdmin || canCreate);
   const staff = (staffData?.items ?? []).filter((u) => u.role !== 'teacher');
 
   const params: Record<string, unknown> = { open: view === 'open' };
@@ -60,7 +64,7 @@ export function Tasks() {
         title={t.tasks.title}
         subtitle={overdue > 0 ? t.tasks.overdueCount(overdue) : t.tasks.subtitle}
         action={
-          isAdmin ? (
+          canCreate ? (
             <Button onClick={openAdd}>
               <Plus size={18} /> {t.tasks.addTitle}
             </Button>
@@ -120,9 +124,10 @@ export function Tasks() {
       ) : (
         <TaskList
           tasks={rows}
-          canManage={isAdmin}
+          canManage={can('tasks.update')}
+          canDelete={can('tasks.delete')}
           onEdit={
-            isAdmin
+            can('tasks.update')
               ? (task) => {
                   setEditing(task);
                   setModalOpen(true);
@@ -137,9 +142,9 @@ export function Tasks() {
       {rows.length === 0 && view === 'open' && (
         <div className="mt-3 flex flex-col items-center gap-3">
           <p className="flex items-center gap-2 text-xs text-slate-400">
-            <ClipboardList size={14} /> {isAdmin ? t.tasks.emptyHintAdmin : t.tasks.emptyHint}
+            <ClipboardList size={14} /> {canCreate ? t.tasks.emptyHintAdmin : t.tasks.emptyHint}
           </p>
-          {isAdmin && (
+          {canCreate && (
             <Button variant="secondary" size="sm" onClick={openAdd}>
               <Plus size={15} /> {t.tasks.addTitle}
             </Button>

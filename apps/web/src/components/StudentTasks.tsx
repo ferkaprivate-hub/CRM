@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { ClipboardPlus } from 'lucide-react';
 import type { TaskDto } from '@edu/contracts';
-import { useAuth } from '@/lib/auth';
 import { useRefresh, useTasks } from '@/queries/hooks';
 import { TASK_KEYS } from '@/queries/keys';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { TaskList } from '@/components/TaskList';
 import { Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 /**
  * The button a boss uses to hand out work about this student.
@@ -17,11 +17,11 @@ import { useI18n } from '@/i18n';
  */
 export function StudentTaskButton({ studentId, studentName }: { studentId: string; studentName: string }) {
   const { t } = useI18n();
-  const { user } = useAuth();
+  const can = useCan();
   const refresh = useRefresh(TASK_KEYS);
   const [open, setOpen] = useState(false);
 
-  if (user?.role !== 'admin') return null;
+  if (!can('tasks.create')) return null;
 
   return (
     <>
@@ -49,7 +49,7 @@ export function StudentTaskButton({ studentId, studentName }: { studentId: strin
  */
 export function StudentOpenTasks({ studentId }: { studentId: string }) {
   const { t } = useI18n();
-  const { user } = useAuth();
+  const can = useCan();
   const refresh = useRefresh(TASK_KEYS);
   const [editing, setEditing] = useState<TaskDto | null>(null);
 
@@ -70,9 +70,10 @@ export function StudentOpenTasks({ studentId }: { studentId: string }) {
 
       <TaskList
         tasks={tasks}
-        canManage={user?.role === 'admin'}
+        canManage={can('tasks.update')}
+        canDelete={can('tasks.delete')}
         showStudent={false}
-        onEdit={user?.role === 'admin' ? setEditing : undefined}
+        onEdit={can('tasks.update') ? setEditing : undefined}
         onChanged={refresh}
         empty={t.tasks.emptyOpen}
       />
@@ -90,14 +91,15 @@ export function StudentOpenTasks({ studentId }: { studentId: string }) {
 /** Everything already done or called off for this student. */
 export function StudentTaskHistory({ studentId }: { studentId: string }) {
   const { t } = useI18n();
-  const { user } = useAuth();
+  const can = useCan();
   const refresh = useRefresh(TASK_KEYS);
   const { data } = useTasks({ studentId, open: false });
 
   return (
     <TaskList
       tasks={data ?? []}
-      canManage={user?.role === 'admin'}
+      canManage={can('tasks.update')}
+      canDelete={can('tasks.delete')}
       showStudent={false}
       onChanged={refresh}
       empty={t.tasks.emptyDone}

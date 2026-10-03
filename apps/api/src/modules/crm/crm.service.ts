@@ -10,6 +10,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, MoreThan, type SelectQueryBuilder } from 'typeorm';
 import { normalizePhone } from '@edu/core';
+import { can } from '@edu/contracts';
 import type {
   LeadCampaignDto,
   LeadCommentDto,
@@ -20,7 +21,7 @@ import type {
 } from '@edu/contracts';
 import { escapeLike, paginate } from '../../common/dto/pagination.dto';
 import { msg } from '../../common/i18n';
-import { Admin, Lead, LeadCampaign, LeadComment, LeadStatus } from '../../database/entities';
+import { Admin, AdminRole, Lead, LeadCampaign, LeadComment, LeadStatus } from '../../database/entities';
 import { TelegramService } from '../integrations/telegram/telegram.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
@@ -80,8 +81,12 @@ export class CrmService {
     return this.ds.getRepository(Admin);
   }
 
-  private isOwner(who: AuthenticatedPrincipal): boolean {
-    return who.adminRole === 'owner';
+  /**
+   * "See everyone's leads": the owner, or a role with `crm.viewAll`. Without it
+   * a person sees only the leads assigned to them.
+   */
+  private seesAll(who: AuthenticatedPrincipal): boolean {
+    return can(who.grants, 'crm.viewAll');
   }
 
   // ── Statuses ────────────────────────────────────────────────────────────
@@ -272,7 +277,7 @@ export class CrmService {
     const pageSize = query.pageSize ?? 25;
     const qb = this.leadQuery().orderBy('l.createdAt', 'DESC');
 
-    if (!this.isOwner(who)) {
+    if (!this.seesAll(who)) {
       // Whatever the caller asked for, a member gets their own leads.
       qb.andWhere('l.assigneeId = :me', { me: who.id });
     } else if (query.assignee === 'none') {
@@ -295,7 +300,7 @@ export class CrmService {
   /** Loads a lead the caller is allowed to see, or answers not-found. */
   private async visibleLead(id: string, who: AuthenticatedPrincipal): Promise<Lead> {
     const lead = await this.leadQuery().where('l.id = :id', { id }).getOne();
-    if (!lead || (!this.isOwner(who) && lead.assigneeId !== who.id)) {
+    if (!lead || (!this.seesAll(who) && lead.assigneeId !== who.id)) {
       throw new NotFoundException(msg('notFound.lead'));
     }
     return lead;
@@ -321,13 +326,17 @@ export class CrmService {
   /**
    * Move a lead along, or hand it to somebody.
    *
-   * The assignee may change the status of their own lead — that is the work —
-   * but only the owner decides who holds it.
+   * Changing the status is `crm.update`; deciding who holds a lead is
+   * `crm.assign`. Either is checked here as well as at the route, because the
+   * route lets in anyone holding one of the two.
    */
   async updateLead(id: string, dto: UpdateLeadDto, who: AuthenticatedPrincipal): Promise<LeadDetailDto> {
     const lead = await this.visibleLead(id, who);
     const wantsAssign = dto.assigneeId !== undefined;
-    if (wantsAssign && !this.isOwner(who)) throw new ForbiddenException(msg('crm.ownerOnlyAssign'));
+    if (wantsAssign && !can(who.grants, 'crm.assign')) throw new ForbiddenException(msg('crm.ownerOnlyAssign'));
+    if (dto.statusId !== undefined && !can(who.grants, 'crm.update')) {
+      throw new ForbiddenException(msg('auth.permissionDenied'));
+    }
 
     const patch: Partial<Lead> = {};
     let newAssignee: Admin | null = null;
@@ -448,8 +457,18 @@ export class CrmService {
     );
   }
 
-  private activeOwners(): Promise<Admin[]> {
-    return this.admins.find({ where: { role: 'owner', status: 'active' } });
+  /**
+   * Who hears about every lead: the owner, and anyone whose role lets them see
+   * everyone's leads. A member who sees only their own is told when one is
+   * assigned to them, not when one arrives.
+   */
+  private async activeOwners(): Promise<Admin[]> {
+    return this.admins
+      .createQueryBuilder('a')
+      .leftJoin(AdminRole, 'r', 'r.id = a.adminRoleId')
+      .where('a.status = :active', { active: 'active' })
+      .andWhere("(a.role = 'owner' OR 'crm.viewAll' = ANY(r.permissions))")
+      .getMany();
   }
 
   private async announce(lead: Lead, campaign: LeadCampaign | null): Promise<void> {

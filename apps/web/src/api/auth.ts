@@ -1,4 +1,4 @@
-import type { AdminRole, Language, UserRole } from '@edu/contracts';
+import type { AdminRole, Grants, Language, UserRole } from '@edu/contracts';
 import { http } from './http';
 
 export interface Me {
@@ -12,6 +12,10 @@ export interface Me {
   role: UserRole | null;
   /** Platform admins only: `crm_member` reaches the sales CRM and nothing else. */
   adminRole: AdminRole | null;
+  /** What this account may do. `all` for a director or the platform owner. */
+  grants: Grants;
+  /** The organization's one unrestricted account, who manages roles. */
+  isDirector: boolean;
   avatarUrl: string | null;
   /** `null` until the person picks one; the browser's language applies until then. */
   language: Language | null;

@@ -27,9 +27,11 @@ import {
 } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCan } from '@/lib/permissions';
 
 /** Header actions on a school student: Tabel, transfer, remove from school. */
 export function SchoolStudentActions({ studentId, studentName }: { studentId: string; studentName: string }) {
+  const can = useCan();
   const { t } = useI18n();
   const { data: academic } = useStudentAcademic(studentId);
   const currentYearId = academic?.currentClass?.academicYearId;
@@ -40,15 +42,21 @@ export function SchoolStudentActions({ studentId, studentName }: { studentId: st
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setTabelOpen(true)}>
-        <FileText size={16} /> {t.school.tabel.action}
-      </Button>
-      <Button variant="secondary" onClick={() => setTransferOpen(true)} disabled={!academic?.currentClass}>
-        <ArrowRightLeft size={16} /> {t.school.transfer.action}
-      </Button>
-      <Button variant="secondary" onClick={() => setRemoveOpen(true)}>
-        <UserMinus size={16} /> {t.school.removal.action}
-      </Button>
+      {can('students.tabel') && (
+        <Button variant="secondary" onClick={() => setTabelOpen(true)}>
+          <FileText size={16} /> {t.school.tabel.action}
+        </Button>
+      )}
+      {can('classes.members') && (
+        <Button variant="secondary" onClick={() => setTransferOpen(true)} disabled={!academic?.currentClass}>
+          <ArrowRightLeft size={16} /> {t.school.transfer.action}
+        </Button>
+      )}
+      {can('classes.members') && (
+        <Button variant="secondary" onClick={() => setRemoveOpen(true)}>
+          <UserMinus size={16} /> {t.school.removal.action}
+        </Button>
+      )}
 
       {transferOpen && (
         <TransferModal

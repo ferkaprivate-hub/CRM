@@ -21,11 +21,13 @@ import {
 } from '@/queries/school';
 import { useRefresh, useStudents, useTeachers } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCan } from '@/lib/permissions';
 
 type Tab = 'students' | 'subjects' | 'schedule';
 
 /** One class: who is in it, what it studies, and when. */
 export function SchoolClassDetail() {
+  const can = useCan();
   const { t } = useI18n();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -148,9 +150,11 @@ export function SchoolClassDetail() {
             >
               <Pencil size={16} /> {t.common.edit}
             </Button>
-            <Button variant="secondary" onClick={removeClass}>
-              <Trash2 size={16} /> {t.common.delete}
-            </Button>
+            {can('classes.delete') && (
+              <Button variant="secondary" onClick={removeClass}>
+                <Trash2 size={16} /> {t.common.delete}
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -174,9 +178,11 @@ export function SchoolClassDetail() {
       {tab === 'students' && (
         <div>
           <div className="mb-3 flex justify-end">
-            <Button size="sm" onClick={() => { setAddError(null); setAddOpen(true); }}>
-              <UserPlus size={16} /> {t.school.classes.addStudents}
-            </Button>
+            {can('classes.members') && (
+              <Button size="sm" onClick={() => { setAddError(null); setAddOpen(true); }}>
+                <UserPlus size={16} /> {t.school.classes.addStudents}
+              </Button>
+            )}
           </div>
           {(members ?? []).length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -210,9 +216,11 @@ export function SchoolClassDetail() {
                       <td className="px-6 py-4"><Badge status={m.status} /></td>
                       <td className="px-6 py-4">
                         <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="secondary" onClick={() => setTransferFor(m)}>
-                            {t.school.transfer.action}
-                          </Button>
+                          {can('classes.members') && (
+                            <Button size="sm" variant="secondary" onClick={() => setTransferFor(m)}>
+                              {t.school.transfer.action}
+                            </Button>
+                          )}
                           <button
                             onClick={() => setRemoveFor(m)}
                             title={t.school.removal.action}

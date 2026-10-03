@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { In, IsNull, Not } from 'typeorm';
-import type { TaskStatus } from '@edu/contracts';
-import { OPEN_TASK_STATUSES } from '@edu/contracts';
+import { can, OPEN_TASK_STATUSES, type TaskStatus } from '@edu/contracts';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Task, User } from '../../database/entities';
@@ -34,9 +33,9 @@ export class TasksService {
   async list(query: TaskQueryDto, principal: AuthenticatedPrincipal): Promise<Task[]> {
     const where: Record<string, unknown> = {};
 
-    // An ordinary member sees their own work and nothing else; only an admin
-    // may ask about somebody else's.
-    if (principal.role !== 'admin') where.assigneeId = principal.id;
+    // Without "see everyone's tasks" a person sees their own work and nothing
+    // else, whatever they ask for.
+    if (!can(principal.grants, 'tasks.viewAll')) where.assigneeId = principal.id;
     else if (query.assigneeId) where.assigneeId = query.assigneeId;
 
     if (query.studentId) where.studentId = query.studentId;
@@ -90,9 +89,9 @@ export class TasksService {
    */
   async update(id: string, dto: UpdateTaskDto, principal: AuthenticatedPrincipal): Promise<Task> {
     const existing = await this.findOne(id);
-    const isAdmin = principal.role === 'admin';
-
-    if (!isAdmin) {
+    // Rewriting a task is the `tasks.update` permission; without it, the
+    // assignee may still move their own task along.
+    if (!can(principal.grants, 'tasks.update')) {
       if (existing.assigneeId !== principal.id) throw new ForbiddenException(msg('task.notYours'));
       const touchesMore = Object.keys(dto).some((key) => key !== 'status');
       if (touchesMore) throw new ForbiddenException(msg('task.statusOnly'));

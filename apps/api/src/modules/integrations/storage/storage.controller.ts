@@ -6,9 +6,9 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthenticatedPrincipal } from '../../auth/jwt.types';
 import { StorageService } from './storage.service';
 import { msg } from '../../../common/i18n';
-import { TeacherAccess } from '../../../common/decorators/access.decorator';
+import { AnyUser } from '../../../common/decorators/access.decorator';
 
-@TeacherAccess()
+@AnyUser()
 @Controller('files')
 export class StorageController {
   constructor(private readonly storage: StorageService) {}

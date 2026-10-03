@@ -4,7 +4,8 @@ import {
 import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { Public } from '../../../common/decorators/public.decorator';
 import { validationMessage } from '../../../common/i18n';
-import { PlatformOwnerGuard } from '../../../common/guards/platform-owner.guard';
+import { PlatformAdminGuard } from '../../../common/guards/platform-admin.guard';
+import { PlatformPermissionOf } from '../../../common/decorators/access.decorator';
 import { ChatService } from '../../chat/chat.service';
 import { TelegramService } from './telegram.service';
 
@@ -84,7 +85,8 @@ export class TelegramController {
   }
 
   /** Status only. The token and secret are never serialized. */
-  @UseGuards(PlatformOwnerGuard)
+  @UseGuards(PlatformAdminGuard)
+  @PlatformPermissionOf('liveChat.view')
   @Get()
   async status() {
     const c = await this.telegram.config();
@@ -97,21 +99,24 @@ export class TelegramController {
     };
   }
 
-  @UseGuards(PlatformOwnerGuard)
+  @UseGuards(PlatformAdminGuard)
+  @PlatformPermissionOf('liveChat.update')
   @Patch()
   async update(@Body() dto: UpdateTelegramDto) {
     await this.telegram.saveConfig(dto);
     return this.status();
   }
 
-  @UseGuards(PlatformOwnerGuard)
+  @UseGuards(PlatformAdminGuard)
+  @PlatformPermissionOf('liveChat.update')
   @Post('test')
   @HttpCode(HttpStatus.OK)
   test(@Body() dto: TestTelegramDto) {
     return this.telegram.testSend(dto.target);
   }
 
-  @UseGuards(PlatformOwnerGuard)
+  @UseGuards(PlatformAdminGuard)
+  @PlatformPermissionOf('liveChat.update')
   @Post('register-webhook')
   async register() {
     const c = await this.telegram.config();

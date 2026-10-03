@@ -16,6 +16,7 @@ import {
 import { useRefresh, useTeachers } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { lessonTypeLabel } from '@/lib/school';
+import { useCan } from '@/lib/permissions';
 
 const GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
 
@@ -39,6 +40,7 @@ function Coverage({ scheduled, required }: { scheduled: number; required: number
  * are both checked against it.
  */
 export function SchoolCurriculum() {
+  const can = useCan();
   const { t } = useI18n();
   const { data: years, isLoading: yearsLoading } = useAcademicYears();
   const [yearId, setYearId] = useState('');
@@ -182,7 +184,7 @@ export function SchoolCurriculum() {
       <PageHeader
         title={t.school.curriculum.title}
         subtitle={t.school.curriculum.subtitle}
-        action={
+        action={can('curriculum.create') && 
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => { setCopyForm({ fromAcademicYearId: '', includeAssignments: true }); setCopyError(null); setCopyOpen(true); }}>
               <Copy size={16} /> {t.school.curriculum.copy}
@@ -265,9 +267,11 @@ export function SchoolCurriculum() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex justify-end gap-1">
-                        <button onClick={() => openEdit(item)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600">
-                          <Pencil size={16} />
-                        </button>
+                        {can('curriculum.update') && (
+                          <button onClick={() => openEdit(item)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600">
+                            <Pencil size={16} />
+                          </button>
+                        )}
                         <button
                           onClick={() => toggleArchived(item)}
                           title={item.archived ? t.school.curriculum.unarchive : t.school.curriculum.archive}

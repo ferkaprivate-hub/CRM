@@ -42,6 +42,14 @@ export const qk = {
     all: ['tasks'] as const,
     list: (filters: Record<string, unknown>) => ['tasks', 'list', filters] as const,
   },
+  roles: {
+    all: ['roles'] as const,
+    list: ['roles', 'list'] as const,
+    people: ['roles', 'people'] as const,
+  },
+  platformRoles: {
+    all: ['platformRoles'] as const,
+  },
   crm: {
     all: ['crm'] as const,
     statuses: ['crm', 'statuses'] as const,
@@ -167,6 +175,12 @@ export const FINANCE_KEYS = [
  * lists: a transfer changes a student's status, a teacher login changes the
  * teachers table.
  */
+/**
+ * A role edit changes what people see, including the signed-in person's own
+ * menus — so the session is refreshed too, and Staff lists show the new names.
+ */
+export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.all, qk.crm.all];
+
 /** Anything that changes a lead refreshes the whole CRM, plus the bell. */
 export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
 

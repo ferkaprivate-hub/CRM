@@ -44,6 +44,7 @@ import { Settings } from './settings.entity';
 import { Student } from './student.entity';
 import { Task } from './task.entity';
 import { Lead, LeadCampaign, LeadComment, LeadStatus } from './lead.entity';
+import { AdminRole, Role } from './role.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
@@ -91,6 +92,8 @@ export {
   LeadCampaign,
   LeadComment,
   LeadStatus,
+  Role,
+  AdminRole,
   StudentDiscount,
   Teacher,
   TelegramSettings,
@@ -138,6 +141,8 @@ export const entities = [
   LeadCampaign,
   LeadComment,
   LeadStatus,
+  Role,
+  AdminRole,
   StudentDiscount,
   Teacher,
   TelegramSettings,

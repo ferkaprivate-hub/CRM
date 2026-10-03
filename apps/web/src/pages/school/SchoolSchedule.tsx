@@ -18,6 +18,7 @@ import {
 } from '@/queries/school';
 import { useRefresh, useTeachers } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCan } from '@/lib/permissions';
 
 /**
  * The weekly timetable of one class.
@@ -28,6 +29,7 @@ import { SCHOOL_KEYS } from '@/queries/keys';
  * school may deliberately run more or fewer lessons.
  */
 export function SchoolSchedule() {
+  const can = useCan();
   const { t } = useI18n();
   const { data: years, isLoading: yearsLoading } = useAcademicYears();
   const [yearId, setYearId] = useState('');
@@ -202,7 +204,7 @@ export function SchoolSchedule() {
             slots={slots ?? []}
             workingDays={settings?.workingDays ?? []}
             lessons={lessons ?? []}
-            onEmptyClick={openEmpty}
+            onEmptyClick={can('schedule.create') ? openEmpty : () => undefined}
             onLessonClick={openLesson}
           />
 
@@ -235,6 +237,7 @@ export function SchoolSchedule() {
       >
         {modal && (
           <form onSubmit={submit} className="space-y-4">
+            <fieldset disabled={modal?.lesson ? !can('schedule.update') : !can('schedule.create')} className="m-0 min-w-0 space-y-4 border-0 p-0">
             <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
               {weekdayLabel(t, modal.day)} ·{' '}
               {(() => {
@@ -271,7 +274,7 @@ export function SchoolSchedule() {
             )}
             {error && <p className="text-sm text-rose-600">{error}</p>}
             <div className="flex justify-between gap-3 pt-2">
-              {modal.lesson ? (
+              {modal.lesson && can('schedule.delete') ? (
                 <Button type="button" variant="danger" onClick={removeLesson}>
                   <Trash2 size={16} /> {t.common.delete}
                 </Button>
@@ -285,6 +288,7 @@ export function SchoolSchedule() {
                 </Button>
               </div>
             </div>
+            </fieldset>
           </form>
         )}
       </Modal>

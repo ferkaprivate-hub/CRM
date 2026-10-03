@@ -6,7 +6,7 @@ import type { Paginated } from '@edu/contracts';
 import { paginate, type PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Admin, User } from '../../database/entities';
+import { Admin, Role, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import type { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto';
@@ -16,6 +16,7 @@ import { In } from 'typeorm';
 @Injectable()
 export class StaffService {
   private readonly repo;
+  private readonly roles;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -30,6 +31,12 @@ export class StaffService {
     @InjectDataSource('admin') private readonly adminDataSource: DataSource,
   ) {
     this.repo = repos.forEntity(User);
+    this.roles = repos.forEntity(Role);
+  }
+
+  /** The role must exist in this organization; the tenant repository makes that one query. */
+  private async assertRole(roleId: string): Promise<void> {
+    if (!(await this.roles.findOneById(roleId))) throw new NotFoundException(msg('notFound.role'));
   }
 
   private async assertPhoneAvailable(phone: string, exceptUserId?: string): Promise<void> {
@@ -54,7 +61,7 @@ export class StaffService {
     const [items, total] = await this.repo.findAndCount({
       // Teacher sign-ins belong to the Teachers page.
       where: { role: In(['admin', 'member']) },
-      relations: { office: true },
+      relations: { office: true, assignedRole: true },
       order: { fullName: 'ASC' },
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -63,7 +70,7 @@ export class StaffService {
   }
 
   async findOne(id: string): Promise<User> {
-    const user = await this.repo.findOneById(id, { relations: { office: true } });
+    const user = await this.repo.findOneById(id, { relations: { office: true, assignedRole: true } });
     if (!user || user.role === 'teacher') throw new NotFoundException(msg('notFound.staff'));
     return user;
   }
@@ -82,6 +89,7 @@ export class StaffService {
   async create(dto: CreateStaffDto): Promise<{ user: User; tempPassword: string }> {
     const phone = normalizePhone(dto.phone);
     await this.assertPhoneAvailable(phone);
+    await this.assertRole(dto.roleId);
 
     const tempPassword = dto.password ?? this.passwords.generateTempPassword();
     const user = await this.repo.save(
@@ -90,7 +98,8 @@ export class StaffService {
         fullName: dto.fullName,
         email: dto.email ?? null,
         position: dto.position ?? null,
-        role: dto.role ?? 'member',
+        role: 'member',
+        roleId: dto.roleId,
         officeId: dto.officeId ?? null,
         status: 'active',
         passwordHash: await this.passwords.hash(tempPassword),
@@ -104,6 +113,15 @@ export class StaffService {
 
   async update(id: string, dto: UpdateStaffDto): Promise<User> {
     const existing = await this.findOne(id);
+    if (dto.roleId !== undefined) {
+      // The director is unrestricted by definition; giving them a role would
+      // either do nothing or, worse, look as if it limited them.
+      if (existing.isDirector) throw new ConflictException(msg('role.directorHasNone'));
+      await this.assertRole(dto.roleId);
+    }
+    if (existing.isDirector && dto.status === 'disabled') {
+      throw new ConflictException(msg('role.directorCannotBeDisabled'));
+    }
 
     if (dto.phone) {
       const phone = normalizePhone(dto.phone);
@@ -133,6 +151,7 @@ export class StaffService {
    */
   async remove(id: string): Promise<User> {
     const user = await this.findOne(id);
+    if (user.isDirector) throw new ConflictException(msg('role.directorCannotBeDisabled'));
     await this.updateAndRevoke(id, { status: 'disabled' } as Partial<User>);
     return { ...user, status: 'disabled' } as User;
   }

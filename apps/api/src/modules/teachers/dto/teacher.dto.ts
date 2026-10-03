@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { TEACHER_STATUSES, USER_STATUSES, type TeacherStatus, type UserStatus } from '@edu/contracts';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 
@@ -52,6 +52,10 @@ export class UpdateTeacherDto {
 export class CreateTeacherAccountDto {
   @IsOptional() @IsUzPhone()
   phone?: string;
+
+  /** Omit to give the school's built-in Teacher role. */
+  @IsOptional() @IsUUID()
+  roleId?: string;
 }
 
 export class UpdateTeacherAccountDto {

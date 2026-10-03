@@ -3,9 +3,9 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { NotificationsService } from './notifications.service';
-import { TeacherAccess } from '../../common/decorators/access.decorator';
+import { AnyUser } from '../../common/decorators/access.decorator';
 
-@TeacherAccess()
+@AnyUser()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly service: NotificationsService) {}

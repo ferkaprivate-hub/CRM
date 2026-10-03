@@ -4,13 +4,8 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { normalizePhone } from '@edu/core';
 import type { Paginated, RegistrationStatus } from '@edu/contracts';
 import { paginate } from '../../common/dto/pagination.dto';
-import {
-  Admin,
-  Organization,
-  RegistrationRequest,
-  Settings,
-  User,
-} from '../../database/entities';
+import { Admin, Organization, RegistrationRequest, Role, Settings, User } from '../../database/entities';
+import { defaultRoles } from '../roles/default-roles';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import { DEFAULT_PAYMENT_METHODS } from '../settings/settings.service';
@@ -140,12 +135,20 @@ export class RegistrationsService {
           fullName: request.fullName,
           position: request.position,
           role: 'admin',
+          // The person whose registration this is runs the organization: the
+          // one unrestricted account, and the one who hands out roles.
+          isDirector: true,
           passwordHash: await this.passwords.hash(tempPassword),
           status: 'active',
           mustChangePassword: true,
           // The person chose this language on the form, so start them in it.
           language: request.language,
         }),
+      );
+
+      // The same starting roles every existing organization got on upgrade.
+      await manager.getRepository(Role).save(
+        defaultRoles(organization.type).map((r) => manager.getRepository(Role).create({ ...r, organizationId: organization.id })),
       );
 
       await manager.getRepository(Settings).save(

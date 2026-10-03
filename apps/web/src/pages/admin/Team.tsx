@@ -4,11 +4,12 @@ import type { AdminMemberDto } from '@edu/contracts';
 import { isUzPhone } from '@edu/core';
 import { crmApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
-import { Button, Input, Modal, Spinner } from '@/components/ui';
-import { useRefresh, useTeam } from '@/queries/hooks';
+import { Button, Input, Modal, Select, Spinner } from '@/components/ui';
+import { usePlatformRoles, useRefresh, useTeam } from '@/queries/hooks';
 import { CRM_KEYS } from '@/queries/keys';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 /** What to show once: a person and the password just made for them. */
 interface Reveal {
@@ -28,6 +29,8 @@ export function TeamTab() {
   const { t } = useI18n();
   const refresh = useRefresh(CRM_KEYS);
   const { data: members, isLoading } = useTeam();
+  const { data: roles } = usePlatformRoles();
+  const can = useCan();
   const [adding, setAdding] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
 
@@ -63,9 +66,11 @@ export function TeamTab() {
           <h2 className="text-xl font-bold text-slate-900">{t.crm.team.title}</h2>
           <p className="text-sm text-slate-500">{t.crm.team.intro}</p>
         </div>
-        <Button onClick={() => setAdding(true)}>
-          <Plus size={18} /> {t.crm.team.add}
-        </Button>
+        {can('team.create') && (
+          <Button onClick={() => setAdding(true)}>
+            <Plus size={18} /> {t.crm.team.add}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -85,11 +90,26 @@ export function TeamTab() {
                   )}
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {m.phone} · {t.crm.team.lastLogin}: {m.lastLoginAt ? formatDateTime(m.lastLoginAt) : t.crm.team.never}
+                  {m.role === 'owner' ? t.permissions.owner : (m.roleName ?? t.permissions.noRole)} · {m.phone} · {t.crm.team.lastLogin}: {m.lastLoginAt ? formatDateTime(m.lastLoginAt) : t.crm.team.never}
                 </p>
               </div>
-              {m.role === 'crm_member' && (
-                <div className="flex items-center gap-1">
+              {m.role === 'crm_member' && can('team.update') && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <div className="w-48">
+                    <Select
+                      aria-label={t.permissions.role}
+                      value={m.roleId ?? ''}
+                      onChange={(e) => {
+                        const roleId = e.target.value;
+                        if (roleId) void guard(async () => { await crmApi.setMemberRole(m.id, roleId); });
+                      }}
+                    >
+                      {!m.roleId && <option value="">{t.permissions.noRole}</option>}
+                      {(roles ?? []).map((r) => (
+                        <option key={r.id} value={r.id}>{r.name}</option>
+                      ))}
+                    </Select>
+                  </div>
                   <Button variant="secondary" size="sm" onClick={() => reset(m)}>
                     <KeyRound size={14} /> {t.crm.team.resetPassword}
                   </Button>
@@ -107,6 +127,7 @@ export function TeamTab() {
       <Modal open={adding} onClose={() => setAdding(false)} title={t.crm.team.add} size="sm">
         {adding && (
           <AddMember
+            roles={roles ?? []}
             onClose={() => setAdding(false)}
             onCreated={async (r) => {
               setAdding(false);
@@ -124,10 +145,19 @@ export function TeamTab() {
   );
 }
 
-function AddMember({ onClose, onCreated }: { onClose: () => void; onCreated: (r: Reveal) => void | Promise<void> }) {
+function AddMember({
+  roles,
+  onClose,
+  onCreated,
+}: {
+  roles: { id: string; name: string }[];
+  onClose: () => void;
+  onCreated: (r: Reveal) => void | Promise<void>;
+}) {
   const { t } = useI18n();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [roleId, setRoleId] = useState(roles[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -138,9 +168,13 @@ function AddMember({ onClose, onCreated }: { onClose: () => void; onCreated: (r:
       setError(t.leadForm.invalidPhone);
       return;
     }
+    if (!roleId) {
+      setError(t.permissions.emptyRoles);
+      return;
+    }
     setBusy(true);
     try {
-      const { member, tempPassword } = await crmApi.addMember({ fullName: fullName.trim(), phone });
+      const { member, tempPassword } = await crmApi.addMember({ fullName: fullName.trim(), phone, roleId });
       await onCreated({ name: member.fullName, phone: member.phone, password: tempPassword });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.crm.team.failed);
@@ -153,6 +187,12 @@ function AddMember({ onClose, onCreated }: { onClose: () => void; onCreated: (r:
     <form onSubmit={save} className="space-y-4">
       <Input label={t.crm.team.fullName} value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={200} autoFocus />
       <Input label={t.crm.team.phone} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="90 123 45 67" inputMode="tel" maxLength={20} />
+      <Select label={t.permissions.role} value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+        {roles.length === 0 && <option value="">{t.permissions.emptyRoles}</option>}
+        {roles.map((r) => (
+          <option key={r.id} value={r.id}>{r.name}</option>
+        ))}
+      </Select>
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose}>{t.common.cancel}</Button>

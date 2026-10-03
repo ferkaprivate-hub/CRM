@@ -1,3 +1,4 @@
+import { Permission } from '../../common/decorators/access.decorator';
 import { Controller, Get, Query } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
@@ -32,6 +33,7 @@ export class DebtorsController {
   constructor(private readonly service: DebtorsService) {}
 
   @Get()
+  @Permission('debtors.view')
   find(@Query() query: DebtorsQueryDto) {
     return this.service.find(query);
   }

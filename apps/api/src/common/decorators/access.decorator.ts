@@ -1,29 +1,40 @@
 import { SetMetadata } from '@nestjs/common';
+import type { OrgPermission, PlatformPermission } from '@edu/contracts';
 
-export const TEACHER_ACCESS_KEY = 'teacherAccess';
 export const SCHOOL_ONLY_KEY = 'schoolOnly';
-export const ADMIN_ONLY_KEY = 'adminOnly';
-
-/**
- * Opens a route (or a whole controller) to teacher accounts.
- *
- * Teachers are closed out by default and let in per route — the same direction
- * as authentication. A new endpoint nobody thought about is then unreachable
- * for a teacher rather than quietly exposing finances or other classes.
- * Opening a route is not the whole check: services still limit a teacher to
- * their own classes and subjects.
- */
-export const TeacherAccess = () => SetMetadata(TEACHER_ACCESS_KEY, true);
+export const PERMISSION_KEY = 'orgPermission';
+export const ANY_USER_KEY = 'anyUser';
+export const DIRECTOR_ONLY_KEY = 'directorOnly';
+export const PLATFORM_PERMISSION_KEY = 'platformPermission';
 
 /** Restricts a route (or controller) to private-school organizations. */
 export const SchoolOnly = () => SetMetadata(SCHOOL_ONLY_KEY, true);
 
 /**
- * Restricts a route to org accounts with the `admin` role.
+ * The organization permission a route needs. Several mean **any one of them**:
+ * a list of groups is wanted by the Groups screen, by a student's enrolment
+ * picker and by the payments filter, and holding any of those menus is reason
+ * enough to read it. Writes name exactly one action.
  *
- * The first place `users.role` is actually enforced rather than merely
- * stored. Use it only where the distinction is real — handing work to
- * somebody is the boss's job — because every route that takes this becomes a
- * route an ordinary member silently cannot use.
+ * Routes are closed by default: a route with neither this nor `@AnyUser()` is
+ * the director's alone. A new endpoint nobody thought about is therefore
+ * unreachable rather than quietly open to every role.
  */
-export const AdminOnly = () => SetMetadata(ADMIN_ONLY_KEY, true);
+export const Permission = (...permissions: OrgPermission[]) => SetMetadata(PERMISSION_KEY, permissions);
+
+/**
+ * Open to every signed-in organization account, whatever its role — the
+ * account's own profile, notifications, support chat, and the small lookups
+ * (branches, payment methods, the school calendar) that every screen needs.
+ */
+export const AnyUser = () => SetMetadata(ANY_USER_KEY, true);
+
+/** The organization's director alone — managing roles is the obvious case. */
+export const DirectorOnly = () => SetMetadata(DIRECTOR_ONLY_KEY, true);
+
+/**
+ * The platform permission a route needs (any one of them). Read by
+ * `PlatformAdminGuard`; a platform route without it is the owner's alone.
+ */
+export const PlatformPermissionOf = (...permissions: PlatformPermission[]) =>
+  SetMetadata(PLATFORM_PERMISSION_KEY, permissions);

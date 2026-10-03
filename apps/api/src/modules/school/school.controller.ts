@@ -12,7 +12,7 @@ import type {
   TranscriptDto,
 } from '@edu/contracts';
 import { AuditLog } from '../../common/audit/audit.decorator';
-import { SchoolOnly, TeacherAccess } from '../../common/decorators/access.decorator';
+import { Permission, AnyUser, SchoolOnly } from '../../common/decorators/access.decorator';
 import { AcademicYearsService } from './academic-years.service';
 import { ClassesService, type RemovalResult, type TransferResult } from './classes.service';
 import { CurriculumService } from './curriculum.service';
@@ -82,27 +82,31 @@ export class SchoolSetupController {
   ) {}
 
   @Get('academic-years')
-  @TeacherAccess()
+  @AnyUser()
   listYears() {
     return this.years.list();
   }
 
   @Post('academic-years')
+  @Permission('settings.update')
   createYear(@Body() dto: CreateAcademicYearDto) {
     return this.years.create(dto);
   }
 
   @Patch('academic-years/:id')
+  @Permission('settings.update')
   updateYear(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAcademicYearDto) {
     return this.years.update(id, dto);
   }
 
   @Delete('academic-years/:id')
+  @Permission('settings.update')
   removeYear(@Param('id', ParseUUIDPipe) id: string) {
     return this.years.remove(id);
   }
 
   @Patch('grading-periods/:id')
+  @Permission('settings.update')
   @AuditLog({
     entityType: 'grading_period',
     action: 'update',
@@ -118,60 +122,67 @@ export class SchoolSetupController {
   }
 
   @Get('time-slots')
-  @TeacherAccess()
+  @AnyUser()
   listSlots() {
     return this.config.listSlots();
   }
 
   @Post('time-slots')
+  @Permission('settings.update')
   createSlot(@Body() dto: CreateTimeSlotDto) {
     return this.config.createSlot(dto);
   }
 
   @Patch('time-slots/:id')
+  @Permission('settings.update')
   updateSlot(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTimeSlotDto) {
     return this.config.updateSlot(id, dto);
   }
 
   @Delete('time-slots/:id')
+  @Permission('settings.update')
   removeSlot(@Param('id', ParseUUIDPipe) id: string) {
     return this.config.removeSlot(id);
   }
 
   @Get('settings')
-  @TeacherAccess()
+  @AnyUser()
   getSettings() {
     return this.config.getSettings();
   }
 
   @Patch('settings')
+  @Permission('settings.update')
   updateSettings(@Body() dto: UpdateSchoolSettingsDto) {
     return this.config.updateSettings(dto);
   }
 
   @Get('subjects')
-  @TeacherAccess()
+  @AnyUser()
   listSubjects(@Query('includeArchived') includeArchived?: string) {
     return this.config.listSubjects(includeArchived === 'true');
   }
 
   @Post('subjects')
+  @Permission('settings.update')
   createSubject(@Body() dto: CreateSubjectDto) {
     return this.config.createSubject(dto);
   }
 
   @Patch('subjects/:id')
+  @Permission('settings.update')
   updateSubject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSubjectDto) {
     return this.config.updateSubject(id, dto);
   }
 
   @Get('lesson-types')
-  @TeacherAccess()
+  @AnyUser()
   listLessonTypes(@Query('includeArchived') includeArchived?: string) {
     return this.config.listLessonTypes(includeArchived === 'true');
   }
 
   @Post('lesson-types')
+  @Permission('settings.update')
   @AuditLog({
     entityType: 'lesson_type',
     action: 'create',
@@ -186,11 +197,13 @@ export class SchoolSetupController {
   }
 
   @Patch('lesson-types/:id')
+  @Permission('settings.update')
   updateLessonType(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLessonTypeDto) {
     return this.config.updateLessonType(id, dto);
   }
 
   @Delete('lesson-types/:id')
+  @Permission('settings.update')
   @AuditLog({
     entityType: 'lesson_type',
     action: 'delete',
@@ -214,16 +227,19 @@ export class SchoolClassesController {
   ) {}
 
   @Get('classes')
+  @Permission('classes.view', 'journal.view', 'grades.view', 'schedule.view', 'curriculum.view', 'monitoring.view', 'students.view')
   list(@Query() query: ClassListQueryDto) {
     return this.classes.list(query);
   }
 
   @Get('classes/:id')
+  @Permission('classes.view', 'journal.view', 'grades.view', 'schedule.view', 'curriculum.view', 'monitoring.view', 'students.view')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.classes.findOne(id);
   }
 
   @Post('classes')
+  @Permission('classes.create')
   @AuditLog({
     entityType: 'school_class',
     action: 'create',
@@ -234,11 +250,13 @@ export class SchoolClassesController {
   }
 
   @Patch('classes/:id')
+  @Permission('classes.update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSchoolClassDto) {
     return this.classes.update(id, dto);
   }
 
   @Delete('classes/:id')
+  @Permission('classes.delete')
   @AuditLog({
     entityType: 'school_class',
     action: 'delete',
@@ -249,26 +267,31 @@ export class SchoolClassesController {
   }
 
   @Get('classes/:id/students')
+  @Permission('classes.view', 'journal.view', 'grades.view', 'schedule.view', 'curriculum.view', 'monitoring.view', 'students.view')
   members(@Param('id', ParseUUIDPipe) id: string) {
     return this.classes.members(id);
   }
 
   @Post('classes/:id/students')
+  @Permission('classes.members')
   addStudents(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AddClassStudentsDto) {
     return this.classes.addStudents(id, dto);
   }
 
   @Get('classes/:id/subjects')
+  @Permission('classes.view', 'journal.view', 'grades.view', 'schedule.view', 'curriculum.view', 'monitoring.view', 'students.view')
   subjects(@Param('id', ParseUUIDPipe) id: string) {
     return this.classes.subjects(id);
   }
 
   @Patch('assignments/:id')
+  @Permission('classes.update')
   updateAssignment(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateAssignmentDto) {
     return this.classes.updateAssignment(id, dto.teacherId ?? null);
   }
 
   @Post('students/:id/transfer')
+  @Permission('classes.members')
   @AuditLog({
     entityType: 'student',
     action: 'transfer',
@@ -284,6 +307,7 @@ export class SchoolClassesController {
   }
 
   @Post('students/:id/remove')
+  @Permission('classes.members')
   @AuditLog({
     entityType: 'student',
     action: 'remove_from_school',
@@ -299,6 +323,7 @@ export class SchoolClassesController {
   }
 
   @Get('students/:id/academic')
+  @Permission('students.view')
   async academic(@Param('id', ParseUUIDPipe) id: string) {
     const { yearsWithClass: _internal, ...record } = await this.records.academic(id);
     return record;
@@ -311,12 +336,13 @@ export class CurriculumController {
   constructor(private readonly curriculum: CurriculumService) {}
 
   @Get()
-  @TeacherAccess()
+  @Permission('curriculum.view', 'schedule.view', 'classes.view', 'journal.view', 'grades.view', 'myLessons.view')
   list(@Query() query: CurriculumQueryDto) {
     return this.curriculum.list(query);
   }
 
   @Post()
+  @Permission('curriculum.create')
   @AuditLog({
     entityType: 'curriculum',
     action: 'create',
@@ -331,6 +357,7 @@ export class CurriculumController {
   }
 
   @Patch(':id')
+  @Permission('curriculum.update')
   @AuditLog({
     entityType: 'curriculum',
     action: 'update',
@@ -345,6 +372,7 @@ export class CurriculumController {
   }
 
   @Post('copy')
+  @Permission('curriculum.create')
   copy(@Body() dto: CopyCurriculumDto) {
     return this.curriculum.copy(dto);
   }
@@ -363,30 +391,34 @@ export class ScheduleController {
   constructor(private readonly schedule: ScheduleService) {}
 
   @Get()
-  @TeacherAccess()
+  @Permission('schedule.view', 'journal.view', 'grades.view', 'myLessons.view', 'classes.view')
   list(@Query() query: LessonQueryDto) {
     return this.schedule.list(query);
   }
 
   /** Asked before saving: what else is in this room at this time. */
   @Get('room-conflicts')
+  @Permission('schedule.create', 'schedule.update')
   roomConflicts(@Query() query: RoomConflictQueryDto) {
     return this.schedule.roomConflicts(query);
   }
 
   @Post()
+  @Permission('schedule.create')
   @AuditLog({ entityType: 'lesson', action: 'create', describe: lessonAudit('Added') })
   create(@Body() dto: CreateLessonDto) {
     return this.schedule.create(dto);
   }
 
   @Patch(':id')
+  @Permission('schedule.update')
   @AuditLog({ entityType: 'lesson', action: 'update', describe: lessonAudit('Changed') })
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLessonDto) {
     return this.schedule.update(id, dto);
   }
 
   @Delete(':id')
+  @Permission('schedule.delete')
   @AuditLog({ entityType: 'lesson', action: 'delete', describe: lessonAudit('Removed') })
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.schedule.remove(id);
@@ -409,46 +441,46 @@ export class GradesController {
   ) {}
 
   @Get('me')
-  @TeacherAccess()
+  @Permission('myLessons.view', 'journal.view', 'grades.view')
   me() {
     return this.home.home();
   }
 
   @Get('journal')
-  @TeacherAccess()
+  @Permission('grades.view', 'journal.view')
   journal(@Query() query: JournalQueryDto) {
     return this.grades.journal(query);
   }
 
   @Get('journal/year')
-  @TeacherAccess()
+  @Permission('grades.view')
   yearJournal(@Query() query: YearJournalQueryDto) {
     return this.grades.yearJournal(query);
   }
 
   @Post('grades')
-  @TeacherAccess()
+  @Permission('grades.create')
   @AuditLog({ entityType: 'grade', action: 'create', describe: gradeAudit('Entered') })
   createGrade(@Body() dto: CreateGradeDto) {
     return this.grades.createGrade(dto);
   }
 
   @Patch('grades/:id')
-  @TeacherAccess()
+  @Permission('grades.update')
   @AuditLog({ entityType: 'grade', action: 'update', describe: gradeAudit('Changed') })
   updateGrade(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateGradeDto) {
     return this.grades.updateGrade(id, dto);
   }
 
   @Delete('grades/:id')
-  @TeacherAccess()
+  @Permission('grades.delete')
   @AuditLog({ entityType: 'grade', action: 'delete', describe: gradeAudit('Voided') })
   voidGrade(@Param('id', ParseUUIDPipe) id: string) {
     return this.grades.voidGrade(id);
   }
 
   @Put('final-grades')
-  @TeacherAccess()
+  @Permission('grades.finals')
   @AuditLog({
     entityType: 'final_grade',
     action: 'confirm',
@@ -470,6 +502,7 @@ export class TranscriptsController {
   constructor(private readonly transcripts: TranscriptsService) {}
 
   @Post()
+  @Permission('students.tabel')
   @AuditLog({
     entityType: 'student',
     action: 'transcript',
@@ -485,11 +518,13 @@ export class TranscriptsController {
   }
 
   @Get()
+  @Permission('students.view')
   list(@Query() query: TranscriptQueryDto) {
     return this.transcripts.listForStudent(query.studentId);
   }
 
   @Get(':id')
+  @Permission('students.view')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.transcripts.findOne(id);
   }
@@ -505,21 +540,23 @@ const sessionLabel = (s: { className: string; subjectName: string; date: string 
  */
 @Controller('school/sessions')
 @SchoolOnly()
-@TeacherAccess()
 export class LessonSessionsController {
   constructor(private readonly sessions: LessonSessionsService) {}
 
   @Get()
+  @Permission('journal.view', 'myLessons.view')
   journal(@Query() query: SessionQueryDto) {
     return this.sessions.journal(query);
   }
 
   @Get('day')
+  @Permission('journal.view', 'myLessons.view')
   day(@Query() query: DayQueryDto) {
     return this.sessions.day(query.date, { classId: query.classId, teacherId: query.teacherId });
   }
 
   @Post('open')
+  @Permission('journal.update')
   @AuditLog({
     entityType: 'lesson_session',
     action: 'open',
@@ -535,11 +572,13 @@ export class LessonSessionsController {
   }
 
   @Get(':id')
+  @Permission('journal.view', 'myLessons.view')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.sessions.detail(id);
   }
 
   @Patch(':id')
+  @Permission('journal.update')
   @AuditLog({
     entityType: 'lesson_session',
     action: 'update',
@@ -555,6 +594,7 @@ export class LessonSessionsController {
   }
 
   @Put(':id/attendance')
+  @Permission('journal.update')
   @AuditLog({
     entityType: 'lesson_session',
     action: 'attendance',
@@ -575,6 +615,7 @@ export class LessonSessionsController {
   }
 
   @Post(':id/attendance/all-present')
+  @Permission('journal.update')
   @AuditLog({
     entityType: 'lesson_session',
     action: 'attendance',
@@ -590,6 +631,7 @@ export class LessonSessionsController {
   }
 
   @Put(':id/grades')
+  @Permission('grades.create')
   @AuditLog({
     entityType: 'lesson_session',
     action: 'grades',
@@ -619,21 +661,25 @@ export class SchoolReportsController {
   constructor(private readonly reports: SchoolReportsService) {}
 
   @Get('monitoring')
+  @Permission('monitoring.view')
   monitoring(@Query() query: DayQueryDto) {
     return this.reports.monitoring(query.date);
   }
 
   @Get('reports/attendance')
+  @Permission('monitoring.view')
   attendance(@Query() query: AttendanceReportQueryDto) {
     return this.reports.attendanceReport(query);
   }
 
   @Get('reports/grades')
+  @Permission('monitoring.view')
   grades(@Query() query: GradeReportQueryDto) {
     return this.reports.gradeReport(query);
   }
 
   @Get('students/:id/attendance')
+  @Permission('students.view', 'monitoring.view')
   studentAttendance(@Param('id', ParseUUIDPipe) id: string, @Query() query: StudentAttendanceQueryDto) {
     return this.reports.studentAttendance(id, query);
   }

@@ -9,11 +9,13 @@ import { useI18n } from '@/i18n';
 import { pickDefaultYear, useAcademicYears, useSchoolClasses } from '@/queries/school';
 import { useDebouncedValue, useRefresh, useTeachers } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCan } from '@/lib/permissions';
 
 const GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
 
 /** The school's classes for one academic year. */
 export function SchoolClasses() {
+  const can = useCan();
   const { t } = useI18n();
   const navigate = useNavigate();
   const { data: years, isLoading: yearsLoading } = useAcademicYears();
@@ -77,7 +79,7 @@ export function SchoolClasses() {
       <PageHeader
         title={t.school.classes.title}
         subtitle={t.school.classes.subtitle}
-        action={
+        action={can('classes.create') && 
           <Button onClick={() => { setForm({ gradeLevel: grade || 1, section: '', classTeacherId: '' }); setError(null); setModalOpen(true); }}>
             <Plus size={18} /> {t.school.classes.add}
           </Button>

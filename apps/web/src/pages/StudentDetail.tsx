@@ -21,6 +21,7 @@ import {
   StudentAttendanceTab,
 } from '@/pages/school/StudentSchoolPanel';
 import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/components/StudentTasks';
+import { useCan } from '@/lib/permissions';
 
 interface StudentDetailProps {
   studentId: string;
@@ -29,6 +30,7 @@ interface StudentDetailProps {
 }
 
 export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps) {
+  const can = useCan();
   const { t } = useI18n();
   // Private schools get their academic record alongside the course-centre view.
   const { organization } = useAuth();
@@ -247,11 +249,16 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         ]
       : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
-    { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
-    { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+    // Money is the Payments menu's to show; a role without it never sees these tabs.
+    ...(can('payments.view')
+      ? [
+          { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
+          { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+        ]
+      : []),
     { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
     // Next to the activity log, because both answer "what happened here".
-    { key: 'tasks' as const, label: t.tasks.historyTab, icon: <ClipboardList size={16} /> },
+    ...(can('tasks.view') ? [{ key: 'tasks' as const, label: t.tasks.historyTab, icon: <ClipboardList size={16} /> }] : []),
   ];
 
   return (
@@ -282,9 +289,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             {isSchool && (
               <SchoolStudentActions studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
             )}
-            <Button variant="secondary" onClick={() => onEdit(student)}>
-              <Pencil size={16} /> {t.studentDetail.editProfile}
-            </Button>
+            {can('students.update') && (
+              <Button variant="secondary" onClick={() => onEdit(student)}>
+                <Pencil size={16} /> {t.studentDetail.editProfile}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -348,9 +357,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {tab === 'groups' && (
         <div>
           <div className="mb-3 flex justify-end">
-            <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
-              <UserPlus size={16} /> {t.studentDetail.addToGroup}
-            </Button>
+            {can('groups.enroll') && (
+              <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
+                <UserPlus size={16} /> {t.studentDetail.addToGroup}
+              </Button>
+            )}
           </div>
           {enrollments.length === 0 ? (
             <EmptyState icon={<BookOpen size={32} />} title={t.studentDetail.noGroupsTitle} description={t.studentDetail.noGroupsBody} />
@@ -376,7 +387,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                       <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                       <td className="px-6 py-4"><Badge status={e.status} /></td>
                       <td className="px-6 py-4 text-right">
-                        {e.status === 'active' && (
+                        {e.status === 'active' && can('groups.enroll') && (
                           <button onClick={() => handleWithdraw(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.studentDetail.removeFromGroup}>
                             <Trash2 size={16} />
                           </button>
@@ -402,7 +413,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 </span>
               )}
             </div>
-            <Button size="sm" onClick={openAddPayment}><Plus size={16} /> {t.studentDetail.addPayment}</Button>
+            {can('payments.create') && <Button size="sm" onClick={openAddPayment}><Plus size={16} /> {t.studentDetail.addPayment}</Button>}
           </div>
           {payments.length === 0 ? (
             <EmptyState icon={<Wallet size={32} />} title={t.studentDetail.noPaymentsTitle} description={t.studentDetail.noPaymentsBody} />
@@ -445,10 +456,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                           <div className="flex justify-end gap-1">
                             {p.status !== 'paid' && (
                               <>
-                                <Button size="sm" variant="secondary" onClick={() => openRecordPay(p)}>{t.studentDetail.pay}</Button>
-                                <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title={t.studentDetail.markPaid}>
-                                  <CheckCircle size={16} />
-                                </button>
+                                {can('payments.create') && <Button size="sm" variant="secondary" onClick={() => openRecordPay(p)}>{t.studentDetail.pay}</Button>}
+                                {can('payments.create') && (
+                                  <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title={t.studentDetail.markPaid}>
+                                    <CheckCircle size={16} />
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>

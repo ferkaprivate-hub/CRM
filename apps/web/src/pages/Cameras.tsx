@@ -9,6 +9,7 @@ import { CameraView } from '@/components/CameraView';
 import { CameraFormModal } from '@/components/CameraFormModal';
 import { Badge, Button, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 
@@ -25,6 +26,7 @@ const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
  * itself outlives all three.
  */
 export function Cameras() {
+  const can = useCan();
   const { t } = useI18n();
   const { data: roomData, isLoading } = useRooms({ pageSize: 100 });
   const rooms = useMemo(() => roomData?.items ?? [], [roomData]);
@@ -70,7 +72,7 @@ export function Cameras() {
       <PageHeader
         title={t.cameras.title}
         subtitle={live ? `${t.cameras.subtitle}  ·  ${t.cameras.asOf(live.time)}` : t.cameras.subtitle}
-        action={
+        action={can('cameras.manage') &&
           <Button onClick={openAdd}>
             <Plus size={18} /> {t.cameras.addRoom}
           </Button>
@@ -124,14 +126,16 @@ export function Cameras() {
                     {room.officeName && <p className="mt-0.5 truncate text-xs text-slate-400">{room.officeName}</p>}
                   </div>
                   <div className="flex shrink-0 gap-0.5" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => openEdit(room)}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                      title={room.hasCamera ? t.cameras.editCamera : t.cameras.addRoom}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    {room.hasCamera && (
+                    {can('cameras.manage') && (
+                      <button
+                        onClick={() => openEdit(room)}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
+                        title={room.hasCamera ? t.cameras.editCamera : t.cameras.addRoom}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
+                    {room.hasCamera && can('cameras.manage') && (
                       <button
                         onClick={() => removeCamera(room)}
                         className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"

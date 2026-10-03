@@ -15,6 +15,7 @@ import { RoomOfficeRequired1789400000000 } from './1789400000000-RoomOfficeRequi
 import { Tasks1789500000000 } from './1789500000000-Tasks';
 import { LeadsCrm1789600000000 } from './1789600000000-LeadsCrm';
 import { TelegramLeadsChat1789700000000 } from './1789700000000-TelegramLeadsChat';
+import { Roles1789800000000 } from './1789800000000-Roles';
 
 export const migrations = [
   Extensions1787900000000,
@@ -28,4 +29,5 @@ export const migrations = [
   Tasks1789500000000,
   LeadsCrm1789600000000,
   TelegramLeadsChat1789700000000,
+  Roles1789800000000,
 ];
