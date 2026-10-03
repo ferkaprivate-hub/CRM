@@ -190,7 +190,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
   const tabs = [
     { key: 'students' as const, label: t.groupDetail.tabs.students, icon: <Users size={16} />, count: activeEnrollments.length },
-    { key: 'payments' as const, label: t.groupDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+    // Money is the Payments menu's to show; without it the tab is not there,
+    // rather than there and misleadingly empty.
+    ...(can('payments.view')
+      ? [{ key: 'payments' as const, label: t.groupDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length }]
+      : []),
     { key: 'logs' as const, label: t.groupDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
   ];
 
@@ -260,10 +264,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <p className="text-xs text-slate-400">{t.groupDetail.totalExpected}</p>
             <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalExpected)}</p>
           </div>
-          <div>
-            <p className="text-xs text-slate-400">{t.groupDetail.totalCollected}</p>
-            <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalCollected)}</p>
-          </div>
+          {/* Collected money comes from payments; without that menu it would read 0. */}
+          {can('payments.view') && (
+            <div>
+              <p className="text-xs text-slate-400">{t.groupDetail.totalCollected}</p>
+              <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalCollected)}</p>
+            </div>
+          )}
         </div>
       </div>
 

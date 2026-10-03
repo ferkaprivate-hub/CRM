@@ -81,7 +81,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const [openAccordions, setOpenAccordions] = useState<Set<string>>(new Set());
 
   // The billing engine runs on the server; this is its answer for this student.
-  const { data: timelines } = useTimeline({ studentId });
+  // Only a role that can see payments asks for the month-by-month timeline.
+  const { data: timelines } = useTimeline({ studentId }, can('payments.view'));
 
   // `null` means "use the group's fee" and 0 is a real full scholarship, so
   // this is `??`, never `||` — and never a bare Number(), which turns null
@@ -316,20 +317,23 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           <InfoItem label={t.common.office} value={student.officeName ?? null} />
         </div>
 
-        <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
-          <div>
-            <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
+        {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
+        {can('payments.view') && (
+          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
+            <div>
+              <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
+              <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
+              <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">{t.common.outstanding}</p>
+              <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
-            <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-400">{t.common.outstanding}</p>
-            <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Tabs */}
