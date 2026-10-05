@@ -2,6 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  /*
+   * The page and its default text come from the swappable palette (see
+   * tailwind.config.js), so anything without a colour class of its own still
+   * follows the theme instead of staying black on a dark page.
+   */
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+
+  /*
+   * Text fields carry no background class and would keep the browser's own
+   * field colour. `:where` keeps this at zero specificity, so any field that
+   * does name a background (`bg-slate-50`, `bg-transparent`) still wins.
+   */
+  :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea) {
+    background-color: rgb(var(--c-surface));
+  }
+}
+
 /*
  * Printing a timetable or a Tabel should put the document on the paper, not the
  * application around it. Anything chrome-like carries `data-print-hide`.

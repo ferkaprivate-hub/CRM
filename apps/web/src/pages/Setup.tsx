@@ -6,6 +6,7 @@ import { ApiError } from '@/api/http';
 import { Button, Input } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 export function Setup() {
   const navigate = useNavigate();
@@ -43,7 +44,10 @@ export function Setup() {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 px-4">
       <div className="absolute right-4 top-4">
-        <LanguageSwitcher tone="dark" />
+        <div className="flex items-center gap-1">
+          <LanguageSwitcher tone="dark" />
+          <ThemeToggle tone="dark" />
+        </div>
       </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">

@@ -7,6 +7,7 @@ import { publicApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
 import { Button, Input, Textarea } from '@/components/ui';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { useI18n } from '@/i18n';
 
 /**
@@ -73,7 +74,10 @@ export function LeadForm() {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-slate-100 px-4 py-8">
       <div className="absolute right-4 top-4">
-        <LanguageSwitcher />
+        <div className="flex items-center gap-1">
+          <LanguageSwitcher />
+          <ThemeToggle />
+        </div>
       </div>
 
       <div className="w-full max-w-md">

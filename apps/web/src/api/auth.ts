@@ -1,4 +1,4 @@
-import type { AdminRole, Grants, Language, UserRole } from '@edu/contracts';
+import type { AdminRole, Grants, Language, Theme, UserRole } from '@edu/contracts';
 import { http } from './http';
 
 export interface Me {
@@ -19,6 +19,8 @@ export interface Me {
   avatarUrl: string | null;
   /** `null` until the person picks one; the browser's language applies until then. */
   language: Language | null;
+  /** `null` until the person picks one; light is shown until then. */
+  theme: Theme | null;
   /** Null for a platform admin, who belongs to no organization. */
   organization: OrganizationSummary | null;
 }
@@ -41,7 +43,7 @@ export const authApi = {
   login: (phone: string, password: string) =>
     http.post<{ user: Me; csrfToken: string }>('/auth/login', { phone, password }),
 
-  updateMe: (body: { fullName?: string; avatarUrl?: string | null; language?: Language }) =>
+  updateMe: (body: { fullName?: string; avatarUrl?: string | null; language?: Language; theme?: Theme }) =>
     http.patch<Me>('/auth/me', body),
 
   logout: () => http.post<void>('/auth/logout'),

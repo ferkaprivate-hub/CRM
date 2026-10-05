@@ -1,3 +1,5 @@
+// First: paints the remembered theme before anything renders.
+import './lib/theme';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';

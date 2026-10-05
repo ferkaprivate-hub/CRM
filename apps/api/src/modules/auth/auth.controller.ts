@@ -141,6 +141,7 @@ export class AuthController {
       // exposing it as `avatarUrl` keeps key-to-URL logic out of the browser.
       avatarUrl: loaded.profile.avatarImageId,
       language: loaded.profile.language,
+      theme: loaded.profile.theme,
       organization: organization
         ? {
             id: organization.id,
@@ -163,6 +164,7 @@ export class AuthController {
     // Stored in the avatar column; surfaced back as `avatarUrl`.
     if (dto.avatarUrl !== undefined) patch.avatarImageId = dto.avatarUrl;
     if (dto.language !== undefined) patch.language = dto.language;
+    if (dto.theme !== undefined) patch.theme = dto.theme;
     if (Object.keys(patch).length > 0) await repo.update(principal.id, patch);
     return this.me(principal);
   }

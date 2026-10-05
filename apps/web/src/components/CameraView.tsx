@@ -76,7 +76,7 @@ export function CameraView({ roomId, roomName, autoPlay = false }: CameraViewPro
   }, []);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-neutral-900 shadow-sm">
       <div className="relative aspect-video w-full">
         <video
           ref={video}
@@ -96,10 +96,10 @@ export function CameraView({ roomId, roomName, autoPlay = false }: CameraViewPro
 
         {/* Overlays sit above the video, so a stalled stream still explains itself. */}
         {(!playing || failed || !ready) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-300">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-neutral-900 text-neutral-300">
             {failed ? (
               <>
-                <VideoOff size={28} className="text-slate-500" />
+                <VideoOff size={28} className="text-neutral-500" />
                 <p className="px-6 text-center text-sm">{t.cameras.failed}</p>
                 <Button variant="secondary" size="sm" onClick={start}>
                   <RotateCw size={15} /> {t.cameras.retry}
@@ -116,7 +116,7 @@ export function CameraView({ roomId, roomName, autoPlay = false }: CameraViewPro
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3 bg-slate-800 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-3 bg-neutral-800 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {playing && ready && !failed && (
             <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-500" aria-hidden />
@@ -126,7 +126,7 @@ export function CameraView({ roomId, roomName, autoPlay = false }: CameraViewPro
         {playing && !failed && (
           <button
             onClick={stop}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-neutral-300 transition hover:bg-neutral-700 hover:text-white"
           >
             <Square size={13} /> {t.cameras.stop}
           </button>

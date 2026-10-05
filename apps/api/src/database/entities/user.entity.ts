@@ -1,5 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import type { Language, UserRole, UserStatus } from '@edu/contracts';
+import type { Language, UserRole, UserStatus, Theme } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { Office } from './office.entity';
 import { Role } from './role.entity';
@@ -83,6 +83,10 @@ export class User extends TimestampedOrgOwnedEntity {
    */
   @Column({ type: 'varchar', length: 2, nullable: true })
   language: Language | null;
+
+  /** Light or dark, chosen from the header switch. `null` = never chosen, shown light. */
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  theme: Theme | null;
 
   /**
    * Bumping this invalidates every already-issued access token for this user.

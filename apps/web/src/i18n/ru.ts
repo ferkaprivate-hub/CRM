@@ -65,7 +65,8 @@ export const ru: Dictionary = {
     noSubjectsConfigured: 'Предметы не добавлены. Добавьте их в разделе Настройки → Предметы.',
     language: 'Язык',
     theme: 'Тёмная тема',
-    themeSoon: 'Тёмная тема — скоро',
+    themeToDark: 'Включить тёмную тему',
+    themeToLight: 'Включить светлую тему',
   },
 
   status: {

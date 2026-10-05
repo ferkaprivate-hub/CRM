@@ -277,7 +277,7 @@ export function Layout({ children }: SidebarProps) {
       </aside>
 
       {/* Mobile overlay */}
-      {mobileOpen && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setMobileOpen(false)} />}
 
       <ProfileEditor open={profileOpen} onClose={() => setProfileOpen(false)} />
 

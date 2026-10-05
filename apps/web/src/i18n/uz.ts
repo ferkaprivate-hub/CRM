@@ -68,7 +68,8 @@ export const uz: Dictionary = {
     noSubjectsConfigured: 'Fanlar qo‘shilmagan. Ularni Sozlamalar → Fanlar bo‘limida qo‘shing.',
     language: 'Til',
     theme: 'Tungi rejim',
-    themeSoon: 'Tungi rejim — tez orada',
+    themeToDark: 'Tungi rejimga o‘tish',
+    themeToLight: 'Kunduzgi rejimga o‘tish',
   },
 
   status: {

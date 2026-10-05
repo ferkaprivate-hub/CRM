@@ -10,7 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
-import type { ActorType, AdminRole, Grants, Language, OrgType, UserRole } from '@edu/contracts';
+import type { ActorType, AdminRole, Grants, Language, OrgType, Theme, UserRole } from '@edu/contracts';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { Admin, AdminRole as AdminRoleEntity, Organization, User } from '../../database/entities';
@@ -304,6 +304,7 @@ export class AuthService {
       mustChangePassword: boolean;
       avatarImageId: string | null;
       language: Language | null;
+      theme: Theme | null;
     };
   } | null> {
     if (actorType === 'user') {
@@ -336,6 +337,7 @@ export class AuthService {
           mustChangePassword: user.mustChangePassword,
           avatarImageId: user.avatarImageId,
           language: user.language,
+          theme: user.theme,
         },
       };
     }
@@ -367,6 +369,7 @@ export class AuthService {
         mustChangePassword: false,
         avatarImageId: admin.avatarImageId,
         language: admin.language,
+        theme: admin.theme,
       },
     };
   }

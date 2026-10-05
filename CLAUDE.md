@@ -211,6 +211,20 @@ The language comes from the account (`users.language` / `admins.language`, `null
 switching while signed in PATCHes `/auth/me`. `http.ts` sends the on-screen
 language as `Accept-Language`.
 
+**Dark mode is a palette swap, not `dark:` classes.** `tailwind.config.js` makes
+`slate-*`, `bg-white` and the *tints* of each accent (`bg-*-50/100/200`,
+`text-*-600…900`, `border-*-100/200/300`) CSS variables, and `<html class="dark">`
+swaps their values — slate turns over, `bg-white` becomes a dark surface, tints go
+deep with light text. So write screens in ordinary light colours and they follow;
+`text-white` on a coloured button stays white, and the strong accent shades are
+untouched. Something that must stay dark in *both* themes (the camera picture, a
+modal's backdrop) uses `black` or `neutral`, which are not swapped; a new accent
+family must be added to `ACCENTS` in the config. Print always uses the light
+values. The theme is light until chosen, kept in `lib/theme.ts` (a tiny store,
+applied before the first render), remembered in `localStorage` for signed-out
+pages and on the account (`users.theme` / `admins.theme`) like the language — the
+account's choice wins when a session resolves.
+
 All display formatting goes through `lib/format.ts`. Uzbek month names and digit
 grouping are written out by hand: Chrome ships ICU without Uzbek data, and `Intl`
 silently renders "2026 M09" and "2,110,000". (Node has full ICU, so the API can
