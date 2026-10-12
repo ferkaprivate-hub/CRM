@@ -42,6 +42,11 @@ export const qk = {
     all: ['tasks'] as const,
     list: (filters: Record<string, unknown>) => ['tasks', 'list', filters] as const,
   },
+  contracts: {
+    all: ['contracts'] as const,
+    templates: ['contracts', 'templates'] as const,
+    student: (studentId: string) => ['contracts', 'student', studentId] as const,
+  },
   roles: {
     all: ['roles'] as const,
     list: ['roles', 'list'] as const,
@@ -175,6 +180,9 @@ export const FINANCE_KEYS = [
  * lists: a transfer changes a student's status, a teacher login changes the
  * teachers table.
  */
+/** A contract on a student also shows in that student's activity log. */
+export const CONTRACT_KEYS = [qk.contracts.all, qk.students.all];
+
 /**
  * A role edit changes what people see, including the signed-in person's own
  * menus — so the session is refreshed too, and Staff lists show the new names.

@@ -2,6 +2,7 @@ import type {
   AdminMemberDto,
   CameraLiveDto,
   CameraTestResultDto,
+  ContractTemplateDto,
   CourseDto,
   DebtorRowDto,
   DiscountDto,
@@ -25,6 +26,7 @@ import type {
   TaskDto,
   SettingsDto,
   StudentDiscountDto,
+  StudentContractDto,
   StudentDto,
   TeacherDto,
   UserDto,
@@ -147,6 +149,32 @@ export const crmApi = {
     http.patch<AdminMemberDto>(`/crm/team/${id}/role`, { roleId }),
   resetMemberPassword: (id: string) =>
     http.post<{ tempPassword: string }>(`/crm/team/${id}/reset-password`),
+};
+
+/** Contract templates (the Contracts menu) and the contracts made for students. */
+export const contractsApi = {
+  templates: () => http.get<ContractTemplateDto[]>('/contract-templates'),
+  upload: (file: File, name?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (name) form.append('name', name);
+    return http.upload<ContractTemplateDto>('/contract-templates', form);
+  },
+  rename: (id: string, name: string) => http.patch<ContractTemplateDto>(`/contract-templates/${id}`, { name }),
+  replaceFile: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return http.upload<ContractTemplateDto>(`/contract-templates/${id}/file`, form);
+  },
+  removeTemplate: (id: string) => http.delete<void>(`/contract-templates/${id}`),
+  templateFile: (id: string) => http.download(`/contract-templates/${id}/file`),
+  sample: () => http.download('/contract-templates/sample'),
+
+  forStudent: (studentId: string) => http.get<StudentContractDto[]>(`/students/${studentId}/contracts`),
+  make: (studentId: string, templateId: string) =>
+    http.post<StudentContractDto>(`/students/${studentId}/contracts`, { templateId }),
+  download: (id: string, format: 'pdf' | 'docx') => http.download(`/student-contracts/${id}/download?format=${format}`),
+  remove: (id: string) => http.delete<void>(`/student-contracts/${id}`),
 };
 
 /** An organization's roles. Shaping them is the director's alone. */

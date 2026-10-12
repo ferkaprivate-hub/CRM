@@ -21,7 +21,8 @@
 export const ORG_PERMISSION_CATALOG = {
   dashboard: [],
   tasks: ['create', 'update', 'delete', 'viewAll'],
-  students: ['create', 'update', 'delete', 'tabel'],
+  students: ['create', 'update', 'delete', 'tabel', 'contracts'],
+  contracts: ['create', 'update', 'delete'],
   teachers: ['create', 'update', 'delete', 'accounts'],
   staff: ['create', 'update', 'delete'],
   groups: ['create', 'update', 'delete', 'enroll'],

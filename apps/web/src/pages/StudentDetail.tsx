@@ -6,7 +6,7 @@ import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -21,6 +21,7 @@ import {
   StudentAttendanceTab,
 } from '@/pages/school/StudentSchoolPanel';
 import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/components/StudentTasks';
+import { StudentContractButton, StudentContractList } from '@/components/StudentContracts';
 import { useCan } from '@/lib/permissions';
 
 interface StudentDetailProps {
@@ -51,7 +52,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const refresh = useRefresh(FINANCE_KEYS);
 
   const [tab, setTab] = useState<
-    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'history' | 'schoolGrades' | 'attendance'
+    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'contracts' | 'history' | 'schoolGrades' | 'attendance'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -257,6 +258,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
         ]
       : []),
+    { key: 'contracts' as const, label: t.studentContracts.tab, icon: <FileSignature size={16} /> },
     { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
     // Next to the activity log, because both answer "what happened here".
     ...(can('tasks.view') ? [{ key: 'tasks' as const, label: t.tasks.historyTab, icon: <ClipboardList size={16} /> }] : []),
@@ -286,6 +288,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <StudentContractButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} guardianName={student.guardianName ?? null} />
             <StudentTaskButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
             {isSchool && (
               <SchoolStudentActions studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
@@ -575,6 +578,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       )}
 
       {tab === 'tasks' && <StudentTaskHistory studentId={studentId} />}
+      {tab === 'contracts' && <StudentContractList studentId={studentId} />}
 
       {/* Add to group modal */}
       <Modal open={addGroupOpen} onClose={() => setAddGroupOpen(false)} title={t.studentDetail.addToGroup} size="sm">

@@ -27,6 +27,7 @@ const PAGES: { path: string; perm: OrgPermission; school?: boolean; teacherAccou
   { path: '/teachers', perm: 'teachers.view' },
   { path: '/staff', perm: 'staff.view' },
   { path: '/groups', perm: 'groups.view' },
+  { path: '/contracts', perm: 'contracts.view' },
   { path: '/cameras', perm: 'cameras.view' },
   { path: '/finance/payments', perm: 'payments.view' },
   { path: '/finance/debtors', perm: 'debtors.view' },

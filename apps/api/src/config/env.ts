@@ -100,6 +100,9 @@ export const envSchema = z
      * the rooms screen reports instead of failing.
      */
     CAMERA_GATEWAY_URL: optionalString,
+    // Gotenberg, which turns a filled-in Word contract into PDF. Absent, contracts
+    // are still made and download as Word; only the PDF is unavailable.
+    DOCUMENT_CONVERTER_URL: optionalString,
   })
   .superRefine(
     allOrNone('Cloudflare R2', [

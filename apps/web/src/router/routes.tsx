@@ -20,6 +20,7 @@ import { Settings } from '@/pages/Settings';
 import { Setup } from '@/pages/Setup';
 import { Staff } from '@/pages/Staff';
 import { Tasks } from '@/pages/Tasks';
+import { Contracts } from '@/pages/Contracts';
 import { Students } from '@/pages/Students';
 import { Teachers } from '@/pages/Teachers';
 import { useI18n } from '@/i18n';
@@ -173,6 +174,7 @@ export const router = createBrowserRouter([
           { path: '/groups/:id', element: <RequirePermission any={['groups.view']}><Courses /></RequirePermission> },
           { path: '/cameras', element: <RequirePermission any={['cameras.view']}><Cameras /></RequirePermission> },
           { path: '/tasks', element: <RequirePermission any={['tasks.view']}><Tasks /></RequirePermission> },
+          { path: '/contracts', element: <RequirePermission any={['contracts.view']}><Contracts /></RequirePermission> },
           { path: '/finance/payments', element: <RequirePermission any={['payments.view']}><Payments /></RequirePermission> },
           { path: '/finance/debtors', element: <RequirePermission any={['debtors.view']}><Debtors /></RequirePermission> },
           { path: '/finance/expenses', element: <RequirePermission any={['expenses.view']}><Expenses /></RequirePermission> },

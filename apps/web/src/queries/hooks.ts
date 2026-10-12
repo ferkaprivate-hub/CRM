@@ -10,6 +10,7 @@ import {
   activityApi,
   adminApi,
   camerasApi,
+  contractsApi,
   coursesApi,
   crmApi,
   platformRolesApi,
@@ -200,6 +201,16 @@ export const useLead = (id: string | null) =>
 
 export const useTeam = (enabled = true) =>
   useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });
+
+export const useContractTemplates = (enabled = true) =>
+  useQuery({ queryKey: qk.contracts.templates, queryFn: () => contractsApi.templates(), enabled, staleTime: 30_000 });
+
+export const useStudentContracts = (studentId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: qk.contracts.student(studentId ?? ''),
+    queryFn: () => contractsApi.forStudent(studentId!),
+    enabled: enabled && Boolean(studentId),
+  });
 
 export const useRoles = (enabled = true) =>
   useQuery({ queryKey: qk.roles.list, queryFn: () => rolesApi.list(), enabled, staleTime: 30_000 });

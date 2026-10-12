@@ -862,6 +862,42 @@ export const MESSAGES = {
   },
 
   // ── SMS ──────────────────────────────────────────────────────────────────
+  // ── Contracts ──────────────────────────────────────────────────────────────
+  'notFound.contractTemplate': {
+    en: 'Contract template not found.',
+    uz: 'Shartnoma shabloni topilmadi.',
+    ru: 'Шаблон договора не найден.',
+  },
+  'notFound.contract': {
+    en: 'Contract not found.',
+    uz: 'Shartnoma topilmadi.',
+    ru: 'Договор не найден.',
+  },
+  'contract.noFile': {
+    en: 'Choose a Word (.docx) file to upload.',
+    uz: 'Yuklash uchun Word (.docx) faylni tanlang.',
+    ru: 'Выберите файл Word (.docx) для загрузки.',
+  },
+  'contract.notDocx': {
+    en: 'The template must be a Word file in .docx format. An older .doc can be saved as .docx from Word.',
+    uz: 'Shablon .docx formatidagi Word fayl bo‘lishi kerak. Eski .doc faylni Word’da .docx qilib saqlash mumkin.',
+    ru: 'Шаблон должен быть файлом Word в формате .docx. Старый .doc можно сохранить как .docx в Word.',
+  },
+  'contract.tooBig': {
+    en: 'The template is larger than 5 MB.',
+    uz: 'Shablon 5 MB dan katta.',
+    ru: 'Шаблон больше 5 МБ.',
+  },
+  'contract.badTemplate': {
+    en: 'The template has a placeholder written wrongly ({detail}). Check that every {placeholder} has both braces.',
+    uz: 'Shablonda belgi noto‘g‘ri yozilgan ({detail}). Har bir {belgi} ikkala qavs bilan yozilganini tekshiring.',
+    ru: 'В шаблоне неправильно записана метка ({detail}). Проверьте, что у каждой {метки} есть обе скобки.',
+  },
+  'contract.pdfUnavailable': {
+    en: 'The PDF cannot be made right now. Download the Word file instead, or try again in a minute.',
+    uz: 'Hozir PDF yaratib bo‘lmadi. Word faylni yuklab oling yoki birozdan keyin qayta urinib ko‘ring.',
+    ru: 'Сейчас не удаётся создать PDF. Скачайте файл Word или попробуйте через минуту.',
+  },
   // ── Roles and permissions ──────────────────────────────────────────────────
   'auth.permissionDenied': {
     en: 'Your role does not allow this.',

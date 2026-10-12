@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
+import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, FileSignature, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
@@ -18,7 +18,7 @@ export type PageKey =
   | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras' | '/tasks'
   | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
   | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
-  | '/school/journal' | '/school/monitoring' | '/permissions';
+  | '/school/journal' | '/school/monitoring' | '/permissions' | '/contracts';
 
 interface SidebarProps {
   children: ReactNode;
@@ -188,6 +188,7 @@ export function Layout({ children }: SidebarProps) {
             {can('teachers.view') && <NavButton active={current.startsWith('/teachers')} onClick={() => handleNav('/teachers')} icon={<UserCog size={20} />} label={t.nav.teachers} collapsed={desktopCollapsed} />}
             {can('staff.view') && <NavButton active={current.startsWith('/staff')} onClick={() => handleNav('/staff')} icon={<StaffIcon size={20} />} label={t.nav.staff} collapsed={desktopCollapsed} />}
             {can('groups.view') && <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label={t.nav.groups} collapsed={desktopCollapsed} />}
+            {can('contracts.view') && <NavButton active={current.startsWith('/contracts')} onClick={() => handleNav('/contracts')} icon={<FileSignature size={20} />} label={t.nav.contracts} collapsed={desktopCollapsed} />}
             {can('cameras.view') && <NavButton active={current.startsWith('/cameras')} onClick={() => handleNav('/cameras')} icon={<Video size={20} />} label={t.nav.cameras} collapsed={desktopCollapsed} />}
 
             {visibleFinance.length > 0 && (

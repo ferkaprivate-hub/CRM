@@ -41,5 +41,19 @@ services:
     ports:
       - '127.0.0.1:1984:1984'
 
+  # Turns a filled-in Word contract into PDF (Gotenberg = LibreOffice behind an
+  # HTTP API). Loopback only, for the same reason as the camera gateway: in
+  # development the API runs on the host.
+  converter:
+    image: gotenberg/gotenberg:8
+    container_name: edu_crm_converter
+    restart: unless-stopped
+    command:
+      - 'gotenberg'
+      - '--chromium-disable-routes=true'
+      - '--log-level=warn'
+    ports:
+      - '127.0.0.1:3005:3000'
+
 volumes:
   db_data:

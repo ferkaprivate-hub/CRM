@@ -25,6 +25,7 @@ import { CamerasModule } from './modules/cameras/cameras.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { ContractsModule } from './modules/contracts/contracts.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DebtorsModule } from './modules/debtors/debtors.module';
 import { FinanceModule } from './modules/finance/finance.module';
@@ -68,6 +69,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     TasksModule,
     CrmModule,
     RolesModule,
+    ContractsModule,
     EnrollmentsModule,
     DiscountsModule,
     ExpensesModule,

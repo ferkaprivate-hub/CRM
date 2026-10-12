@@ -459,6 +459,34 @@ same three from `modules/roles/default-roles.ts`. Their `code` lets the
 interface translate the name until the director renames it. Existing CRM
 members got "CRM member" (`crm.view`, `crm.update`, `crm.comment`).
 
+## Contracts
+
+**A template is the organization's own Word file** with placeholders in single
+braces — `{studentfullname}`, `{parentfullname}` (the list is
+`CONTRACT_PLACEHOLDERS` in `@edu/contracts/documents.ts`; a new one is an entry
+there plus its value in `ContractsService.valuesFor`). docxtemplater fills them
+even when Word has split one across formatting runs. An upload is checked when it
+arrives — a real .docx, under 5 MB, every brace closed — and refused with
+docxtemplater's own explanation. A placeholder the system does not know is left
+visible as written in the contract, never silently blanked, and the Contracts
+screen lists such placeholders on the template. The "download sample" button
+builds a small .docx in code (`sampleTemplate`), in the reader's language.
+
+**A student contract keeps its own filled-in file** (`student_contracts.docx`,
+and `pdf`), plus the values used and the template's name. Nothing is re-rendered
+later, so editing or deleting the template never changes a contract already
+signed. Files live in Postgres (`bytea`, `select: false`) rather than object
+storage: they are small and tenant-owned, so RLS guards them like any other row.
+`pdf_ready` is a generated column, so lists know without loading the file.
+
+**PDF comes from Gotenberg** (LibreOffice behind HTTP), the `converter` container
+on the internal network with no published port, like the camera gateway;
+`DOCUMENT_CONVERTER_URL` is in compose. The PDF is attempted when the contract is
+made; if the converter is down the contract is still made, downloads as Word, and
+the PDF is made and kept on its first download. Permissions: the Contracts menu
+(`contracts.*`) manages templates; `students.contracts` makes and deletes them on
+a student; anyone who can see the student can download.
+
 ## Sales CRM (platform dashboard)
 
 The platform's own pipeline for people who answered an Instagram advert: the

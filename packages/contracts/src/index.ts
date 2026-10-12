@@ -9,3 +9,4 @@ export * from './rooms';
 export * from './tasks';
 export * from './crm';
 export * from './permissions';
+export * from './documents';
