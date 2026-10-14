@@ -2,6 +2,7 @@ import type {
   AdminMemberDto,
   CameraLiveDto,
   CameraTestResultDto,
+  ContractOptionDto,
   ContractTemplateDto,
   CourseDto,
   DebtorRowDto,
@@ -154,13 +155,16 @@ export const crmApi = {
 /** Contract templates (the Contracts menu) and the contracts made for students. */
 export const contractsApi = {
   templates: () => http.get<ContractTemplateDto[]>('/contract-templates'),
-  upload: (file: File, name?: string) => {
+  /** A ready-made contract: its file, title, and the class + subject (school) or subject (centre) it is for. */
+  upload: (file: File, fields: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) => {
     const form = new FormData();
     form.append('file', file);
-    if (name) form.append('name', name);
+    for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value);
     return http.upload<ContractTemplateDto>('/contract-templates', form);
   },
-  rename: (id: string, name: string) => http.patch<ContractTemplateDto>(`/contract-templates/${id}`, { name }),
+  update: (id: string, body: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) =>
+    http.patch<ContractTemplateDto>(`/contract-templates/${id}`, body),
+  options: (studentId: string) => http.get<ContractOptionDto[]>(`/students/${studentId}/contract-options`),
   replaceFile: (id: string, file: File) => {
     const form = new FormData();
     form.append('file', file);

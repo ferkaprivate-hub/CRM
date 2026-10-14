@@ -893,6 +893,16 @@ export const MESSAGES = {
     uz: 'Shablonda belgi noto‘g‘ri yozilgan ({detail}). Har bir {belgi} ikkala qavs bilan yozilganini tekshiring.',
     ru: 'В шаблоне неправильно записана метка ({detail}). Проверьте, что у каждой {метки} есть обе скобки.',
   },
+  'contract.classSubjectRequired': {
+    en: 'Choose the class and the subject this contract is for.',
+    uz: 'Shartnoma qaysi sinf va fan uchun ekanini tanlang.',
+    ru: 'Выберите класс и предмет, для которых этот договор.',
+  },
+  'contract.subjectRequired': {
+    en: 'Choose the subject this contract is for.',
+    uz: 'Shartnoma qaysi fan uchun ekanini tanlang.',
+    ru: 'Выберите предмет, для которого этот договор.',
+  },
   'contract.pdfUnavailable': {
     en: 'The PDF cannot be made right now. Download the Word file instead, or try again in a minute.',
     uz: 'Hozir PDF yaratib bo‘lmadi. Word faylni yuklab oling yoki birozdan keyin qayta urinib ko‘ring.',

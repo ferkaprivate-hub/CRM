@@ -1,6 +1,8 @@
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import { OrgOwnedEntity, TimestampedOrgOwnedEntity } from './base.entity';
+import { SchoolClass } from './school-class.entity';
 import { Student } from './student.entity';
+import { Subject } from './subject.entity';
 import { User } from './user.entity';
 
 /**
@@ -20,6 +22,26 @@ export class ContractTemplate extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'bytea', select: false })
   content: Buffer;
+
+  /** Schools: the specific class this contract is for. */
+  @Column({ type: 'uuid', nullable: true })
+  classId: string | null;
+
+  @ManyToOne(() => SchoolClass, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'class_id' })
+  schoolClass: SchoolClass | null;
+
+  /** Schools: one of the school's subjects. */
+  @Column({ type: 'uuid', nullable: true })
+  subjectId: string | null;
+
+  @ManyToOne(() => Subject, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'subject_id' })
+  subject: Subject | null;
+
+  /** Course centres: a subject from the centre's settings list. */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  subjectName: string | null;
 
   /** Every placeholder found in the file when it was uploaded. */
   @Column({ type: 'text', array: true, default: () => "'{}'" })
@@ -52,6 +74,13 @@ export class StudentContract extends OrgOwnedEntity {
 
   @Column({ type: 'varchar', length: 200 })
   templateName: string;
+
+  /** The class and subject as they were named when the contract was made. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  className: string | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  subjectName: string | null;
 
   @Column({ type: 'jsonb', default: () => "'{}'" })
   fieldValues: Record<string, string>;

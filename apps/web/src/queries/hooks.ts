@@ -205,6 +205,13 @@ export const useTeam = (enabled = true) =>
 export const useContractTemplates = (enabled = true) =>
   useQuery({ queryKey: qk.contracts.templates, queryFn: () => contractsApi.templates(), enabled, staleTime: 30_000 });
 
+export const useContractOptions = (studentId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: [...qk.contracts.all, 'options', studentId ?? ''] as const,
+    queryFn: () => contractsApi.options(studentId!),
+    enabled: enabled && Boolean(studentId),
+  });
+
 export const useStudentContracts = (studentId: string | null, enabled = true) =>
   useQuery({
     queryKey: qk.contracts.student(studentId ?? ''),

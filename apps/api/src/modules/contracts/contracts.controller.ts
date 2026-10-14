@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
+import { Transform } from 'class-transformer';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { isLanguage, type StudentContractDto } from '@edu/contracts';
 import { AuditLog } from '../../common/audit/audit.decorator';
@@ -12,14 +13,38 @@ import { msg } from '../../common/i18n';
 import { ContractsService } from './contracts.service';
 import { sampleTemplate } from './docx';
 
+/** Multipart fields arrive as strings; an empty one means "not given". */
+const blankToUndefined = ({ value }: { value: unknown }) => (value === '' ? undefined : value);
+
 class UploadTemplateDto {
   @IsOptional() @IsString() @MaxLength(200)
   name?: string;
+
+  /** Schools: the specific class. */
+  @IsOptional() @Transform(blankToUndefined) @IsUUID()
+  classId?: string;
+
+  /** Schools: one of the school's subjects. */
+  @IsOptional() @Transform(blankToUndefined) @IsUUID()
+  subjectId?: string;
+
+  /** Course centres: a subject from the centre's list. */
+  @IsOptional() @IsString() @MaxLength(200)
+  subjectName?: string;
 }
 
-class RenameTemplateDto {
-  @IsString() @MinLength(1) @MaxLength(200)
-  name: string;
+class UpdateTemplateDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(200)
+  name?: string;
+
+  @IsOptional() @IsUUID()
+  classId?: string;
+
+  @IsOptional() @IsUUID()
+  subjectId?: string;
+
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(200)
+  subjectName?: string;
 }
 
 class CreateContractDto {
@@ -81,13 +106,13 @@ export class ContractsController {
   @UseInterceptors(upload)
   create(@UploadedFile() file: Express.Multer.File | undefined, @Body() dto: UploadTemplateDto) {
     if (!file) throw new BadRequestException(msg('contract.noFile'));
-    return this.contracts.uploadTemplate(file, dto.name);
+    return this.contracts.uploadTemplate(file, dto);
   }
 
   @Patch('contract-templates/:id')
   @Permission('contracts.update')
-  rename(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RenameTemplateDto) {
-    return this.contracts.renameTemplate(id, dto.name);
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTemplateDto) {
+    return this.contracts.updateTemplate(id, dto);
   }
 
   @Post('contract-templates/:id/file')
@@ -118,6 +143,13 @@ export class ContractsController {
   @Permission('students.view')
   forStudent(@Param('id', ParseUUIDPipe) id: string) {
     return this.contracts.listForStudent(id);
+  }
+
+  /** The ready-made contracts for this student: matching ones first. */
+  @Get('students/:id/contract-options')
+  @Permission('students.contracts')
+  options(@Param('id', ParseUUIDPipe) id: string) {
+    return this.contracts.optionsForStudent(id);
   }
 
   @Post('students/:id/contracts')

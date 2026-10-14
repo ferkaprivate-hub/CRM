@@ -472,8 +472,18 @@ visible as written in the contract, never silently blanked, and the Contracts
 screen lists such placeholders on the template. The "download sample" button
 builds a small .docx in code (`sampleTemplate`), in the reader's language.
 
+**A template is a ready-made contract for a class and subject**: a title, its own
+Word file, and — in a private school — a specific class (`class_id`, 2-A of one
+year) and a school subject (`subject_id`), or — in a course centre, which has no
+classes — a subject from its settings list (`subject_name`, text). Both links are
+SET NULL, so deleting a class leaves the contract unmatched rather than gone.
+`GET /students/:id/contract-options` returns every ready-made contract with
+`matches` (the student's open class, or one of a centre student's subjects) and
+matching ones first; the dialog adds a title search. Nothing is hidden, so a
+student between classes can still be given any contract.
+
 **A student contract keeps its own filled-in file** (`student_contracts.docx`,
-and `pdf`), plus the values used and the template's name. Nothing is re-rendered
+and `pdf`), plus the values used and the template's title, class and subject names. Nothing is re-rendered
 later, so editing or deleting the template never changes a contract already
 signed. Files live in Postgres (`bytea`, `select: false`) rather than object
 storage: they are small and tenant-owned, so RLS guards them like any other row.

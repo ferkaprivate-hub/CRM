@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 import {
   CONTRACT_PLACEHOLDERS,
+  type ContractOptionDto,
   type ContractPlaceholder,
   type ContractTemplateDto,
   type StudentContractDto,
@@ -8,7 +10,14 @@ import {
 import { msg } from '../../common/i18n';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
-import { ContractTemplate, Student, StudentContract } from '../../database/entities';
+import {
+  ContractTemplate,
+  SchoolClass,
+  Student,
+  StudentClassHistory,
+  StudentContract,
+  Subject,
+} from '../../database/entities';
 import { ConverterService } from './converter.service';
 import { fillTemplate, inspectTemplate } from './docx';
 
@@ -24,6 +33,9 @@ export class ContractsService {
   private readonly templates: TenantRepository<ContractTemplate>;
   private readonly contracts: TenantRepository<StudentContract>;
   private readonly students: TenantRepository<Student>;
+  private readonly classes: TenantRepository<SchoolClass>;
+  private readonly subjects: TenantRepository<Subject>;
+  private readonly classHistory: TenantRepository<StudentClassHistory>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -33,12 +45,56 @@ export class ContractsService {
     this.templates = repos.forEntity(ContractTemplate);
     this.contracts = repos.forEntity(StudentContract);
     this.students = repos.forEntity(Student);
+    this.classes = repos.forEntity(SchoolClass);
+    this.subjects = repos.forEntity(Subject);
+    this.classHistory = repos.forEntity(StudentClassHistory);
+  }
+
+  private get isSchool(): boolean {
+    return this.tenant.orgType === 'private_school';
+  }
+
+  /** "2-A · 2026–2027": the class and the year it belongs to, since 2-A recurs every year. */
+  private classLabel(c: SchoolClass | null | undefined): string | null {
+    if (!c) return null;
+    const name = `${c.gradeLevel}-${c.section}`;
+    return c.academicYear?.name ? `${name} · ${c.academicYear.name}` : name;
+  }
+
+  /** Relations a template needs to describe itself. */
+  private readonly templateRelations = {
+    uploadedBy: true,
+    schoolClass: { academicYear: true },
+    subject: true,
+  } as const;
+
+  /**
+   * What a ready-made contract is for, checked against the kind of
+   * organization: a school names a class and one of its subjects, a course
+   * centre a subject from its own list. The class and subject must exist in
+   * this organization — the tenant repository is the lookup.
+   */
+  private async target(input: { classId?: string | null; subjectId?: string | null; subjectName?: string | null }) {
+    if (this.isSchool) {
+      if (!input.classId || !input.subjectId) throw new BadRequestException(msg('contract.classSubjectRequired'));
+      if (!(await this.classes.findOneById(input.classId))) throw new NotFoundException(msg('notFound.schoolClass'));
+      if (!(await this.subjects.findOneById(input.subjectId))) throw new NotFoundException(msg('notFound.subject'));
+      return { classId: input.classId, subjectId: input.subjectId, subjectName: null };
+    }
+    const subjectName = input.subjectName?.trim();
+    if (!subjectName) throw new BadRequestException(msg('contract.subjectRequired'));
+    return { classId: null, subjectId: null, subjectName };
   }
 
   private toTemplateDto(t: ContractTemplate): ContractTemplateDto {
     return {
       id: t.id,
       name: t.name,
+      classId: t.classId,
+      academicYearId: t.schoolClass?.academicYearId ?? null,
+      className: this.classLabel(t.schoolClass),
+      subjectId: t.subjectId,
+      subjectName: t.subject?.name ?? t.subjectName,
       fileName: t.fileName,
       size: t.size,
       unknownPlaceholders: (t.placeholders ?? []).filter((p) => !(CONTRACT_PLACEHOLDERS as readonly string[]).includes(p)),
@@ -54,6 +110,8 @@ export class ContractsService {
       studentId: c.studentId,
       templateId: c.templateId,
       templateName: c.templateName,
+      className: c.className,
+      subjectName: c.subjectName,
       values: c.fieldValues ?? {},
       hasPdf: c.pdfReady,
       createdByName: c.createdBy?.fullName ?? null,
@@ -64,22 +122,54 @@ export class ContractsService {
   // ── Templates ───────────────────────────────────────────────────────────
 
   async listTemplates(): Promise<ContractTemplateDto[]> {
-    const rows = await this.templates.find({ relations: { uploadedBy: true }, order: { name: 'ASC' } });
+    const rows = await this.templates.find({ relations: this.templateRelations, order: { name: 'ASC' } });
     return rows.map((t) => this.toTemplateDto(t));
   }
 
+  /**
+   * The ready-made contracts as offered on one student: those for the
+   * student's class (a school) or one of their subjects (a course centre)
+   * first, then every other one, each half by title. Nothing is hidden — a
+   * student between classes, or a contract filed under the wrong subject, is
+   * still one click away.
+   */
+  async optionsForStudent(studentId: string): Promise<ContractOptionDto[]> {
+    const student = await this.students.findOneById(studentId);
+    if (!student) throw new NotFoundException(msg('notFound.student'));
+    const all = await this.listTemplates();
+
+    let matches: (t: ContractTemplateDto) => boolean;
+    if (this.isSchool) {
+      const open = await this.classHistory.find({ where: { studentId, endDate: IsNull() } });
+      const classIds = new Set(open.map((h) => h.classId));
+      matches = (t) => Boolean(t.classId && classIds.has(t.classId));
+    } else {
+      const mine = new Set((student.subjects ?? []).map((x) => x.trim().toLowerCase()));
+      matches = (t) => Boolean(t.subjectName && mine.has(t.subjectName.trim().toLowerCase()));
+    }
+
+    return all
+      .map((t) => ({ ...t, matches: matches(t) }))
+      .sort((a, b) => Number(b.matches) - Number(a.matches) || a.name.localeCompare(b.name));
+  }
+
   private async template(id: string): Promise<ContractTemplate> {
-    const t = await this.templates.findOne({ where: { id }, relations: { uploadedBy: true } });
+    const t = await this.templates.findOne({ where: { id }, relations: this.templateRelations });
     if (!t) throw new NotFoundException(msg('notFound.contractTemplate'));
     return t;
   }
 
-  async uploadTemplate(file: { buffer: Buffer; originalname: string }, name?: string): Promise<ContractTemplateDto> {
+  async uploadTemplate(
+    file: { buffer: Buffer; originalname: string },
+    input: { name?: string; classId?: string; subjectId?: string; subjectName?: string },
+  ): Promise<ContractTemplateDto> {
+    const target = await this.target(input);
     const fileName = decodeName(file.originalname);
     const placeholders = inspectTemplate(file.buffer, fileName);
     const saved = await this.templates.save(
       this.templates.create({
-        name: name?.trim() || fileName.replace(/\.docx$/i, ''),
+        ...target,
+        name: input.name?.trim() || fileName.replace(/\.docx$/i, ''),
         fileName,
         size: file.buffer.length,
         content: file.buffer,
@@ -90,9 +180,26 @@ export class ContractsService {
     return this.toTemplateDto(await this.template(saved.id));
   }
 
-  async renameTemplate(id: string, name: string): Promise<ContractTemplateDto> {
-    await this.template(id);
-    await this.templates.update(id, { name: name.trim() });
+  /** Title, class and subject. The file is replaced separately. */
+  async updateTemplate(
+    id: string,
+    input: { name?: string; classId?: string; subjectId?: string; subjectName?: string },
+  ): Promise<ContractTemplateDto> {
+    const current = await this.template(id);
+    const touchesTarget = input.classId !== undefined || input.subjectId !== undefined || input.subjectName !== undefined;
+    const patch: Partial<ContractTemplate> = {};
+    if (input.name !== undefined) patch.name = input.name.trim();
+    if (touchesTarget) {
+      Object.assign(
+        patch,
+        await this.target({
+          classId: input.classId ?? current.classId,
+          subjectId: input.subjectId ?? current.subjectId,
+          subjectName: input.subjectName ?? current.subjectName,
+        }),
+      );
+    }
+    if (Object.keys(patch).length > 0) await this.templates.update(id, patch);
     return this.toTemplateDto(await this.template(id));
   }
 
@@ -161,11 +268,14 @@ export class ContractsService {
     const docx = fillTemplate(buffer, values);
     const pdf = await this.converter.toPdf(docx);
 
+    const described = this.toTemplateDto(template);
     const saved = await this.contracts.save(
       this.contracts.create({
         studentId,
         templateId,
         templateName: template.name,
+        className: described.className,
+        subjectName: described.subjectName,
         fieldValues: values,
         docx,
         pdf,

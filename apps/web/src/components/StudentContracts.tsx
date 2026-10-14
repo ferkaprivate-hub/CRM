@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, FilePlus2, FileText, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, FilePlus2, FileText, Search, Trash2 } from 'lucide-react';
 import type { StudentContractDto } from '@edu/contracts';
 import { contractsApi } from '@/api/resources';
 import { ApiError, saveFile } from '@/api/http';
-import { Button, Modal, Select, Spinner } from '@/components/ui';
+import { Button, Modal, Spinner } from '@/components/ui';
+import { TargetLine } from '@/components/ContractTargetLine';
 import { useCan } from '@/lib/permissions';
 import { formatDateTime } from '@/lib/format';
-import { useContractTemplates, useRefresh, useStudentContracts } from '@/queries/hooks';
+import { useContractOptions, useRefresh, useStudentContracts } from '@/queries/hooks';
 import { CONTRACT_KEYS } from '@/queries/keys';
 import { useI18n } from '@/i18n';
 
@@ -41,9 +42,11 @@ function DownloadButtons({ contract }: { contract: StudentContractDto }) {
 }
 
 /**
- * "Add contract" on a student's profile: pick a template, see exactly what
- * will be written into it, make it, download it. Hidden without the
- * "Make contracts for students" permission.
+ * "Add contract" on a student's profile: pick one of the ready-made contracts
+ * — those for the student's class (or subject, in a course centre) are at the
+ * top, a search narrows the list by title — see exactly what will be written
+ * into it, make it, download it. Hidden without the "Make contracts for
+ * students" permission.
  */
 export function StudentContractButton({ studentId, studentName, guardianName }: StudentInfo) {
   const { t } = useI18n();
@@ -68,16 +71,20 @@ export function StudentContractButton({ studentId, studentName, guardianName }: 
 function MakeContract({ studentId, studentName, guardianName, onClose }: StudentInfo & { onClose: () => void }) {
   const { t } = useI18n();
   const refresh = useRefresh(CONTRACT_KEYS);
-  const { data: templates, isLoading } = useContractTemplates();
+  const { data: options, isLoading } = useContractOptions(studentId);
   const [templateId, setTemplateId] = useState('');
+  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<StudentContractDto | null>(null);
 
-  // With one template there is nothing to choose; preselect the first anyway.
+  // The best match is already at the top; start with it chosen.
   useEffect(() => {
-    if (!templateId && templates && templates.length > 0) setTemplateId(templates[0].id);
-  }, [templates, templateId]);
+    if (!templateId && options && options.length > 0) setTemplateId(options[0].id);
+  }, [options, templateId]);
+
+  const term = search.trim().toLowerCase();
+  const shown = (options ?? []).filter((o) => !term || o.name.toLowerCase().includes(term));
 
   const values = [
     { key: 'studentfullname', label: t.contracts.placeholders.studentfullname, value: studentName.trim() },
@@ -116,17 +123,52 @@ function MakeContract({ studentId, studentName, guardianName, onClose }: Student
     );
   }
 
-  if ((templates ?? []).length === 0) {
+  if ((options ?? []).length === 0) {
     return <p className="rounded-lg bg-amber-50 px-3 py-3 text-sm text-amber-800">{t.studentContracts.noTemplates}</p>;
   }
 
   return (
     <div className="space-y-4">
-      <Select label={t.studentContracts.template} value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-        {(templates ?? []).map((tpl) => (
-          <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
-        ))}
-      </Select>
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-slate-700">{t.studentContracts.template}</p>
+        <div className="relative mb-2">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t.studentContracts.search}
+            className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          />
+        </div>
+        <div role="radiogroup" className="max-h-64 space-y-1.5 overflow-y-auto">
+          {shown.length === 0 && (
+            <p className="rounded-lg border border-dashed border-slate-300 px-3 py-4 text-center text-sm text-slate-400">{t.studentContracts.noResults}</p>
+          )}
+          {shown.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={templateId === o.id}
+              onClick={() => setTemplateId(o.id)}
+              className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left transition ${
+                templateId === o.id ? 'border-sky-500 bg-sky-50' : 'border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <span className={`mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 ${templateId === o.id ? 'border-sky-600 bg-sky-600' : 'border-slate-300'}`} />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-slate-900">{o.name}</span>
+                  {o.matches && (
+                    <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">{t.studentContracts.matches}</span>
+                  )}
+                </span>
+                <TargetLine tpl={o} />
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div>
         <p className="mb-1.5 text-sm font-medium text-slate-700">{t.studentContracts.willFill}</p>
@@ -189,6 +231,7 @@ export function StudentContractList({ studentId }: { studentId: string }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-slate-900">{c.templateName}</p>
+            {(c.className || c.subjectName) && <TargetLine tpl={c} />}
             <p className="text-xs text-slate-500">
               {t.studentContracts.made(formatDateTime(c.createdAt))}
               {c.createdByName && ` · ${t.studentContracts.by(c.createdByName)}`}
