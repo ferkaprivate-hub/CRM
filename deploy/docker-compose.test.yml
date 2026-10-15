@@ -24,8 +24,8 @@ services:
       # Deterministik collation: ORDER BY hamma mashinada bir xil bo'lsin.
       POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C'
     command: [postgres, -c, timezone=UTC]
-    # Port ATAYLAB publish qilinmaydi. Hostda allaqachon boshqa Postgres bor,
-    # va bu bazaga faqat api konteyneri `internal` tarmoq orqali kiradi.
+    ports:
+      - '5436:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [internal]
