@@ -3,6 +3,7 @@ import { config as loadDotenv } from 'dotenv';
 import { hash } from '@node-rs/argon2';
 import { normalizePhone } from '@edu/core';
 import { AppDataSource } from '../data-source';
+import { defaultRoles } from '../../modules/roles/default-roles';
 import {
   Admin,
   Course,
@@ -11,6 +12,7 @@ import {
   Expense,
   Office,
   Organization,
+  Role,
   Settings,
   Student,
   Teacher,
@@ -97,6 +99,13 @@ async function main(): Promise<void> {
       ),
     );
 
+    // The same starting roles an approved organization gets; the first
+    // account is the director and holds none.
+    const roles = await ds.getRepository(Role).save(
+      defaultRoles(org.type).map((r) => ds.getRepository(Role).create({ ...r, organizationId })),
+    );
+    const staffRole = roles.find((r) => r.code === 'staff')!;
+
     await ds.getRepository(User).save(
       spec.staff.map((s, i) =>
         ds.getRepository(User).create({
@@ -105,6 +114,8 @@ async function main(): Promise<void> {
           fullName: s.fullName,
           position: s.position,
           role: i === 0 ? 'admin' : 'member',
+          isDirector: i === 0,
+          roleId: i === 0 ? null : staffRole.id,
           officeId: offices[0].id,
           passwordHash,
           status: 'active',

@@ -1,3 +1,4 @@
+import { Permission } from '../../common/decorators/access.decorator';
 import { Controller, Get, Query } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationQueryDto, paginate } from '../../common/dto/pagination.dto';
@@ -32,6 +33,7 @@ export class ActivityController {
   }
 
   @Get()
+  @Permission('students.view', 'groups.view')
   async list(@Query() query: ActivityQueryDto) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 25;

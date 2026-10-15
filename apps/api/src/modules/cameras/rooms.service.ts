@@ -4,7 +4,7 @@ import { ILike } from 'typeorm';
 import { escapeLike } from '../../common/dto/pagination.dto';
 import { CrudService } from '../../common/services/crud.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { CourseSession, Room } from '../../database/entities';
+import { CourseSession, Office, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import type { CreateRoomDto, UpdateRoomDto } from './dto/room.dto';
 
@@ -15,6 +15,7 @@ const SOURCE_SCHEME = /^(rtsp|rtsps|http|https):\/\/\S+$/i;
 @Injectable()
 export class RoomsService extends CrudService<Room> {
   private readonly sessions: TenantRepository<CourseSession>;
+  private readonly offices: TenantRepository<Office>;
 
   constructor(repos: TenantRepositoryFactory) {
     super(repos, Room, 'notFound.room', ['name', 'cameraNote'], ['name', 'createdAt'], {
@@ -22,6 +23,7 @@ export class RoomsService extends CrudService<Room> {
       dir: 'ASC',
     });
     this.sessions = repos.forEntity(CourseSession);
+    this.offices = repos.forEntity(Office);
   }
 
   protected override listRelations(): FindManyOptions<Room>['relations'] {
@@ -30,12 +32,14 @@ export class RoomsService extends CrudService<Room> {
 
   override async create(dto: CreateRoomDto): Promise<Room> {
     await this.assertNameFree(dto.name);
+    await this.assertOffice(dto.officeId);
     this.assertSource(dto.cameraUrl);
     return super.create({ ...dto, cameraUrl: dto.cameraUrl || null });
   }
 
   override async update(id: string, dto: UpdateRoomDto): Promise<Room> {
     if (dto.name) await this.assertNameFree(dto.name, id);
+    if (dto.officeId) await this.assertOffice(dto.officeId);
     this.assertSource(dto.cameraUrl);
 
     const patch = { ...dto };
@@ -69,6 +73,19 @@ export class RoomsService extends CrudService<Room> {
       select: { id: true, cameraUrl: true },
     });
     return room?.cameraUrl ?? null;
+  }
+
+  /**
+   * The branch has to exist and be this organization's.
+   *
+   * The composite foreign key would refuse another tenant's office anyway;
+   * this turns that into a sentence rather than a constraint violation, and
+   * catches an office id that is simply wrong.
+   */
+  private async assertOffice(officeId: string): Promise<void> {
+    if (!(await this.offices.exists({ id: officeId }))) {
+      throw new BadRequestException(msg('room.officeRequired'));
+    }
   }
 
   private assertSource(url: string | null | undefined): void {

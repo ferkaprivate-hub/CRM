@@ -25,6 +25,10 @@ const SocketContext = createContext<SocketContextValue | undefined>(undefined);
 /** Fallback poll interval while the socket is down. */
 const DEGRADED_POLL_MS = 60_000;
 
+/** Retries after the server closes a handshake, and the backoff between them. */
+const MAX_RETRIES = 5;
+const RETRY_MS = 2_000;
+
 /**
  * The realtime connection.
  *
@@ -45,6 +49,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+  const retries = useRef(0);
 
   useEffect(() => {
     if (!user) {
@@ -54,16 +59,33 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const socket = io({ path: '/socket.io', withCredentials: true, transports: ['websocket', 'polling'] });
+    // Under /api so the handshake carries the access cookie, which is scoped
+    // to that path — see the note on the gateway.
+    const socket = io({ path: '/api/socket.io', withCredentials: true, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('connect', () => {
       setConnected(true);
+      retries.current = 0;
       // Backfill whatever was missed while disconnected.
       void client.invalidateQueries({ queryKey: qk.notifications.all });
       void client.invalidateQueries({ queryKey: qk.chat.all });
     });
-    socket.on('disconnect', () => setConnected(false));
+    /**
+     * A server-side `disconnect()` stops socket.io reconnecting on its own,
+     * so without this a single rejected handshake is permanent until the page
+     * is reloaded. It is rejected for an ordinary reason too: on a cold load
+     * the access cookie can still be the expired one, and the refresh lands a
+     * moment later. So retry a few times, slowly, and then stop rather than
+     * hammer a connection that is genuinely not allowed.
+     */
+    socket.on('disconnect', (reason) => {
+      setConnected(false);
+      if (reason !== 'io server disconnect') return;
+      if (retries.current >= MAX_RETRIES) return;
+      retries.current += 1;
+      window.setTimeout(() => socket.connect(), RETRY_MS * retries.current);
+    });
     socket.on('connect_error', () => setConnected(false));
 
     socket.on('notification:new', () => {

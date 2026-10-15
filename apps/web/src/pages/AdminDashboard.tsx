@@ -4,7 +4,7 @@ import {
   CheckCircle2, XCircle, Clock, Phone, Briefcase, Eye,
   TrendingUp, UserPlus, AlertCircle, Copy, Check,
   ChevronLeft, ChevronRight, Filter, X, Search,
-  MessageCircle, Save,
+  MessageCircle, Save, Handshake, UserCog, ShieldCheck,
 } from 'lucide-react';
 import { adminApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -12,6 +12,10 @@ import { useAuth } from '@/lib/auth';
 import { Button, Input, Modal, Badge, Spinner, Select } from '@/components/ui';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
+import { NotificationBell } from '@/components/NotificationBell';
+import { CrmTab } from '@/pages/admin/Crm';
+import { TeamTab } from '@/pages/admin/Team';
+import { PlatformPermissions } from '@/pages/admin/PlatformPermissions';
 import { normalizePhone } from '@edu/core';
 import type { RegistrationRequest, Organization } from '@/types/database';
 import { useI18n } from '@/i18n';
@@ -20,13 +24,33 @@ import { labelOf } from '@/i18n/text';
 import { formatDate, formatDateTime, formatNumber, formatWeekday } from '@/lib/format';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { useCan } from '@/lib/permissions';
 
-type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat';
+type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat' | 'crm' | 'team' | 'permissions';
 
 export function AdminDashboard() {
   const { user: profile, signOut } = useAuth();
   const { t } = useI18n();
-  const [tab, setTab] = useState<AdminTab>('overview');
+  // Each tab is a platform permission; the owner holds all of them. The
+  // server refuses every route a role lacks regardless — this only keeps
+  // people out of tabs that would answer 403.
+  const can = useCan();
+  const isOwner = Boolean(profile?.grants?.all);
+  const visibleTabs: AdminTab[] = (
+    [
+      ['overview', 'overview.view'],
+      ['requests', 'requests.view'],
+      ['organizations', 'organizations.view'],
+      ['analytics', 'analytics.view'],
+      ['livechat', 'liveChat.view'],
+      ['crm', 'crm.view'],
+      ['team', 'team.view'],
+    ] as const
+  )
+    .filter(([, perm]) => can(perm))
+    .map(([key]) => key as AdminTab)
+    .concat(isOwner ? ['permissions'] : []);
+  const [tab, setTab] = useState<AdminTab>(visibleTabs[0] ?? 'crm');
   const [profileOpen, setProfileOpen] = useState(false);
   const [requests, setRequests] = useState<RegistrationRequest[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -35,14 +59,19 @@ export function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [approveModal, setApproveModal] = useState<RegistrationRequest | null>(null);
 
+  // Only what the role's tabs need: asking for the rest would only collect 403s.
+  const wantsRequests = can('overview.view', 'requests.view', 'analytics.view');
+  const wantsOrganizations = can('overview.view', 'organizations.view');
+  const wantsVisits = can('overview.view', 'analytics.view');
+
   const fetchData = async () => {
     setLoading(true);
     const [reqRes, orgRes, visitRes] = await Promise.all([
-      adminApi.registrations({ pageSize: 100 }),
-      adminApi.organizations({ pageSize: 100 }),
+      wantsRequests ? adminApi.registrations({ pageSize: 100 }) : Promise.resolve({ items: [] }),
+      wantsOrganizations ? adminApi.organizations({ pageSize: 100 }) : Promise.resolve({ items: [] }),
       // Aggregated by the server. The old version pulled 1000 raw rows and
       // grouped them here, which was both slow and wrong past 1000 visits.
-      adminApi.visits(30),
+      wantsVisits ? adminApi.visits(30) : Promise.resolve([]),
     ]);
     setRequests(reqRes.items as RegistrationRequest[]);
     setOrganizations(orgRes.items as unknown as Organization[]);
@@ -73,7 +102,7 @@ export function AdminDashboard() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-slate-50">
               <LayoutDashboard size={20} />
             </div>
             <div>
@@ -82,6 +111,7 @@ export function AdminDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <NotificationBell onOpenChat={isOwner ? () => setTab('livechat') : undefined} onNavigate={(link) => { if (link === 'crm') setTab('crm'); }} />
             <LanguageSwitcher />
             <ThemeToggle />
             <button onClick={() => setProfileOpen(true)} className="flex items-center gap-2 rounded-lg p-1 transition hover:bg-slate-100">
@@ -104,11 +134,14 @@ export function AdminDashboard() {
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {/* Tabs */}
         <div className="mb-6 flex gap-1 overflow-x-auto rounded-xl bg-white p-1.5 shadow-sm">
-          <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={<LayoutDashboard size={18} />} label={t.admin.tabs.overview} />
-          <TabButton active={tab === 'requests'} onClick={() => setTab('requests')} icon={<Users size={18} />} label={`${t.admin.tabs.requests}${pendingRequests.length > 0 ? ` (${pendingRequests.length})` : ''}`} />
-          <TabButton active={tab === 'organizations'} onClick={() => setTab('organizations')} icon={<Building2 size={18} />} label={t.admin.tabs.organizations} />
-          <TabButton active={tab === 'analytics'} onClick={() => setTab('analytics')} icon={<BarChart3 size={18} />} label={t.admin.tabs.analytics} />
-          <TabButton active={tab === 'livechat'} onClick={() => setTab('livechat')} icon={<MessageCircle size={18} />} label={t.admin.tabs.liveChat} />
+          {visibleTabs.includes('overview') && <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={<LayoutDashboard size={18} />} label={t.admin.tabs.overview} />}
+          {visibleTabs.includes('requests') && <TabButton active={tab === 'requests'} onClick={() => setTab('requests')} icon={<Users size={18} />} label={`${t.admin.tabs.requests}${pendingRequests.length > 0 ? ` (${pendingRequests.length})` : ''}`} />}
+          {visibleTabs.includes('organizations') && <TabButton active={tab === 'organizations'} onClick={() => setTab('organizations')} icon={<Building2 size={18} />} label={t.admin.tabs.organizations} />}
+          {visibleTabs.includes('analytics') && <TabButton active={tab === 'analytics'} onClick={() => setTab('analytics')} icon={<BarChart3 size={18} />} label={t.admin.tabs.analytics} />}
+          {visibleTabs.includes('livechat') && <TabButton active={tab === 'livechat'} onClick={() => setTab('livechat')} icon={<MessageCircle size={18} />} label={t.admin.tabs.liveChat} />}
+          {visibleTabs.includes('crm') && <TabButton active={tab === 'crm'} onClick={() => setTab('crm')} icon={<Handshake size={18} />} label={t.admin.tabs.crm} />}
+          {visibleTabs.includes('team') && <TabButton active={tab === 'team'} onClick={() => setTab('team')} icon={<UserCog size={18} />} label={t.admin.tabs.team} />}
+          {isOwner && <TabButton active={tab === 'permissions'} onClick={() => setTab('permissions')} icon={<ShieldCheck size={18} />} label={t.admin.tabs.permissions} />}
         </div>
 
         {loading ? <Spinner /> : (
@@ -126,7 +159,7 @@ export function AdminDashboard() {
               />
             )}
             {tab === 'requests' && (
-              <RequestsTab requests={requests} onApprove={(r) => setApproveModal(r)} onReject={handleReject} />
+              <RequestsTab requests={requests} canDecide={can('requests.approve')} onApprove={(r) => setApproveModal(r)} onReject={handleReject} />
             )}
             {tab === 'organizations' && (
               <OrganizationsTab />
@@ -134,9 +167,12 @@ export function AdminDashboard() {
             {tab === 'analytics' && (
               <AnalyticsTab visits={visits} uniqueVisitors={uniqueVisitors} totalRegistrations={requests.length} />
             )}
-            {tab === 'livechat' && (
+            {tab === 'livechat' && visibleTabs.includes('livechat') && (
               <LiveChatTab />
             )}
+            {tab === 'crm' && visibleTabs.includes('crm') && <CrmTab />}
+            {tab === 'team' && visibleTabs.includes('team') && <TeamTab />}
+            {tab === 'permissions' && isOwner && <PlatformPermissions />}
           </>
         )}
       </div>
@@ -154,7 +190,7 @@ export function AdminDashboard() {
 
       <ProfileEditor open={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      <ChatWidget />
+      {isOwner && <ChatWidget />}
     </div>
   );
 }
@@ -234,7 +270,9 @@ function OverviewTab({ pendingCount, approvedCount, orgCount, courseCenterCount,
   );
 }
 
-function RequestsTab({ requests, onApprove, onReject }: {
+function RequestsTab({ requests, canDecide, onApprove, onReject }: {
+  /** Approve and reject are one permission; without it the list is read-only. */
+  canDecide: boolean;
   requests: RegistrationRequest[];
   onApprove: (r: RegistrationRequest) => void;
   onReject: (id: string) => Promise<void>;
@@ -277,12 +315,16 @@ function RequestsTab({ requests, onApprove, onReject }: {
             <div className="flex gap-2">
               {req.status === 'pending' && (
                 <>
-                  <Button size="sm" onClick={() => onApprove(req)}>
-                    <CheckCircle2 size={16} /> {t.admin.approve}
-                  </Button>
-                  <Button variant="danger" size="sm" onClick={() => onReject(req.id)}>
-                    <XCircle size={16} /> {t.admin.reject}
-                  </Button>
+                  {canDecide && (
+                    <Button size="sm" onClick={() => onApprove(req)}>
+                      <CheckCircle2 size={16} /> {t.admin.approve}
+                    </Button>
+                  )}
+                  {canDecide && (
+                    <Button variant="danger" size="sm" onClick={() => onReject(req.id)}>
+                      <XCircle size={16} /> {t.admin.reject}
+                    </Button>
+                  )}
                 </>
               )}
               {req.status === 'approved' && req.phone && (
@@ -655,9 +697,13 @@ function _generatePassword(): string {
 }
 
 function LiveChatTab() {
+  const can = useCan();
   const { t } = useI18n();
   const [botToken, setBotToken] = useState('');
   const [groupChatId, setGroupChatId] = useState('');
+  const [leadsChatId, setLeadsChatId] = useState('');
+  const [testing, setTesting] = useState<'support' | 'leads' | null>(null);
+  const [testResult, setTestResult] = useState<{ target: 'support' | 'leads'; ok: boolean; text: string } | null>(null);
   const [webhookSecret, setWebhookSecret] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -670,6 +716,7 @@ function LiveChatTab() {
       // never serialized to a browser — the field below is write-only.
       const status = await adminApi.telegram();
       setGroupChatId((status.groupChatId as string) ?? '');
+      setLeadsChatId((status.leadsChatId as string) ?? '');
       setThreads([]);
       setLoading(false);
     })();
@@ -683,7 +730,8 @@ function LiveChatTab() {
         // Empty means "leave it alone" rather than "clear it", so reopening the
         // screen and saving does not wipe a token you cannot see.
         botToken: botToken || undefined,
-        groupChatId: groupChatId || undefined,
+        groupChatId: groupChatId.trim() || undefined,
+        leadsChatId: leadsChatId.trim() || undefined,
         webhookSecret: webhookSecret || undefined,
       });
       setBotToken('');
@@ -700,6 +748,33 @@ function LiveChatTab() {
   };
 
   const webhookUrl = `${window.location.origin}/api/integrations/telegram/webhook`;
+
+  // Tests what is saved, not what is typed — so save first, then test.
+  const runTest = async (target: 'support' | 'leads') => {
+    setTesting(target);
+    setTestResult(null);
+    try {
+      const r = await adminApi.testTelegram(target);
+      setTestResult({ target, ok: r.ok, text: r.ok ? t.admin.testSent : t.admin.testFailed(r.description ?? '') });
+    } catch (err) {
+      setTestResult({ target, ok: false, text: err instanceof ApiError ? err.message : t.admin.testFailed('') });
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const testRow = (target: 'support' | 'leads') => (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      {can('liveChat.update') && (
+        <Button type="button" variant="secondary" size="sm" disabled={testing !== null} onClick={() => runTest(target)}>
+          {testing === target ? t.common.saving : t.admin.sendTest}
+        </Button>
+      )}
+      {testResult?.target === target && (
+        <span className={`text-sm ${testResult.ok ? 'text-emerald-600' : 'text-red-600'}`}>{testResult.text}</span>
+      )}
+    </div>
+  );
 
   if (loading) return <Spinner />;
 
@@ -757,6 +832,18 @@ function LiveChatTab() {
               onChange={(e) => setGroupChatId(e.target.value)}
               placeholder="-1001234567890"
             />
+            {testRow('support')}
+          </div>
+
+          <div>
+            <Input
+              label={t.admin.leadsChatId}
+              value={leadsChatId}
+              onChange={(e) => setLeadsChatId(e.target.value)}
+              placeholder="-1001234567890"
+            />
+            <p className="mt-1 text-xs text-slate-400">{t.admin.leadsChatIdHint}</p>
+            {testRow('leads')}
           </div>
 
           <div>
@@ -791,10 +878,12 @@ function LiveChatTab() {
           )}
 
           <div className="flex justify-end">
-            <Button onClick={handleSave} disabled={saving}>
-              <Save size={16} />
-              {saving ? t.common.saving : t.admin.saveSettings}
-            </Button>
+            {can('liveChat.update') && (
+              <Button onClick={handleSave} disabled={saving}>
+                <Save size={16} />
+                {saving ? t.common.saving : t.admin.saveSettings}
+              </Button>
+            )}
           </div>
         </div>
       </div>

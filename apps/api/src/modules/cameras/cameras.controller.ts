@@ -1,3 +1,4 @@
+import { Permission, AnyUser } from '../../common/decorators/access.decorator';
 import {
   Body,
   Controller,
@@ -46,23 +47,27 @@ export class CamerasController {
   // ── Rooms ─────────────────────────────────────────────────────────────
 
   @Get('rooms')
+  @AnyUser()
   async list(@Query() query: PaginationQueryDto) {
     return mapPage(await this.rooms.list(query), toRoomDto);
   }
 
   @Post('rooms')
+  @Permission('settings.update')
   @AuditLog({ entityType: 'room', action: 'create', describe: describe('Added') })
   async create(@Body() dto: CreateRoomDto) {
     return toRoomDto(await this.rooms.create(dto));
   }
 
   @Patch('rooms/:id')
+  @Permission('settings.update', 'cameras.manage')
   @AuditLog({ entityType: 'room', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRoomDto) {
     return toRoomDto(await this.rooms.update(id, dto));
   }
 
   @Delete('rooms/:id')
+  @Permission('settings.update')
   @AuditLog({ entityType: 'room', action: 'delete', describe: describe('Removed') })
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     return toRoomDto(await this.rooms.remove(id));
@@ -76,11 +81,13 @@ export class CamerasController {
    * belongs to a room that does not exist yet.
    */
   @Post('cameras/test')
+  @Permission('cameras.manage')
   async test(@Body() dto: TestCameraDto) {
     return this.cameras.test(dto.roomId, dto.cameraUrl);
   }
 
   @Get('cameras/live')
+  @Permission('cameras.view')
   async live() {
     return this.cameras.live();
   }
@@ -98,6 +105,7 @@ export class CamerasController {
    * viewer closing a tab would have killed the API.
    */
   @Get('cameras/:roomId/stream')
+  @Permission('cameras.view')
   async stream(@Param('roomId', ParseUUIDPipe) roomId: string, @Res() res: Response): Promise<void> {
     const { name, source } = await this.cameras.resolve(roomId);
 
@@ -122,6 +130,7 @@ export class CamerasController {
 
   /** One frame, for the still shown before anybody presses play. */
   @Get('cameras/:roomId/snapshot')
+  @Permission('cameras.view')
   async snapshot(@Param('roomId', ParseUUIDPipe) roomId: string, @Res() res: Response): Promise<void> {
     const { name, source } = await this.cameras.resolve(roomId);
     const frame = await this.gateway.snapshot(name, source);

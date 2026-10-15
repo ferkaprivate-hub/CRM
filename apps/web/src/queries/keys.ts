@@ -38,6 +38,31 @@ export const qk = {
     all: ['cameras'] as const,
     live: ['cameras', 'live'] as const,
   },
+  tasks: {
+    all: ['tasks'] as const,
+    list: (filters: Record<string, unknown>) => ['tasks', 'list', filters] as const,
+  },
+  contracts: {
+    all: ['contracts'] as const,
+    templates: ['contracts', 'templates'] as const,
+    student: (studentId: string) => ['contracts', 'student', studentId] as const,
+  },
+  roles: {
+    all: ['roles'] as const,
+    list: ['roles', 'list'] as const,
+    people: ['roles', 'people'] as const,
+  },
+  platformRoles: {
+    all: ['platformRoles'] as const,
+  },
+  crm: {
+    all: ['crm'] as const,
+    statuses: ['crm', 'statuses'] as const,
+    campaigns: ['crm', 'campaigns'] as const,
+    team: ['crm', 'team'] as const,
+    leads: (filters: Record<string, unknown>) => ['crm', 'leads', filters] as const,
+    lead: (id: string) => ['crm', 'lead', id] as const,
+  },
   staff: {
     all: ['staff'] as const,
     list: (filters: Record<string, unknown>) => ['staff', 'list', filters] as const,
@@ -155,4 +180,18 @@ export const FINANCE_KEYS = [
  * lists: a transfer changes a student's status, a teacher login changes the
  * teachers table.
  */
+/** A contract on a student also shows in that student's activity log. */
+export const CONTRACT_KEYS = [qk.contracts.all, qk.students.all];
+
+/**
+ * A role edit changes what people see, including the signed-in person's own
+ * menus — so the session is refreshed too, and Staff lists show the new names.
+ */
+export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.all, qk.crm.all];
+
+/** Anything that changes a lead refreshes the whole CRM, plus the bell. */
+export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
+
+export const TASK_KEYS = [qk.tasks.all, qk.notifications.all, qk.students.all];
+
 export const SCHOOL_KEYS = [qk.school.all, qk.students.all, qk.teachers.all];

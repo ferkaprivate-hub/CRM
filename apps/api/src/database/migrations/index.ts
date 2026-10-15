@@ -11,6 +11,14 @@ import { Language1789000000000 } from './1789000000000-Language';
 import { School1789100000000 } from './1789100000000-School';
 import { SchoolAttendance1789200000000 } from './1789200000000-SchoolAttendance';
 import { RoomsCameras1789300000000 } from './1789300000000-RoomsCameras';
+import { RoomOfficeRequired1789400000000 } from './1789400000000-RoomOfficeRequired';
+import { Tasks1789500000000 } from './1789500000000-Tasks';
+import { LeadsCrm1789600000000 } from './1789600000000-LeadsCrm';
+import { TelegramLeadsChat1789700000000 } from './1789700000000-TelegramLeadsChat';
+import { Roles1789800000000 } from './1789800000000-Roles';
+import { Theme1789900000000 } from './1789900000000-Theme';
+import { Contracts1790000000000 } from './1790000000000-Contracts';
+import { ReadyContracts1790100000000 } from './1790100000000-ReadyContracts';
 
 export const migrations = [
   Extensions1787900000000,
@@ -20,4 +28,12 @@ export const migrations = [
   School1789100000000,
   SchoolAttendance1789200000000,
   RoomsCameras1789300000000,
+  RoomOfficeRequired1789400000000,
+  Tasks1789500000000,
+  LeadsCrm1789600000000,
+  TelegramLeadsChat1789700000000,
+  Roles1789800000000,
+  Theme1789900000000,
+  Contracts1790000000000,
+  ReadyContracts1790100000000,
 ];

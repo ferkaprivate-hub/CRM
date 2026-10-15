@@ -8,8 +8,9 @@ export class CreateRoomDto {
   @IsString() @MinLength(1) @MaxLength(100)
   name: string;
 
-  @IsOptional() @IsUUID()
-  officeId?: string | null;
+  /** Required: a camera on a room nobody can place answers no question. */
+  @IsUUID()
+  officeId: string;
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;
@@ -26,7 +27,7 @@ export class UpdateRoomDto {
   name?: string;
 
   @IsOptional() @IsUUID()
-  officeId?: string | null;
+  officeId?: string;
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;

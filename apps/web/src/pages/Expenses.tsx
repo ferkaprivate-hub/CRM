@@ -8,6 +8,7 @@ import { PageHeader, Button, Modal, Input, Select, EmptyState, Spinner } from '@
 import { Receipt, Plus, Trash2, ChevronLeft, ChevronRight, TrendingDown } from 'lucide-react';
 import type { Expense, ExpenseInsert, ExpenseCategory } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 /** Expenses feed the dashboard's net figures, so both families move together. */
 const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
@@ -32,6 +33,7 @@ const categoryColors: Record<string, string> = {
 };
 
 export function Expenses() {
+  const can = useCan();
   const { t } = useI18n();
   // One query instead of a manual fetch + useState pair; the list refreshes
   // itself after every mutation through key invalidation.
@@ -92,7 +94,7 @@ export function Expenses() {
       <PageHeader
         title={t.expenses.title}
         subtitle={t.expenses.subtitle}
-        action={
+        action={can('expenses.create') &&
           <Button onClick={() => { setForm(emptyForm); setError(null); setModalOpen(true); }}>
             <Plus size={18} /> {t.expenses.add}
           </Button>
@@ -173,13 +175,15 @@ export function Expenses() {
                     <td className="px-6 py-4 text-sm font-medium text-slate-900">{formatCurrency(Number(e.amount))}</td>
                     <td className="px-6 py-4">
                       <div className="flex justify-end">
-                        <button
-                          onClick={() => handleDelete(e)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                          title={t.common.delete}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {can('expenses.delete') && (
+                          <button
+                            onClick={() => handleDelete(e)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                            title={t.common.delete}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

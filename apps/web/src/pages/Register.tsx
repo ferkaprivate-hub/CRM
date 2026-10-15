@@ -7,6 +7,7 @@ import { Button, Input } from '@/components/ui';
 import type { OrgType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Rich } from '@/i18n/Rich';
 
 export function Register() {
@@ -53,7 +54,10 @@ export function Register() {
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-sky-50 to-slate-100 px-4 py-8">
       <div className="absolute right-4 top-4">
-        <LanguageSwitcher />
+        <div className="flex items-center gap-1">
+          <LanguageSwitcher />
+          <ThemeToggle />
+        </div>
       </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">

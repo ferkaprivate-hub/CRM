@@ -97,6 +97,10 @@ export type ActorType = (typeof ACTOR_TYPES)[number];
 export const LANGUAGES = ['uz', 'ru', 'en'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+/** Light or dark. `null` on an account means never chosen, which shows light. */
+export const THEMES = ['light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+
 export function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
 }

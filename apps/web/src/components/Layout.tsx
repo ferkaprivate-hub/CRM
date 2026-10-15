@@ -1,7 +1,9 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
+import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, FileSignature, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
+import { useCan } from '@/lib/permissions';
+import type { OrgPermission } from '@edu/contracts';
 import type { Me } from '@/api/auth';
 import { ProfileEditor } from '@/components/ProfileEditor';
 import { ChatWidget } from '@/components/ChatWidget';
@@ -13,14 +15,17 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
-  | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras'
+  | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras' | '/tasks'
   | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
   | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
-  | '/school/journal' | '/school/monitoring';
+  | '/school/journal' | '/school/monitoring' | '/permissions' | '/contracts';
 
 interface SidebarProps {
   children: ReactNode;
 }
+
+/** Which permission opens each finance page. */
+const FINANCE_PERM = { payments: 'payments.view', debtors: 'debtors.view', expenses: 'expenses.view' } as const;
 
 const financeItems: { key: PageKey; label: 'payments' | 'debtors' | 'expenses'; icon: ReactNode }[] = [
   { key: '/finance/payments', label: 'payments', icon: <Wallet size={20} /> },
@@ -87,6 +92,16 @@ export function Layout({ children }: SidebarProps) {
   // Private schools get the academic pages; a teacher gets only their own.
   const isSchool = organization?.type === 'private_school';
   const isTeacher = user?.role === 'teacher';
+  const can = useCan();
+  const visibleFinance = financeItems.filter((item) => can(FINANCE_PERM[item.label]));
+  const schoolItems = [
+    { path: '/school/curriculum', match: ['/school/curriculum'], perm: 'curriculum.view', icon: <BookMarked size={20} />, label: t.nav.curriculum },
+    { path: '/school/classes', match: ['/school/classes'], perm: 'classes.view', icon: <GraduationCap size={20} />, label: t.nav.schoolClasses },
+    { path: '/school/schedule', match: ['/school/schedule'], perm: 'schedule.view', icon: <CalendarDays size={20} />, label: t.nav.schedule },
+    { path: '/school/journal', match: ['/school/journal', '/school/lesson'], perm: 'journal.view', icon: <CalendarCheck size={20} />, label: t.nav.lessonJournal },
+    { path: '/school/grades', match: ['/school/grades'], perm: 'grades.view', icon: <ClipboardList size={20} />, label: t.nav.grades },
+    { path: '/school/monitoring', match: ['/school/monitoring'], perm: 'monitoring.view', icon: <Activity size={20} />, label: t.nav.monitoring },
+  ].filter((item) => can(item.perm as OrgPermission));
   const navigate = useNavigate();
   const location = useLocation();
   // The active item comes from the URL rather than a prop, so a deep link or a
@@ -131,7 +146,7 @@ export function Layout({ children }: SidebarProps) {
 
       {/* Desktop top bar */}
       <div className={`sticky top-0 z-30 hidden items-center border-b border-slate-200 bg-white py-3 transition-all duration-200 lg:flex ${desktopCollapsed ? 'lg:ml-16' : 'lg:ml-64'}`} style={{ paddingLeft: 24, paddingRight: 24 }}>
-        <div className="min-w-0 flex-1">{!isTeacher && <GlobalSearch />}</div>
+        <div className="min-w-0 flex-1">{can('students.view', 'teachers.view', 'groups.view') && <GlobalSearch />}</div>
         <div className="flex shrink-0 items-center gap-2 pl-4">
           <LanguageSwitcher />
           <ThemeToggle />
@@ -161,96 +176,91 @@ export function Layout({ children }: SidebarProps) {
           </div>
           {/* Nav */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-            {isTeacher ? (
+            {/* Every item is the role's to open. The director holds all of them. */}
+            {isTeacher && isSchool && can('myLessons.view') && (
+              <NavButton active={current.startsWith('/school/home')} onClick={() => handleNav('/school/home')} icon={<LayoutDashboard size={20} />} label={t.school.nav.home} collapsed={desktopCollapsed} />
+            )}
+
+            {/* Tasks first, because it is the answer to "what should I be doing". */}
+            {can('tasks.view') && <NavButton active={current.startsWith('/tasks')} onClick={() => handleNav('/tasks')} icon={<CheckSquare size={20} />} label={t.nav.tasks} collapsed={desktopCollapsed} />}
+            {can('dashboard.view') && <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label={t.nav.dashboard} collapsed={desktopCollapsed} />}
+            {can('students.view') && <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label={t.nav.students} collapsed={desktopCollapsed} />}
+            {can('teachers.view') && <NavButton active={current.startsWith('/teachers')} onClick={() => handleNav('/teachers')} icon={<UserCog size={20} />} label={t.nav.teachers} collapsed={desktopCollapsed} />}
+            {can('staff.view') && <NavButton active={current.startsWith('/staff')} onClick={() => handleNav('/staff')} icon={<StaffIcon size={20} />} label={t.nav.staff} collapsed={desktopCollapsed} />}
+            {can('groups.view') && <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label={t.nav.groups} collapsed={desktopCollapsed} />}
+            {can('contracts.view') && <NavButton active={current.startsWith('/contracts')} onClick={() => handleNav('/contracts')} icon={<FileSignature size={20} />} label={t.nav.contracts} collapsed={desktopCollapsed} />}
+            {can('cameras.view') && <NavButton active={current.startsWith('/cameras')} onClick={() => handleNav('/cameras')} icon={<Video size={20} />} label={t.nav.cameras} collapsed={desktopCollapsed} />}
+
+            {visibleFinance.length > 0 && (
               <>
-                <NavButton active={current.startsWith('/school/home')} onClick={() => handleNav('/school/home')} icon={<LayoutDashboard size={20} />} label={t.school.nav.home} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/journal') || current.startsWith('/school/lesson')} onClick={() => handleNav('/school/journal')} icon={<CalendarCheck size={20} />} label={t.school.nav.journal} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/grades')} onClick={() => handleNav('/school/grades')} icon={<ClipboardList size={20} />} label={t.school.nav.grades} collapsed={desktopCollapsed} />
-              </>
-            ) : (
-              <>
-            <NavButton active={current.startsWith('/dashboard')} onClick={() => handleNav('/dashboard')} icon={<LayoutDashboard size={20} />} label={t.nav.dashboard} collapsed={desktopCollapsed} />
-
-            <NavButton active={current.startsWith('/students')} onClick={() => handleNav('/students')} icon={<Users size={20} />} label={t.nav.students} collapsed={desktopCollapsed} />
-
-            <NavButton active={current.startsWith('/teachers')} onClick={() => handleNav('/teachers')} icon={<UserCog size={20} />} label={t.nav.teachers} collapsed={desktopCollapsed} />
-
-            <NavButton active={current.startsWith('/staff')} onClick={() => handleNav('/staff')} icon={<StaffIcon size={20} />} label={t.nav.staff} collapsed={desktopCollapsed} />
-
-            <NavButton active={current.startsWith('/groups')} onClick={() => handleNav('/groups')} icon={<BookOpen size={20} />} label={t.nav.groups} collapsed={desktopCollapsed} />
-
-            <NavButton active={current.startsWith('/cameras')} onClick={() => handleNav('/cameras')} icon={<Video size={20} />} label={t.nav.cameras} collapsed={desktopCollapsed} />
-
             {/* Finance submenu */}
-            {desktopCollapsed ? (
-              <div className="space-y-1">
-                {financeItems.map((item) => {
-                  const isActive = current === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      onClick={() => handleNav(item.key)}
-                      title={t.nav[item.label]}
-                      className={`flex w-full items-center justify-center rounded-lg px-0 py-2.5 text-sm font-medium transition ${
-                        isActive ? 'bg-sky-50 text-sky-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                      }`}
-                    >
-                      <span className={isActive ? 'text-sky-600' : 'text-slate-400'}>{item.icon}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div>
-                <button
-                  onClick={() => setFinanceOpen(!financeOpen)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                    financeOpen ? 'bg-sky-50 text-sky-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  <span className={financeOpen ? 'text-sky-600' : 'text-slate-400'}><Wallet size={20} /></span>
-                  {t.nav.finance}
-                  <ChevronDown size={16} className={`ml-auto transition-transform ${financeOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {financeOpen && (
-                  <div className="mt-1 space-y-1 pl-4">
-                    {financeItems.map((item) => {
+                {desktopCollapsed ? (
+                  <div className="space-y-1">
+                    {visibleFinance.map((item) => {
                       const isActive = current === item.key;
                       return (
                         <button
                           key={item.key}
                           onClick={() => handleNav(item.key)}
-                          className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                          title={t.nav[item.label]}
+                          className={`flex w-full items-center justify-center rounded-lg px-0 py-2.5 text-sm font-medium transition ${
                             isActive ? 'bg-sky-50 text-sky-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
                           }`}
                         >
                           <span className={isActive ? 'text-sky-600' : 'text-slate-400'}>{item.icon}</span>
-                          {t.nav[item.label]}
                         </button>
                       );
                     })}
                   </div>
+                ) : (
+                  <div>
+                    <button
+                      onClick={() => setFinanceOpen(!financeOpen)}
+                      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                        financeOpen ? 'bg-sky-50 text-sky-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
+                    >
+                      <span className={financeOpen ? 'text-sky-600' : 'text-slate-400'}><Wallet size={20} /></span>
+                      {t.nav.finance}
+                      <ChevronDown size={16} className={`ml-auto transition-transform ${financeOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {financeOpen && (
+                      <div className="mt-1 space-y-1 pl-4">
+                        {visibleFinance.map((item) => {
+                          const isActive = current === item.key;
+                          return (
+                            <button
+                              key={item.key}
+                              onClick={() => handleNav(item.key)}
+                              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                                isActive ? 'bg-sky-50 text-sky-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                              }`}
+                            >
+                              <span className={isActive ? 'text-sky-600' : 'text-slate-400'}>{item.icon}</span>
+                              {t.nav[item.label]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
-              </div>
+              </>
             )}
 
-            {isSchool && (
+            {isSchool && schoolItems.length > 0 && (
               <>
                 {!desktopCollapsed && (
                   <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-slate-400">{t.nav.school}</p>
                 )}
-                <NavButton active={current.startsWith('/school/curriculum')} onClick={() => handleNav('/school/curriculum')} icon={<BookMarked size={20} />} label={t.nav.curriculum} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/classes')} onClick={() => handleNav('/school/classes')} icon={<GraduationCap size={20} />} label={t.nav.schoolClasses} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/schedule')} onClick={() => handleNav('/school/schedule')} icon={<CalendarDays size={20} />} label={t.nav.schedule} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/journal') || current.startsWith('/school/lesson')} onClick={() => handleNav('/school/journal')} icon={<CalendarCheck size={20} />} label={t.nav.lessonJournal} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/grades')} onClick={() => handleNav('/school/grades')} icon={<ClipboardList size={20} />} label={t.nav.grades} collapsed={desktopCollapsed} />
-                <NavButton active={current.startsWith('/school/monitoring')} onClick={() => handleNav('/school/monitoring')} icon={<Activity size={20} />} label={t.nav.monitoring} collapsed={desktopCollapsed} />
+                {schoolItems.map((item) => (
+                  <NavButton key={item.path} active={item.match.some((m) => current.startsWith(m))} onClick={() => handleNav(item.path as PageKey)} icon={item.icon} label={item.label} collapsed={desktopCollapsed} />
+                ))}
               </>
             )}
 
-            <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label={t.nav.settings} collapsed={desktopCollapsed} />
-            </>
-            )}
+            {can('settings.view') && <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label={t.nav.settings} collapsed={desktopCollapsed} />}
+            {user?.isDirector && <NavButton active={current.startsWith('/permissions')} onClick={() => handleNav('/permissions')} icon={<ShieldCheck size={20} />} label={t.nav.permissions} collapsed={desktopCollapsed} />}
           </nav>
 
           {/* Collapse button at bottom */}
@@ -268,7 +278,7 @@ export function Layout({ children }: SidebarProps) {
       </aside>
 
       {/* Mobile overlay */}
-      {mobileOpen && <div className="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setMobileOpen(false)} />}
 
       <ProfileEditor open={profileOpen} onClose={() => setProfileOpen(false)} />
 

@@ -14,7 +14,13 @@
 # setGlobalPrefix('api')), shuning uchun handle_path yoki uri strip_prefix kerak emas.
 #
 # Websocket uchun alohida sozlama yo'q: reverse_proxy Upgrade sarlavhasini o'zi
-# hal qiladi, ya'ni /socket.io/* shundoq ishlaydi.
+# hal qiladi.
+#
+# Socket endi `/api/socket.io` manzilida, ya'ni `/api/*` matcher'i uni o'z-o'zidan
+# qamrab oladi — serverdagi Caddyfile'ni o'zgartirish SHART EMAS. Sabab: kirish
+# cookie'si `path=/api`, shuning uchun `/socket.io` dagi socket'ga brauzer hech
+# qanday cookie yubormaydi va ulanish darhol yopiladi.
+# Matcher'dagi eski `/socket.io/*` zarar qilmaydi, uni olib tashlasa ham bo'ladi.
 
 eduway.uz {
 	@api path /api/* /socket.io/*

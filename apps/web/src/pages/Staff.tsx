@@ -1,19 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { staffApi } from '@/api/resources';
-import { useOffices, useRefresh, useStaff } from '@/queries/hooks';
+import { useOffices, useRefresh, useRoles, useStaff } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
-import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle } from 'lucide-react';
+import { UserPlus, Search, Pencil, Trash2, Building2, UserCircle, KeyRound } from 'lucide-react';
 import type { Profile } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
+import { useRoleName } from '@/lib/roleName';
+import { useAuth } from '@/lib/auth';
+import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 
 const STAFF_KEYS = [qk.staff.all];
 
 interface StaffForm {
   fullName: string;
   position: string;
-  role: 'admin' | 'member';
+  /** The role they hold. The director holds none and cannot be given one. */
+  roleId: string;
   officeId: string;
   phone: string;
 }
@@ -21,23 +26,30 @@ interface StaffForm {
 const emptyForm: StaffForm = {
   fullName: '',
   position: '',
-  role: 'member',
+  roleId: '',
   officeId: '',
   phone: '',
 };
 
 export function Staff() {
+  const can = useCan();
   const { t } = useI18n();
   const { data: staffData, isLoading: loading } = useStaff({ pageSize: 100 });
   const staff = staffData?.items ?? [];
   const { data: officeData } = useOffices({ pageSize: 100 });
   const offices = officeData?.items ?? [];
-  // Shown once after creating an account and never stored anywhere.
-  const [_tempPassword, setTempPassword] = useState<string | null>(null);
+  const { user } = useAuth();
+  // Sign-in details, shown once after creating an account or changing its
+  // password, and never stored anywhere in readable form.
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  // The director's own row is theirs alone to edit; the server refuses anyone else.
+  const mayTouch = (s: Profile) => !s.isDirector || Boolean(user?.isDirector);
   const refresh = useRefresh(STAFF_KEYS);
   const [search, setSearch] = useState('');
   const [officeFilter, setOfficeFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
+  const { data: roles } = useRoles(can('staff.create', 'staff.update'));
+  const roleName = useRoleName();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [form, setForm] = useState<StaffForm>(emptyForm);
@@ -59,8 +71,7 @@ export function Staff() {
     setForm({
       fullName: s.fullName,
       position: s.position ?? '',
-      // Teacher logins are managed on the Teachers page and never listed here.
-      role: s.role === 'teacher' ? 'member' : s.role,
+      roleId: s.roleId ?? '',
       officeId: s.officeId ?? '',
       phone: s.phone ?? '',
     });
@@ -76,7 +87,8 @@ export function Staff() {
     const payload = {
       fullName: form.fullName,
       position: form.position,
-      role: form.role,
+      // The director has no role, and the server refuses to give them one.
+      ...(editing?.isDirector ? {} : { roleId: form.roleId }),
       officeId: form.officeId || null,
       phone: form.phone || null,
     };
@@ -88,7 +100,7 @@ export function Staff() {
         // Creates a REAL account. The old screen inserted a profile row with no
         // backing auth user, so everyone it "added" could never sign in.
         const created = await staffApi.create(payload);
-        setTempPassword(created.tempPassword);
+        setCredentials({ name: created.user.fullName, phone: created.user.phone, password: created.tempPassword });
       }
       setModalOpen(false);
       await refresh();
@@ -96,6 +108,17 @@ export function Staff() {
       setError(err instanceof ApiError ? err.message : t.staff.saveFailed);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** A new random password; the old one stops working and their sessions end. */
+  const changePassword = async (s: Profile) => {
+    if (!confirm(t.credentials.confirmChange(s.fullName))) return;
+    try {
+      const result = await staffApi.resetPassword(s.id);
+      setCredentials({ name: s.fullName, phone: s.phone, password: result.tempPassword });
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : t.credentials.changeFailed);
     }
   };
 
@@ -117,7 +140,8 @@ export function Staff() {
       s.position?.toLowerCase().includes(search.toLowerCase()) ||
       s.phone?.toLowerCase().includes(search.toLowerCase());
     const matchesOffice = officeFilter === 'all' || s.officeId === officeFilter;
-    const matchesRole = roleFilter === 'all' || s.role === roleFilter;
+    const matchesRole =
+      roleFilter === 'all' || (roleFilter === 'director' ? s.isDirector : s.roleId === roleFilter);
     return matchesSearch && matchesOffice && matchesRole;
   });
 
@@ -126,7 +150,7 @@ export function Staff() {
       <PageHeader
         title={t.staff.title}
         subtitle={t.staff.subtitle}
-        action={
+        action={can('staff.create') &&
           <Button onClick={openAdd}>
             <UserPlus size={18} /> {t.staff.add}
           </Button>
@@ -160,8 +184,10 @@ export function Staff() {
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.staff.allRoles}</option>
-          <option value="admin">{t.roles.admin}</option>
-          <option value="member">{t.roles.member}</option>
+          <option value="director">{t.permissions.kinds.director}</option>
+          {(roles ?? []).map((r) => (
+            <option key={r.id} value={r.id}>{roleName(r)}</option>
+          ))}
         </select>
       </div>
 
@@ -213,26 +239,40 @@ export function Staff() {
                     <td className="px-6 py-4 text-sm text-slate-600">{s.phone || '—'}</td>
                     <td className="px-6 py-4">
                       <Badge
-                        status={s.role === 'admin' ? 'active' : 'inactive'}
-                        label={t.roles[s.role]}
+                        status={s.isDirector ? 'active' : 'inactive'}
+                        label={s.isDirector ? t.permissions.kinds.director : s.roleName ? roleName({ name: s.roleName, code: (roles ?? []).find((r) => r.id === s.roleId)?.code ?? null }) : t.permissions.noRole}
                       />
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex justify-end gap-1">
-                        <button
-                          onClick={() => openEdit(s)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                          title={t.common.edit}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(s)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                          title={t.common.delete}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {can('staff.update') && mayTouch(s) && (
+                          <button
+                            onClick={() => openEdit(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
+                            title={t.common.edit}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        )}
+                        {can('staff.update') && mayTouch(s) && (
+                          <button
+                            onClick={() => changePassword(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-amber-600"
+                            title={t.credentials.changePassword}
+                            aria-label={t.credentials.changePassword}
+                          >
+                            <KeyRound size={16} />
+                          </button>
+                        )}
+                        {can('staff.delete') && !s.isDirector && (
+                          <button
+                            onClick={() => handleDelete(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                            title={t.common.delete}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -250,10 +290,16 @@ export function Staff() {
             <Input label={`${t.common.fullName} *`} required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             <Input label={`${t.staff.position} *`} required value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} />
             <Input label={t.common.phone} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <Select label={t.staff.role} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'admin' | 'member' })}>
-              <option value="member">{t.roles.member}</option>
-              <option value="admin">{t.roles.admin}</option>
-            </Select>
+            {editing?.isDirector ? (
+              <Input label={t.staff.role} value={t.permissions.director} disabled />
+            ) : (
+              <Select label={`${t.staff.role} *`} required value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
+                <option value="">—</option>
+                {(roles ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>{roleName(r)}</option>
+                ))}
+              </Select>
+            )}
             <Select label={t.common.office} value={form.officeId} onChange={(e) => setForm({ ...form, officeId: e.target.value })}>
               <option value="">{t.staff.unassigned}</option>
               {offices.map((o) => (
@@ -268,6 +314,8 @@ export function Staff() {
           </div>
         </form>
       </Modal>
+
+      <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
     </div>
   );
 }

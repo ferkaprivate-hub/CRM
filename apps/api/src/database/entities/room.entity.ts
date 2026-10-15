@@ -25,12 +25,17 @@ export class Room extends TimestampedOrgOwnedEntity {
   @Column({ type: 'varchar', length: 100 })
   name: string;
 
-  @Column({ type: 'uuid', nullable: true })
-  officeId: string | null;
+  /**
+   * Required: a room is a place, and a place is in a branch. RESTRICT rather
+   * than CASCADE because deleting a branch must not quietly take its rooms,
+   * their cameras and every lesson's location with it.
+   */
+  @Column({ type: 'uuid' })
+  officeId: string;
 
-  @ManyToOne(() => Office, { onDelete: 'SET NULL', nullable: true })
+  @ManyToOne(() => Office, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'office_id' })
-  office: Office | null;
+  office: Office;
 
   @Column({ type: 'boolean', default: true })
   isActive: boolean;

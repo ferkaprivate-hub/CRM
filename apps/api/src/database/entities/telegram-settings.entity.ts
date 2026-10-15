@@ -21,6 +21,10 @@ export class TelegramSettings extends TimestampedEntity {
   @Column({ type: 'varchar', length: 50, nullable: true })
   groupChatId: string | null;
 
+  /** The second group, for new CRM leads. Same bot, different conversation. */
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  leadsChatId: string | null;
+
   @Column({ type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
   webhookSecret: string | null;
 

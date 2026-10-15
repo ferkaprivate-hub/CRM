@@ -83,6 +83,9 @@ export const envSchema = z
 
     TELEGRAM_BOT_TOKEN: optionalString,
     TELEGRAM_GROUP_CHAT_ID: optionalString,
+    // A second group, for new sales leads. Kept apart from the support group so
+    // the two conversations never mix; the bot is the same one.
+    TELEGRAM_LEADS_CHAT_ID: optionalString,
     TELEGRAM_WEBHOOK_SECRET: optionalString,
     TELEGRAM_WEBHOOK_URL: optionalString,
 
@@ -97,6 +100,9 @@ export const envSchema = z
      * the rooms screen reports instead of failing.
      */
     CAMERA_GATEWAY_URL: optionalString,
+    // Gotenberg, which turns a filled-in Word contract into PDF. Absent, contracts
+    // are still made and download as Word; only the PDF is unavailable.
+    DOCUMENT_CONVERTER_URL: optionalString,
   })
   .superRefine(
     allOrNone('Cloudflare R2', [

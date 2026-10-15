@@ -1,11 +1,21 @@
 import type {
+  AdminMemberDto,
   CameraLiveDto,
   CameraTestResultDto,
+  ContractOptionDto,
+  ContractTemplateDto,
   CourseDto,
   DebtorRowDto,
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
+  LeadCampaignDto,
+  LeadCommentDto,
+  LeadDetailDto,
+  LeadDto,
+  LeadStatusDto,
+  RoleDto,
+  RoleMemberDto,
   ExpenseDto,
   Language,
   NotificationDto,
@@ -14,8 +24,10 @@ import type {
   PaymentDto,
   RegistrationRequestDto,
   RoomDto,
+  TaskDto,
   SettingsDto,
   StudentDiscountDto,
+  StudentContractDto,
   StudentDto,
   TeacherDto,
   UserDto,
@@ -94,6 +106,97 @@ export const camerasApi = {
    */
   streamUrl: (roomId: string) => `/api/cameras/${roomId}/stream`,
   snapshotUrl: (roomId: string) => `/api/cameras/${roomId}/snapshot`,
+};
+
+/**
+ * Tasks are not paginated: a list of outstanding work that needs paging is a
+ * list nobody is working through. The server caps it.
+ */
+export const tasksApi = {
+  list: (params: ListParams = {}) => http.get<TaskDto[]>(`/tasks${qs(params)}`),
+  create: (body: unknown) => http.post<TaskDto>('/tasks', body),
+  update: (id: string, body: unknown) => http.patch<TaskDto>(`/tasks/${id}`, body),
+  remove: (id: string) => http.delete<TaskDto>(`/tasks/${id}`),
+};
+
+/**
+ * The platform's sales CRM. Everything here needs a platform account; the
+ * server narrows a CRM member to their own leads whatever is asked for.
+ */
+export const crmApi = {
+  statuses: () => http.get<LeadStatusDto[]>('/crm/statuses'),
+  createStatus: (body: unknown) => http.post<LeadStatusDto>('/crm/statuses', body),
+  updateStatus: (id: string, body: unknown) => http.patch<LeadStatusDto>(`/crm/statuses/${id}`, body),
+  removeStatus: (id: string) => http.delete<void>(`/crm/statuses/${id}`),
+  reorderStatuses: (ids: string[]) => http.put<LeadStatusDto[]>('/crm/statuses/order', { ids }),
+
+  campaigns: () => http.get<LeadCampaignDto[]>('/crm/campaigns'),
+  createCampaign: (body: unknown) => http.post<LeadCampaignDto>('/crm/campaigns', body),
+  updateCampaign: (id: string, body: unknown) => http.patch<LeadCampaignDto>(`/crm/campaigns/${id}`, body),
+  removeCampaign: (id: string) => http.delete<void>(`/crm/campaigns/${id}`),
+
+  leads: (params: ListParams = {}) => http.get<Paginated<LeadDto>>(`/crm/leads${qs(params)}`),
+  lead: (id: string) => http.get<LeadDetailDto>(`/crm/leads/${id}`),
+  updateLead: (id: string, body: unknown) => http.patch<LeadDetailDto>(`/crm/leads/${id}`, body),
+  removeLead: (id: string) => http.delete<void>(`/crm/leads/${id}`),
+  comment: (id: string, body: string) => http.post<LeadCommentDto>(`/crm/leads/${id}/comments`, { body }),
+
+  team: () => http.get<AdminMemberDto[]>('/crm/team'),
+  addMember: (body: unknown) =>
+    http.post<{ member: AdminMemberDto; tempPassword: string }>('/crm/team', body),
+  setMemberStatus: (id: string, status: 'active' | 'disabled') =>
+    http.patch<AdminMemberDto>(`/crm/team/${id}/status`, { status }),
+  setMemberRole: (id: string, roleId: string) =>
+    http.patch<AdminMemberDto>(`/crm/team/${id}/role`, { roleId }),
+  resetMemberPassword: (id: string) =>
+    http.post<{ tempPassword: string }>(`/crm/team/${id}/reset-password`),
+};
+
+/** Contract templates (the Contracts menu) and the contracts made for students. */
+export const contractsApi = {
+  templates: () => http.get<ContractTemplateDto[]>('/contract-templates'),
+  /** A ready-made contract: its file, title, and the class + subject (school) or subject (centre) it is for. */
+  upload: (file: File, fields: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) => {
+    const form = new FormData();
+    form.append('file', file);
+    for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value);
+    return http.upload<ContractTemplateDto>('/contract-templates', form);
+  },
+  update: (id: string, body: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) =>
+    http.patch<ContractTemplateDto>(`/contract-templates/${id}`, body),
+  options: (studentId: string) => http.get<ContractOptionDto[]>(`/students/${studentId}/contract-options`),
+  replaceFile: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return http.upload<ContractTemplateDto>(`/contract-templates/${id}/file`, form);
+  },
+  removeTemplate: (id: string) => http.delete<void>(`/contract-templates/${id}`),
+  templateFile: (id: string) => http.download(`/contract-templates/${id}/file`),
+  sample: () => http.download('/contract-templates/sample'),
+
+  forStudent: (studentId: string) => http.get<StudentContractDto[]>(`/students/${studentId}/contracts`),
+  make: (studentId: string, templateId: string) =>
+    http.post<StudentContractDto>(`/students/${studentId}/contracts`, { templateId }),
+  download: (id: string, format: 'pdf' | 'docx') => http.download(`/student-contracts/${id}/download?format=${format}`),
+  remove: (id: string) => http.delete<void>(`/student-contracts/${id}`),
+};
+
+/** An organization's roles. Shaping them is the director's alone. */
+export const rolesApi = {
+  list: () => http.get<RoleDto[]>('/roles'),
+  create: (body: unknown) => http.post<RoleDto>('/roles', body),
+  update: (id: string, body: unknown) => http.patch<RoleDto>(`/roles/${id}`, body),
+  remove: (id: string) => http.delete<void>(`/roles/${id}`),
+  people: () => http.get<RoleMemberDto[]>('/roles/people'),
+  assign: (userId: string, roleId: string) => http.patch<RoleMemberDto[]>(`/roles/people/${userId}`, { roleId }),
+};
+
+/** The platform team's roles. Shaping them is the owner's alone. */
+export const platformRolesApi = {
+  list: () => http.get<RoleDto[]>('/platform-roles'),
+  create: (body: unknown) => http.post<RoleDto>('/platform-roles', body),
+  update: (id: string, body: unknown) => http.patch<RoleDto>(`/platform-roles/${id}`, body),
+  remove: (id: string) => http.delete<void>(`/platform-roles/${id}`),
 };
 
 export const staffApi = {
@@ -212,6 +315,8 @@ export const chatApi = {
     visitorPhone?: string;
     userRole?: string;
   }) => http.post<Row>('/chat/threads', body),
+  /** The conversation this person already has, or null. Creates nothing. */
+  mine: () => http.get<Row | null>('/chat/threads/mine'),
   messages: (threadId: string) => http.get<Row[]>(`/chat/threads/${threadId}/messages`),
   send: (threadId: string, text: string) =>
     http.post<Row>(`/chat/threads/${threadId}/messages`, { text }),
@@ -240,9 +345,21 @@ export const adminApi = {
     http.patch<OrganizationDto>(`/admin/organizations/${id}`, body),
   telegram: () => http.get<Row>('/integrations/telegram'),
   updateTelegram: (body: unknown) => http.patch<Row>('/integrations/telegram', body),
+  testTelegram: (target: 'support' | 'leads') =>
+    http.post<{ ok: boolean; description?: string }>('/integrations/telegram/test', { target }),
 };
 
 export const publicApi = {
+  /** The advert form. The answer is always the same empty success. */
+  submitLead: (body: {
+    orgType: string;
+    name: string;
+    position: string;
+    phone: string;
+    message: string;
+    campaign?: string;
+    website?: string;
+  }) => http.post<{ ok: true }>('/leads', body),
   bootstrap: () => http.get<{ needsSetup: boolean }>('/auth/bootstrap'),
   register: (body: {
     orgType: string;

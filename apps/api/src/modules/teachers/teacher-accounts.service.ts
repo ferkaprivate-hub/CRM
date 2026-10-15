@@ -5,7 +5,7 @@ import { normalizePhone } from '@edu/core';
 import type { TeacherAccountResultDto, UserStatus } from '@edu/contracts';
 import { msg } from '../../common/i18n';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
-import { Admin, Teacher, User } from '../../database/entities';
+import { Admin, Role, Teacher, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import { TeachersService } from './teachers.service';
@@ -22,6 +22,7 @@ import { TeachersService } from './teachers.service';
 export class TeacherAccountsService {
   private readonly users: TenantRepository<User>;
   private readonly teachersRepo: TenantRepository<Teacher>;
+  private readonly roles: TenantRepository<Role>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -33,9 +34,22 @@ export class TeacherAccountsService {
   ) {
     this.users = repos.forEntity(User);
     this.teachersRepo = repos.forEntity(Teacher);
+    this.roles = repos.forEntity(Role);
   }
 
-  async create(teacherId: string, phoneOverride?: string): Promise<TeacherAccountResultDto> {
+  /**
+   * The role a new teacher sign-in gets: the one asked for, or the school's
+   * built-in Teacher role. A school that deleted it must say which role to use.
+   */
+  private async roleFor(roleId?: string): Promise<string> {
+    const role = roleId
+      ? await this.roles.findOneById(roleId)
+      : await this.roles.findOne({ where: { code: 'teacher' } });
+    if (!role) throw new BadRequestException(msg(roleId ? 'notFound.role' : 'role.required'));
+    return role.id;
+  }
+
+  async create(teacherId: string, phoneOverride?: string, roleId?: string): Promise<TeacherAccountResultDto> {
     const teacher = await this.teachers.findOne(teacherId);
     if (teacher.userId) throw new ConflictException(msg('school.teacherHasLogin'));
 
@@ -49,6 +63,7 @@ export class TeacherAccountsService {
     ]);
     if (takenByUser || takenByAdmin) throw new ConflictException(msg('account.phoneTaken'));
 
+    const assignedRoleId = await this.roleFor(roleId);
     const tempPassword = this.passwords.generateTempPassword();
     const user = await this.users.save(
       this.users.create({
@@ -57,6 +72,7 @@ export class TeacherAccountsService {
         email: teacher.email ?? null,
         position: null,
         role: 'teacher',
+        roleId: assignedRoleId,
         status: 'active',
         passwordHash: await this.passwords.hash(tempPassword),
         mustChangePassword: true,

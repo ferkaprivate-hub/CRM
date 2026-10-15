@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { ActorType } from '@edu/contracts';
-import { ChatMessage, ChatThread, Organization } from '../../database/entities';
+import { Admin, ChatMessage, ChatThread, Organization, User } from '../../database/entities';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AppGateway } from '../realtime/app.gateway';
 import { TelegramService } from '../integrations/telegram/telegram.service';
@@ -18,6 +18,26 @@ function orgTypeLabel(type: string | null): string {
   if (type === 'course_center') return 'Course Center';
   if (type === 'private_school') return 'Private School';
   return type || 'N/A';
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  admin: 'Administrator',
+  member: 'Staff member',
+  teacher: 'Teacher',
+};
+
+/** Telegram's HTML mode needs exactly these three escaped, and nothing else. */
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Who wrote, as the support group should see it. */
+interface Sender {
+  orgName: string;
+  orgType: string;
+  name: string;
+  role: string;
+  phone: string | null;
 }
 
 @Injectable()
@@ -36,6 +56,30 @@ export class ChatService {
   }
   private get messages() {
     return this.ds.getRepository(ChatMessage);
+  }
+
+  /**
+   * The caller's open conversation, or null.
+   *
+   * Separate from `openThread` because it must never create one: the widget
+   * asks this on every page load just to restore history, and creating there
+   * would litter the table with an empty thread for everybody who has the app
+   * open and never says a word.
+   */
+  async findOpenThread(caller: Caller, visitorId?: string): Promise<ChatThread | null> {
+    if (caller.actorId) {
+      return this.threads.findOne({
+        where: { actorType: caller.actorType!, actorId: caller.actorId, status: 'open' },
+        order: { lastMessageAt: 'DESC' },
+      });
+    }
+    if (visitorId) {
+      return this.threads.findOne({
+        where: { visitorId, status: 'open' },
+        order: { lastMessageAt: 'DESC' },
+      });
+    }
+    return null;
   }
 
   /** Reuse the caller's open thread rather than opening a new one each visit. */
@@ -59,18 +103,21 @@ export class ChatService {
     const org = caller.organizationId
       ? await this.ds.getRepository(Organization).findOne({ where: { id: caller.organizationId } })
       : null;
+    // A signed-in caller's name and role come from their account. The browser
+    // used to send them, which is how every message read "Organization user".
+    const sender = caller.actorId ? await this.describeActor(caller.actorType, caller.actorId) : null;
 
     return this.threads.save(
       this.threads.create({
         actorType: caller.actorType,
         actorId: caller.actorId,
         visitorId: info.visitorId ?? null,
-        visitorName: info.visitorName ?? null,
-        visitorPhone: info.visitorPhone ?? null,
+        visitorName: sender?.name ?? info.visitorName ?? null,
+        visitorPhone: sender?.phone ?? info.visitorPhone ?? null,
         organizationId: caller.organizationId,
-        orgName: org?.name ?? null,
+        orgName: org?.name ?? sender?.orgName ?? null,
         orgType: org?.type ?? null,
-        userRole: info.userRole ?? null,
+        userRole: sender?.role ?? info.userRole ?? null,
         status: 'open',
         lastMessageAt: new Date(),
       }),
@@ -89,8 +136,11 @@ export class ChatService {
     const thread = await this.threads.findOne({ where: { id: threadId } });
     if (!thread) throw new NotFoundException(msg('notFound.conversation'));
 
-    // Platform admins triage every conversation.
-    if (caller.actorType === 'admin') return thread;
+    // Nobody reads another person's conversation here — not even the platform
+    // owner. Support answers from Telegram; the widget is only ever a person
+    // and their own thread. Letting the owner through meant that signing in
+    // as the owner on a browser somebody else had used showed their chat,
+    // and whatever the owner typed was posted into it in their name.
 
     // Signed-in owner.
     if (
@@ -144,13 +194,15 @@ export class ChatService {
     await this.threads.update(threadId, { lastMessageAt: new Date() });
     this.gateway.emitToThread(threadId, 'chat:message', message);
 
+    const s = await this.senderOf(thread);
+    const line = (label: string, value: string) => `<b>${label}:</b> ${escapeHtml(value)}\n`;
     const header =
-      `*Organization:* ${thread.orgName ?? 'N/A'}\n` +
-      `*Type:* ${orgTypeLabel(thread.orgType)}\n` +
-      `*Name:* ${thread.visitorName ?? 'Unknown'}\n` +
-      `*Role:* ${thread.userRole ?? '--'}` +
-      (thread.visitorPhone ? `\n*Phone:* ${thread.visitorPhone}` : '') +
-      `\n*Message:*\n${text}`;
+      line('Organization', s.orgName) +
+      line('Type', s.orgType) +
+      line('Name', s.name) +
+      line('Role', s.role) +
+      (s.phone ? line('Phone', s.phone) : '') +
+      `<b>Message:</b>\n${escapeHtml(text)}`;
 
     const replyTo = await this.telegram.lastTelegramMessageId(threadId);
     const { messageId } = await this.telegram.sendToGroup(header, replyTo);
@@ -159,6 +211,56 @@ export class ChatService {
     }
 
     return message;
+  }
+
+  /**
+   * Who a thread belongs to, read fresh from the account on every message, so
+   * a renamed organization or a promoted member shows as they are now — and
+   * threads opened before roles were recorded properly still read correctly.
+   * Anonymous visitors have no account, so their thread's own fields are all
+   * there is.
+   */
+  private async senderOf(thread: ChatThread): Promise<Sender> {
+    if (thread.actorType && thread.actorId) {
+      const s = await this.describeActor(thread.actorType, thread.actorId);
+      if (s) return s;
+    }
+    return {
+      orgName: thread.orgName ?? 'N/A',
+      orgType: orgTypeLabel(thread.orgType),
+      name: thread.visitorName ?? 'Unknown',
+      role: thread.userRole ?? 'Visitor',
+      phone: thread.visitorPhone,
+    };
+  }
+
+  private async describeActor(actorType: ActorType | null, actorId: string): Promise<Sender | null> {
+    if (actorType === 'user') {
+      const user = await this.ds
+        .getRepository(User)
+        .findOne({ where: { id: actorId }, relations: { organization: true } });
+      if (!user) return null;
+      const role = ROLE_LABEL[user.role] ?? user.role;
+      return {
+        orgName: user.organization?.name ?? 'N/A',
+        orgType: orgTypeLabel(user.organization?.type ?? null),
+        name: user.fullName,
+        role: user.position ? `${role} (${user.position})` : role,
+        phone: user.phone,
+      };
+    }
+    if (actorType === 'admin') {
+      const admin = await this.ds.getRepository(Admin).findOne({ where: { id: actorId } });
+      if (!admin) return null;
+      return {
+        orgName: 'Eduway platform',
+        orgType: 'Platform',
+        name: admin.fullName,
+        role: admin.role === 'owner' ? 'Platform owner' : 'CRM member',
+        phone: admin.phone,
+      };
+    }
+    return null;
   }
 
   /** A staff reply arriving from the Telegram webhook. */

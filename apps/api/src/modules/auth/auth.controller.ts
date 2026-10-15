@@ -29,9 +29,9 @@ import type { AuthenticatedPrincipal } from './jwt.types';
 import { PasswordService } from './password.service';
 import { ChangePasswordDto, LoginDto, SetupDto, UpdateMeDto } from './dto/auth.dto';
 import { msg } from '../../common/i18n';
-import { TeacherAccess } from '../../common/decorators/access.decorator';
+import { AnyUser } from '../../common/decorators/access.decorator';
 
-@TeacherAccess()
+@AnyUser()
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -134,10 +134,14 @@ export class AuthController {
       phone: loaded.profile.phone,
       mustChangePassword: loaded.profile.mustChangePassword,
       role: loaded.auth.role,
+      adminRole: loaded.auth.adminRole,
+      grants: loaded.auth.grants,
+      isDirector: loaded.auth.isDirector,
       // The stored value is already a public URL from the storage service;
       // exposing it as `avatarUrl` keeps key-to-URL logic out of the browser.
       avatarUrl: loaded.profile.avatarImageId,
       language: loaded.profile.language,
+      theme: loaded.profile.theme,
       organization: organization
         ? {
             id: organization.id,
@@ -160,6 +164,7 @@ export class AuthController {
     // Stored in the avatar column; surfaced back as `avatarUrl`.
     if (dto.avatarUrl !== undefined) patch.avatarImageId = dto.avatarUrl;
     if (dto.language !== undefined) patch.language = dto.language;
+    if (dto.theme !== undefined) patch.theme = dto.theme;
     if (Object.keys(patch).length > 0) await repo.update(principal.id, patch);
     return this.me(principal);
   }

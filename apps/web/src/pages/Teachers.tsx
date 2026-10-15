@@ -10,6 +10,8 @@ import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { schoolApi } from '@/api/school';
 import type { TeacherAccountResultDto } from '@edu/contracts';
+import { useCan } from '@/lib/permissions';
+import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 
 /** A teacher's name is flattened onto every group row, so both families move. */
 const TEACHER_KEYS = [qk.teachers.all, qk.courses.all];
@@ -25,12 +27,12 @@ const emptyForm: TeacherInsert = {
 };
 
 export function Teachers() {
+  const can = useCan();
   const { t } = useI18n();
   // Private schools can give a teacher their own sign-in; course centers cannot.
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
-  const [credentials, setCredentials] = useState<TeacherAccountResultDto | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [busyAccount, setBusyAccount] = useState<string | null>(null);
 
   const runAccountAction = async (teacherId: string, action: () => Promise<TeacherAccountResultDto | unknown>) => {
@@ -38,8 +40,13 @@ export function Teachers() {
     try {
       const result = await action();
       if (result && typeof result === 'object' && 'tempPassword' in result) {
-        setCredentials(result as TeacherAccountResultDto);
-        setCopied(false);
+        const r = result as TeacherAccountResultDto;
+        const teacher = teachers.find((x) => x.id === teacherId);
+        setCredentials({
+          name: teacher ? `${teacher.firstName} ${teacher.lastName}`.trim() : r.phone,
+          phone: r.phone,
+          password: r.tempPassword,
+        });
       }
       await refresh();
     } catch (err) {
@@ -146,7 +153,7 @@ export function Teachers() {
       <PageHeader
         title={t.teachers.title}
         subtitle={t.teachers.subtitle}
-        action={
+        action={can('teachers.create') &&
           <Button onClick={openAdd}>
             <UserPlus size={18} /> {t.teachers.add}
           </Button>
@@ -258,26 +265,33 @@ export function Teachers() {
                                 status={teacher.loginStatus === 'active' ? 'active' : 'inactive'}
                                 label={teacher.loginStatus === 'active' ? t.school.teacherAccount.active : t.school.teacherAccount.disabled}
                               />
-                              <button
-                                onClick={() => runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id))}
-                                disabled={busyAccount === teacher.id}
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-50"
-                              >
-                                {t.school.teacherAccount.reset}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  const next = teacher.loginStatus === 'active' ? 'disabled' : 'active';
-                                  if (next === 'disabled' && !confirm(t.school.teacherAccount.confirmDisable)) return;
-                                  void runAccountAction(teacher.id, () => schoolApi.setTeacherLoginStatus(teacher.id, next));
+                              {can('teachers.accounts') && (
+                                <button
+                                  onClick={() => {
+                                  if (!confirm(t.credentials.confirmChange(`${teacher.firstName} ${teacher.lastName}`.trim()))) return;
+                                  void runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id));
                                 }}
-                                disabled={busyAccount === teacher.id}
-                                className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
-                              >
-                                {teacher.loginStatus === 'active' ? t.school.teacherAccount.disable : t.school.teacherAccount.enable}
-                              </button>
+                                  disabled={busyAccount === teacher.id}
+                                  className="rounded-lg px-2 py-1 text-xs font-medium text-sky-600 transition hover:bg-sky-50"
+                                >
+                                  {t.credentials.changePassword}
+                                </button>
+                              )}
+                              {can('teachers.accounts') && (
+                                <button
+                                  onClick={() => {
+                                    const next = teacher.loginStatus === 'active' ? 'disabled' : 'active';
+                                    if (next === 'disabled' && !confirm(t.school.teacherAccount.confirmDisable)) return;
+                                    void runAccountAction(teacher.id, () => schoolApi.setTeacherLoginStatus(teacher.id, next));
+                                  }}
+                                  disabled={busyAccount === teacher.id}
+                                  className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
+                                >
+                                  {teacher.loginStatus === 'active' ? t.school.teacherAccount.disable : t.school.teacherAccount.enable}
+                                </button>
+                              )}
                             </div>
-                          ) : (
+                          ) : can('teachers.accounts') ? (
                             <Button
                               size="sm"
                               variant="secondary"
@@ -286,25 +300,29 @@ export function Teachers() {
                             >
                               {t.school.teacherAccount.create}
                             </Button>
-                          )}
+                          ) : null}
                         </td>
                       )}
                       <td className="px-6 py-4">
                         <div className="flex justify-end gap-1">
-                          <button
-                            onClick={() => openEdit(teacher)}
-                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                            title={t.common.edit}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(teacher)}
-                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                            title={t.common.delete}
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          {can('teachers.update') && (
+                            <button
+                              onClick={() => openEdit(teacher)}
+                              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
+                              title={t.common.edit}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                          )}
+                          {can('teachers.delete') && (
+                            <button
+                              onClick={() => handleDelete(teacher)}
+                              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                              title={t.common.delete}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -316,34 +334,7 @@ export function Teachers() {
         )}
       </div>
 
-      <Modal open={credentials !== null} onClose={() => setCredentials(null)} title={t.school.teacherAccount.title} size="sm">
-        {credentials && (
-          <div className="space-y-4">
-            <p className="text-sm text-slate-500">{t.school.teacherAccount.body}</p>
-            <div className="rounded-lg bg-slate-50 p-4 text-sm">
-              <p className="text-slate-600">
-                {t.school.teacherAccount.phone}: <span className="font-medium text-slate-900">{credentials.phone}</span>
-              </p>
-              <p className="mt-1 text-slate-600">
-                {t.school.teacherAccount.password}: <span className="font-mono font-medium text-slate-900">{credentials.tempPassword}</span>
-              </p>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(`${credentials.phone}
-${credentials.tempPassword}`);
-                  setCopied(true);
-                }}
-                className="mt-2 text-xs font-medium text-sky-600 hover:text-sky-700"
-              >
-                {copied ? t.school.teacherAccount.copied : t.school.teacherAccount.copy}
-              </button>
-            </div>
-            <div className="flex justify-end">
-              <Button onClick={() => setCredentials(null)}>{t.common.close}</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
 
       {/* Add/Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.teachers.editTitle : t.teachers.add} size="lg">

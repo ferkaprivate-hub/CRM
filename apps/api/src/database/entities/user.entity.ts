@@ -1,7 +1,8 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import type { Language, UserRole, UserStatus } from '@edu/contracts';
+import type { Language, UserRole, UserStatus, Theme } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { Office } from './office.entity';
+import { Role } from './role.entity';
 
 /**
  * An organization-side account: what used to be an `auth.users` row plus its
@@ -36,9 +37,28 @@ export class User extends TimestampedOrgOwnedEntity {
   @Column({ type: 'varchar', length: 100, nullable: true })
   position: string | null;
 
-  /** Stored but not enforced yet: every org member still has full org access. */
+  /**
+   * Whether this is a teacher account — which is what limits a teacher to their
+   * own classes inside the school screens. What anyone may *open* is decided by
+   * `roleId`, not this.
+   */
   @Column({ type: 'varchar', length: 20, default: 'member' })
   role: UserRole;
+
+  /**
+   * The organization's one unrestricted account: the person whose registration
+   * was approved. Holds no role, needs none, and alone manages roles.
+   */
+  @Column({ type: 'boolean', default: false })
+  isDirector: boolean;
+
+  /** Everyone but the director holds exactly one role. */
+  @Column({ type: 'uuid', nullable: true })
+  roleId: string | null;
+
+  @ManyToOne(() => Role, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'role_id' })
+  assignedRole: Role | null;
 
   @Column({ type: 'uuid', nullable: true })
   officeId: string | null;
@@ -63,6 +83,10 @@ export class User extends TimestampedOrgOwnedEntity {
    */
   @Column({ type: 'varchar', length: 2, nullable: true })
   language: Language | null;
+
+  /** Light or dark, chosen from the header switch. `null` = never chosen, shown light. */
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  theme: Theme | null;
 
   /**
    * Bumping this invalidates every already-issued access token for this user.

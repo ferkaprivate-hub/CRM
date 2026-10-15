@@ -6,3 +6,7 @@ export * from './auth';
 export * from './events';
 export * from './school';
 export * from './rooms';
+export * from './tasks';
+export * from './crm';
+export * from './permissions';
+export * from './documents';

@@ -27,6 +27,7 @@ import { ApiError } from '@/api/http';
 import { useDebouncedValue, useDebtors, useRecordPayment, useSettings } from '@/queries/hooks';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
+import { useCan } from '@/lib/permissions';
 
 /**
  * Who owes what.
@@ -42,6 +43,7 @@ import { labelOf } from '@/i18n/text';
  * the client happened to compute.
  */
 export function Debtors() {
+  const can = useCan();
   const { t } = useI18n();
   const [monthKey, setMonthKey] = useState(() => currentMonthKey('Asia/Tashkent'));
   const [showAllMonths, setShowAllMonths] = useState(false);
@@ -255,9 +257,11 @@ export function Debtors() {
                           )}
                         </div>
                         <Badge status={row.status} />
-                        <Button variant="secondary" onClick={() => openPay(row)}>
-                          <Wallet size={16} /> {t.debtors.record}
-                        </Button>
+                        {can('payments.create') && (
+                          <Button variant="secondary" onClick={() => openPay(row)}>
+                            <Wallet size={16} /> {t.debtors.record}
+                          </Button>
+                        )}
                         <Button
                           onClick={() => void submitPayment(row, row.owed, payMethod || 'cash')}
                           disabled={recordPayment.isPending}

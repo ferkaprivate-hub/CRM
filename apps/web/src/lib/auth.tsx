@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi, type Me, type OrganizationSummary } from '@/api/auth';
 import { ApiError } from '@/api/http';
 import { qk } from '@/queries/keys';
+import { applyTheme } from '@/lib/theme';
 
 interface AuthContextValue {
   user: Me | null;
@@ -37,6 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     retry: (_count, error) => !(error instanceof ApiError && error.isAuthError),
     staleTime: 5 * 60 * 1000,
   });
+
+  // Adopt the account's theme when a session resolves — on sign-in, or on a
+  // fresh load. Never chosen (null) leaves whatever this browser shows.
+  const accountTheme = data?.theme ?? null;
+  useEffect(() => {
+    if (accountTheme) applyTheme(accountTheme);
+  }, [accountTheme]);
 
   const login = useCallback(
     async (phone: string, password: string) => {

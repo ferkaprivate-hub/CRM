@@ -1,3 +1,4 @@
+import { Permission, AnyUser } from '../../common/decorators/access.decorator';
 import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import type { Settings } from '../../database/entities';
@@ -9,11 +10,13 @@ export class SettingsController {
   constructor(private readonly service: SettingsService) {}
 
   @Get()
+  @AnyUser()
   get() {
     return this.service.getOrCreate();
   }
 
   @Patch()
+  @Permission('settings.update')
   @AuditLog({
     entityType: 'settings',
     action: 'update',

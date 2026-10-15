@@ -42,6 +42,10 @@ import { RegistrationRequest } from './registration-request.entity';
 import { Room } from './room.entity';
 import { Settings } from './settings.entity';
 import { Student } from './student.entity';
+import { Task } from './task.entity';
+import { Lead, LeadCampaign, LeadComment, LeadStatus } from './lead.entity';
+import { AdminRole, Role } from './role.entity';
+import { ContractTemplate, StudentContract } from './contract.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
@@ -84,6 +88,15 @@ export {
   Room,
   Settings,
   Student,
+  Task,
+  Lead,
+  LeadCampaign,
+  LeadComment,
+  LeadStatus,
+  Role,
+  AdminRole,
+  ContractTemplate,
+  StudentContract,
   StudentDiscount,
   Teacher,
   TelegramSettings,
@@ -126,6 +139,15 @@ export const entities = [
   Room,
   Settings,
   Student,
+  Task,
+  Lead,
+  LeadCampaign,
+  LeadComment,
+  LeadStatus,
+  Role,
+  AdminRole,
+  ContractTemplate,
+  StudentContract,
   StudentDiscount,
   Teacher,
   TelegramSettings,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Send, Loader2, Headphones } from 'lucide-react';
 import { chatApi } from '@/api/resources';
+import { ApiError } from '@/api/http';
 import { useSocket } from '@/lib/socket';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/i18n';
@@ -12,8 +13,36 @@ interface ChatMessage {
   createdAt: string;
 }
 
-const THREAD_KEY = 'support_thread_id';
-const LAST_READ_KEY = 'support_last_read_at';
+/**
+ * Add a message the server has confirmed, replacing the placeholder we drew
+ * for it when it was sent.
+ *
+ * Without this a sent message appeared twice: once as the optimistic copy and
+ * once as the real one pushed over the socket — which only began happening
+ * when the socket started working. The two have different ids, so matching
+ * the placeholder by sender and text is the only way to know they are one.
+ */
+function settle(list: ChatMessage[], real: ChatMessage): ChatMessage[] {
+  if (list.some((m) => m.id === real.id)) return list;
+  if (real.sender === 'visitor') {
+    const i = list.findIndex((m) => m.id.startsWith('temp-') && m.text === real.text);
+    if (i !== -1) return [...list.slice(0, i), real, ...list.slice(i + 1)];
+  }
+  return [...list, real];
+}
+
+/**
+ * Storage keys are per account. They used to be one key per browser, so the
+ * next person to sign in on the same machine inherited the previous person's
+ * conversation — and the server, which then let the platform owner open any
+ * thread, happily showed it. The old shared keys are removed on sight.
+ */
+const LEGACY_THREAD_KEY = 'support_thread_id';
+const LEGACY_LAST_READ_KEY = 'support_last_read_at';
+const storageKeys = (actorType: string | undefined, id: string | undefined) => {
+  const who = `${actorType ?? 'visitor'}:${id ?? 'anon'}`;
+  return { thread: `support_thread_id:${who}`, lastRead: `support_last_read_at:${who}` };
+};
 
 interface ChatContext {
   userId: string;
@@ -44,6 +73,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
   const [threadId, setThreadId] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { thread: threadKey, lastRead: lastReadKey } = storageKeys(profile?.actorType, profile?.id);
 
   const context: ChatContext = {
     userId: profile?.id ?? '',
@@ -53,13 +83,48 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     role: profile?.actorType === 'admin' ? 'Platform admin' : 'Organization user',
   };
 
+  /**
+   * Restore the conversation from the server, not just from this browser.
+   *
+   * The id was remembered in `localStorage` alone, so the same person on a
+   * second device — or after clearing site data — met an empty chat while
+   * their conversation sat on the server untouched. The stored id is still
+   * used first because it needs no request; the server is the fallback that
+   * makes the history follow the person rather than the browser.
+   */
   useEffect(() => {
-    const stored = localStorage.getItem(THREAD_KEY);
-    if (stored) {
-      setThreadId(stored);
-      loadMessages(stored);
-    }
-  }, []);
+    let cancelled = false;
+    // A different account in the same tab starts from nothing, never from
+    // whatever the last one had open.
+    setThreadId(null);
+    setMessages([]);
+    setUnreadCount(0);
+    localStorage.removeItem(LEGACY_THREAD_KEY);
+    localStorage.removeItem(LEGACY_LAST_READ_KEY);
+    void (async () => {
+      const stored = localStorage.getItem(threadKey);
+      if (stored) {
+        setThreadId(stored);
+        if (await loadMessages(stored)) return;
+        // Stored but unreachable: drop it and ask the server instead.
+        if (cancelled) return;
+        forgetThread();
+      }
+      try {
+        const thread = (await chatApi.mine()) as { id?: string } | null;
+        if (cancelled || !thread?.id) return;
+        setThreadId(thread.id);
+        localStorage.setItem(threadKey, thread.id);
+        await loadMessages(thread.id);
+      } catch {
+        // No conversation yet, or signed out — the empty prompt is correct.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run per account, nothing else
+  }, [threadKey]);
 
   const { socket, subscribeThread, unsubscribeThread } = useSocket();
 
@@ -71,7 +136,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
     const onMessage = (msg: ChatMessage & { threadId?: string }) => {
       if (msg.threadId && msg.threadId !== threadId) return;
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setMessages((prev) => settle(prev, msg));
       if (msg.sender === 'staff' && !open) setUnreadCount((c) => c + 1);
     };
 
@@ -86,16 +151,38 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const loadMessages = async (tId: string) => {
+  /**
+   * Load a conversation. Returns false when the thread is gone.
+   *
+   * The `finally` is the whole point: this used to clear `loading` only on
+   * the happy path, so a thread id left in `localStorage` that no longer
+   * resolved — a deleted thread, or one belonging to an account somebody
+   * since signed out of — threw here and left the widget spinning for ever,
+   * with every send going to the same dead thread.
+   */
+  const loadMessages = async (tId: string): Promise<boolean> => {
     setLoading(true);
-    const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
-    setMessages(data);
+    try {
+      const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
+      setMessages(data);
 
-    const lastRead = localStorage.getItem(LAST_READ_KEY);
-    setUnreadCount(
-      data.filter((m) => m.sender === 'staff' && (!lastRead || m.createdAt > lastRead)).length,
-    );
-    setLoading(false);
+      const lastRead = localStorage.getItem(lastReadKey);
+      setUnreadCount(
+        data.filter((m) => m.sender === 'staff' && (!lastRead || m.createdAt > lastRead)).length,
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Forget a thread this browser can no longer reach, so a new one can start. */
+  const forgetThread = () => {
+    localStorage.removeItem(threadKey);
+    setThreadId(null);
+    setMessages([]);
   };
 
   const startChat = async () => {
@@ -112,10 +199,11 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
       });
       const newThreadId = thread.id as string;
       setThreadId(newThreadId);
-      localStorage.setItem(THREAD_KEY, newThreadId);
+      localStorage.setItem(threadKey, newThreadId);
       setMessages([{ id: `temp-${Date.now()}`, sender: 'visitor', text, createdAt: new Date().toISOString() }]);
 
-      await chatApi.send(newThreadId, text);
+      const saved = (await chatApi.send(newThreadId, text)) as unknown as ChatMessage;
+      setMessages((prev) => settle(prev, saved));
     } catch {
       setInput(text);
       setMessages([{ id: 'err', sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
@@ -133,16 +221,25 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     setMessages(prev => [...prev, tempMsg]);
 
     try {
-      await chatApi.send(threadId, text);
-    } catch {
-      setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
+      const saved = (await chatApi.send(threadId, text)) as unknown as ChatMessage;
+      setMessages((prev) => settle(prev, saved));
+    } catch (err) {
+      // A thread that no longer exists, or is no longer ours, would fail
+      // every retry. Forget it so the next message opens a fresh one rather
+      // than failing for ever against the same dead id.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+        forgetThread();
+        setInput(text);
+      } else {
+        setMessages(prev => [...prev, { id: `err-${Date.now()}`, sender: 'bot', text: t.chat.sendFailed, createdAt: new Date().toISOString() }]);
+      }
     }
     setSending(false);
   };
 
   const markAsRead = () => {
     const now = new Date().toISOString();
-    localStorage.setItem(LAST_READ_KEY, now);
+    localStorage.setItem(lastReadKey, now);
     setUnreadCount(0);
   };
 

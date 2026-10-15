@@ -1,4 +1,4 @@
-import type { ActorType, OrgType, UserRole } from '@edu/contracts';
+import type { ActorType, AdminRole, Grants, OrgType, UserRole } from '@edu/contracts';
 
 /**
  * Access token claims.
@@ -25,4 +25,14 @@ export interface AuthenticatedPrincipal {
   /** Org users only. Read from the database per request, not from the token. */
   role: UserRole | null;
   orgType: OrgType | null;
+  /** Platform admins only: `owner`, or a `crm_member` who reaches the CRM alone. */
+  adminRole: AdminRole | null;
+  /**
+   * What this account may do, read from its role on every request — so a role
+   * edited this minute applies this minute. `all` for an organization's
+   * director and the platform owner.
+   */
+  grants: Grants;
+  /** The organization's one unrestricted account, who manages roles. */
+  isDirector: boolean;
 }

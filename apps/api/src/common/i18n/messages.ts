@@ -126,6 +126,11 @@ export const MESSAGES = {
   },
 
   // ── Field validation ─────────────────────────────────────────────────────
+  'validation.chatId': {
+    en: 'A Telegram group chat ID is a number, e.g. -1001234567890.',
+    uz: 'Telegram guruh chat ID raqam bo‘ladi, masalan: -1001234567890.',
+    ru: 'ID чата группы Telegram — это число, например -1001234567890.',
+  },
   'validation.phone': {
     en: 'Enter a valid Uzbek phone number, e.g. +998 90 123 45 67.',
     uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',
@@ -756,6 +761,54 @@ export const MESSAGES = {
     ru: 'Кабинет {room} в это время занят классом {class}.',
   },
 
+  // ── Tasks ─────────────────────────────────────────────────────
+  'auth.ownerOnly': {
+    en: 'Only the platform owner can do this.',
+    uz: 'Buni faqat platforma egasi qila oladi.',
+    ru: 'Это может сделать только владелец платформы.',
+  },
+  // Distinct from `auth.adminOnly`, which is about *platform* administrators.
+  'auth.orgAdminOnly': {
+    en: 'Only an administrator of your organization can do this.',
+    uz: 'Buni faqat tashkilotingiz administratori qila oladi.',
+    ru: 'Это может сделать только администратор вашей организации.',
+  },
+  'notFound.task': {
+    en: 'Task not found.',
+    uz: 'Topshiriq topilmadi.',
+    ru: 'Задача не найдена.',
+  },
+  'task.assigneeInvalid': {
+    en: 'Choose a staff member to do this. Teachers can’t be given tasks.',
+    uz: 'Bajaradigan xodimni tanlang. O‘qituvchilarga topshiriq berilmaydi.',
+    ru: 'Выберите сотрудника. Преподавателям задачи не назначаются.',
+  },
+  'task.assigneeDisabled': {
+    en: 'That staff account is disabled.',
+    uz: 'Bu xodim hisobi o‘chirilgan.',
+    ru: 'Эта учётная запись отключена.',
+  },
+  'task.statusOnly': {
+    en: 'You can change the status of your own task, nothing else.',
+    uz: 'O‘z topshirig‘ingizning faqat holatini o‘zgartira olasiz.',
+    ru: 'Вы можете менять только статус своей задачи.',
+  },
+  'task.notYours': {
+    en: 'This task is assigned to somebody else.',
+    uz: 'Bu topshiriq boshqa odamga berilgan.',
+    ru: 'Эта задача назначена другому.',
+  },
+  'task.assignedTitle': {
+    en: 'New task',
+    uz: 'Yangi topshiriq',
+    ru: 'Новая задача',
+  },
+  'task.overdueTitle': {
+    en: 'Task overdue',
+    uz: 'Topshiriq muddati o‘tdi',
+    ru: 'Срок задачи истёк',
+  },
+
   // ── Rooms and cameras ──────────────────────────────────────
   'notFound.room': {
     en: 'Room not found.',
@@ -771,6 +824,16 @@ export const MESSAGES = {
     en: 'This room is used by a group’s schedule and can’t be deleted. Remove it from those lessons first.',
     uz: 'Bu xona guruh jadvalida ishlatilyapti, uni o‘chirib bo‘lmaydi. Avval o‘sha darslardan olib tashlang.',
     ru: 'Этот кабинет используется в расписании группы и не может быть удалён. Сначала уберите его из этих занятий.',
+  },
+  'room.officeRequired': {
+    en: 'Choose which branch the room is in.',
+    uz: 'Xona qaysi filialda ekanini tanlang.',
+    ru: 'Выберите, в каком филиале находится кабинет.',
+  },
+  'session.roomNotInOffice': {
+    en: 'Room {room} is in another branch. A group’s lessons can only use rooms in its own branch.',
+    uz: '{room} boshqa filialda. Guruh darslari faqat o‘z filialidagi xonalarda bo‘ladi.',
+    ru: 'Кабинет {room} находится в другом филиале. Занятия группы проходят только в кабинетах своего филиала.',
   },
   'camera.notConfigured': {
     en: 'This room has no camera yet.',
@@ -799,6 +862,179 @@ export const MESSAGES = {
   },
 
   // ── SMS ──────────────────────────────────────────────────────────────────
+  // ── Contracts ──────────────────────────────────────────────────────────────
+  'notFound.contractTemplate': {
+    en: 'Contract template not found.',
+    uz: 'Shartnoma shabloni topilmadi.',
+    ru: 'Шаблон договора не найден.',
+  },
+  'notFound.contract': {
+    en: 'Contract not found.',
+    uz: 'Shartnoma topilmadi.',
+    ru: 'Договор не найден.',
+  },
+  'contract.noFile': {
+    en: 'Choose a Word (.docx) file to upload.',
+    uz: 'Yuklash uchun Word (.docx) faylni tanlang.',
+    ru: 'Выберите файл Word (.docx) для загрузки.',
+  },
+  'contract.notDocx': {
+    en: 'The template must be a Word file in .docx format. An older .doc can be saved as .docx from Word.',
+    uz: 'Shablon .docx formatidagi Word fayl bo‘lishi kerak. Eski .doc faylni Word’da .docx qilib saqlash mumkin.',
+    ru: 'Шаблон должен быть файлом Word в формате .docx. Старый .doc можно сохранить как .docx в Word.',
+  },
+  'contract.tooBig': {
+    en: 'The template is larger than 5 MB.',
+    uz: 'Shablon 5 MB dan katta.',
+    ru: 'Шаблон больше 5 МБ.',
+  },
+  'contract.badTemplate': {
+    en: 'The template has a placeholder written wrongly ({detail}). Check that every {placeholder} has both braces.',
+    uz: 'Shablonda belgi noto‘g‘ri yozilgan ({detail}). Har bir {belgi} ikkala qavs bilan yozilganini tekshiring.',
+    ru: 'В шаблоне неправильно записана метка ({detail}). Проверьте, что у каждой {метки} есть обе скобки.',
+  },
+  'contract.classSubjectRequired': {
+    en: 'Choose the class and the subject this contract is for.',
+    uz: 'Shartnoma qaysi sinf va fan uchun ekanini tanlang.',
+    ru: 'Выберите класс и предмет, для которых этот договор.',
+  },
+  'contract.subjectRequired': {
+    en: 'Choose the subject this contract is for.',
+    uz: 'Shartnoma qaysi fan uchun ekanini tanlang.',
+    ru: 'Выберите предмет, для которого этот договор.',
+  },
+  'contract.pdfUnavailable': {
+    en: 'The PDF cannot be made right now. Download the Word file instead, or try again in a minute.',
+    uz: 'Hozir PDF yaratib bo‘lmadi. Word faylni yuklab oling yoki birozdan keyin qayta urinib ko‘ring.',
+    ru: 'Сейчас не удаётся создать PDF. Скачайте файл Word или попробуйте через минуту.',
+  },
+  // ── Roles and permissions ──────────────────────────────────────────────────
+  'auth.permissionDenied': {
+    en: 'Your role does not allow this.',
+    uz: 'Rolingiz bunga ruxsat bermaydi.',
+    ru: 'Ваша роль этого не позволяет.',
+  },
+  'auth.directorOnly': {
+    en: 'Only the director can do this.',
+    uz: 'Buni faqat direktor qila oladi.',
+    ru: 'Это может сделать только директор.',
+  },
+  'notFound.role': {
+    en: 'Role not found.',
+    uz: 'Rol topilmadi.',
+    ru: 'Роль не найдена.',
+  },
+  'role.nameTaken': {
+    en: 'A role with that name already exists.',
+    uz: 'Bunday nomli rol allaqachon bor.',
+    ru: 'Роль с таким названием уже существует.',
+  },
+  'role.inUse': {
+    en: '{count} person(s) hold this role. Give them another role first.',
+    uz: 'Bu rol {count} kishida bor. Avval ularga boshqa rol bering.',
+    ru: 'Эта роль у {count} человек(а). Сначала назначьте им другую роль.',
+  },
+  'role.required': {
+    en: 'Choose a role for this account.',
+    uz: 'Bu hisob uchun rol tanlang.',
+    ru: 'Выберите роль для этой учётной записи.',
+  },
+  'role.directorHasNone': {
+    en: 'The director has full access and holds no role.',
+    uz: 'Direktor to‘liq huquqqa ega va unga rol berilmaydi.',
+    ru: 'У директора полный доступ, роль ему не назначается.',
+  },
+  'role.directorProtected': {
+    en: 'Only the director can change the director’s account or password.',
+    uz: 'Direktor hisobi va parolini faqat direktorning o‘zi o‘zgartira oladi.',
+    ru: 'Учётную запись и пароль директора может менять только сам директор.',
+  },
+  'role.directorCannotBeDisabled': {
+    en: 'The director account cannot be disabled.',
+    uz: 'Direktor hisobini o‘chirib bo‘lmaydi.',
+    ru: 'Учётную запись директора нельзя отключить.',
+  },
+  // ── Sales CRM ──────────────────────────────────────────────────────────────
+  'notFound.lead': {
+    en: 'Lead not found.',
+    uz: 'Lid topilmadi.',
+    ru: 'Лид не найден.',
+  },
+  'notFound.leadStatus': {
+    en: 'Status not found.',
+    uz: 'Status topilmadi.',
+    ru: 'Статус не найден.',
+  },
+  'notFound.leadCampaign': {
+    en: 'Campaign not found.',
+    uz: 'Kampaniya topilmadi.',
+    ru: 'Кампания не найдена.',
+  },
+  'notFound.teamMember': {
+    en: 'Team member not found.',
+    uz: 'Jamoa a’zosi topilmadi.',
+    ru: 'Участник команды не найден.',
+  },
+  'crm.statusNameTaken': {
+    en: 'A status with that name already exists.',
+    uz: 'Bunday nomli status allaqachon bor.',
+    ru: 'Статус с таким названием уже существует.',
+  },
+  'crm.statusIsDefault': {
+    en: 'This is the status new leads start in. Make another status the default first, then delete this one.',
+    uz: 'Yangi lidlar shu statusdan boshlanadi. Avval boshqa statusni asosiy qiling, keyin buni o‘chiring.',
+    ru: 'С этого статуса начинаются новые лиды. Сначала сделайте основным другой статус, затем удалите этот.',
+  },
+  'crm.statusInUse': {
+    en: '{count} lead(s) are in this status. Move them to another status first.',
+    uz: 'Bu statusda {count} ta lid bor. Avval ularni boshqa statusga o‘tkazing.',
+    ru: 'В этом статусе {count} лид(ов). Сначала переведите их в другой статус.',
+  },
+  'crm.reorderMismatch': {
+    en: 'The order must list every status exactly once.',
+    uz: 'Tartibda har bir status aynan bir marta bo‘lishi kerak.',
+    ru: 'В порядке должен быть каждый статус ровно один раз.',
+  },
+  'crm.codeCollision': {
+    en: 'Could not generate a unique campaign code. Please try again.',
+    uz: 'Kampaniya uchun noyob kod yaratib bo‘lmadi. Qayta urinib ko‘ring.',
+    ru: 'Не удалось создать уникальный код кампании. Попробуйте ещё раз.',
+  },
+  'crm.ownerOnlyAssign': {
+    en: 'You do not have permission to assign leads.',
+    uz: 'Sizda lidlarni biriktirish huquqi yo‘q.',
+    ru: 'У вас нет права назначать лиды.',
+  },
+  'crm.assigneeInvalid': {
+    en: 'That person cannot be assigned: they do not exist or are disabled.',
+    uz: 'Bu odamni biriktirib bo‘lmaydi: u mavjud emas yoki o‘chirilgan.',
+    ru: 'Этого человека нельзя назначить: его нет или он отключён.',
+  },
+  'crm.noStatuses': {
+    en: 'There are no lead statuses. Add one before leads can arrive.',
+    uz: 'Lid statuslari yo‘q. Lidlar kelishi uchun avval status qo‘shing.',
+    ru: 'Нет статусов лидов. Добавьте статус, чтобы лиды могли поступать.',
+  },
+  'crm.ownerNotEditable': {
+    en: 'The owner account cannot be changed here.',
+    uz: 'Egasining hisobini bu yerda o‘zgartirib bo‘lmaydi.',
+    ru: 'Учётную запись владельца здесь изменить нельзя.',
+  },
+  'crm.newLeadTitle': {
+    en: 'New lead',
+    uz: 'Yangi lid',
+    ru: 'Новый лид',
+  },
+  'crm.assignedTitle': {
+    en: 'A lead was assigned to you',
+    uz: 'Sizga lid biriktirildi',
+    ru: 'Вам назначен лид',
+  },
+  'crm.commentTitle': {
+    en: 'New comment from {name}',
+    uz: '{name} yangi izoh qoldirdi',
+    ru: 'Новый комментарий от {name}',
+  },
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which
   // cuts a segment from 160 characters to 70. Russian cannot avoid that; the

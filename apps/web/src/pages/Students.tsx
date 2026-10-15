@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { enrollmentsApi, studentsApi } from '@/api/resources';
 import { useCourses, useOffices, useRefresh, useSettings, useStudents } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
@@ -8,6 +9,7 @@ import { UserPlus, Search, Pencil, Trash2, Users, Eye, X } from 'lucide-react';
 import { StudentDetail } from '@/pages/StudentDetail';
 import type { Student, StudentInsert, StudentStatus, Gender } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 const emptyForm: StudentInsert = {
   firstName: '',
@@ -31,6 +33,7 @@ interface StudentsProps {
 }
 
 export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = {}) {
+  const can = useCan();
   const { t } = useI18n();
   const { data: studentData, isLoading: loading } = useStudents({ pageSize: 100 });
   const students = studentData?.items ?? [];
@@ -49,14 +52,20 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   const [form, setForm] = useState<StudentInsert>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // The id lives in the URL, so a student can be linked to — from the task
+  // list, from global search, or from a pasted address — and the back button
+  // leaves the profile instead of the page.
+  const navigate = useNavigate();
+  const { id: routeId } = useParams<{ id: string }>();
+  const detailId = routeId ?? null;
+  const openDetail = (id: string) => navigate(`/students/${id}`);
 
   useEffect(() => {
     if (initialDetailId) {
-      setDetailId(initialDetailId);
+      navigate(`/students/${initialDetailId}`);
       onDetailConsumed?.();
     }
-  }, [initialDetailId]);
+  }, [initialDetailId, navigate]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [officeFilter, setOfficeFilter] = useState<string>('all');
 
@@ -183,7 +192,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
     return (
       <StudentDetail
         studentId={detailId}
-        onBack={() => { setDetailId(null); void refresh(); }}
+        onBack={() => { navigate('/students'); void refresh(); }}
         onEdit={(s) => openEdit(s)}
       />
     );
@@ -194,7 +203,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
       <PageHeader
         title={t.students.title}
         subtitle={t.students.subtitle}
-        action={
+        action={can('students.create') &&
           <Button onClick={openAdd}>
             <UserPlus size={18} /> {t.students.add}
           </Button>
@@ -259,7 +268,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="cursor-pointer transition hover:bg-slate-50/50" onClick={() => setDetailId(s.id)}>
+                  <tr key={s.id} className="cursor-pointer transition hover:bg-slate-50/50" onClick={() => openDetail(s.id)}>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-100 text-sm font-semibold text-sky-700">
@@ -297,26 +306,30 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                     <td className="px-6 py-4">
                       <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => setDetailId(s.id)}
+                          onClick={() => openDetail(s.id)}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
                           title={t.common.viewDetails}
                         >
                           <Eye size={16} />
                         </button>
-                        <button
-                          onClick={() => openEdit(s)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
-                          title={t.common.edit}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(s)}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
-                          title={t.common.delete}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {can('students.update') && (
+                          <button
+                            onClick={() => openEdit(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"
+                            title={t.common.edit}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        )}
+                        {can('students.delete') && (
+                          <button
+                            onClick={() => handleDelete(s)}
+                            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"
+                            title={t.common.delete}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

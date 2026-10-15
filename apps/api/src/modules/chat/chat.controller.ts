@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { ChatService } from './chat.service';
-import { TeacherAccess } from '../../common/decorators/access.decorator';
+import { AnyUser } from '../../common/decorators/access.decorator';
 
 class OpenThreadDto {
   @IsOptional() @IsString() @MaxLength(64) visitorId?: string;
@@ -23,7 +23,7 @@ class SendMessageDto {
  * callers are still identified — the guard populates `principal` when a valid
  * cookie is present — so ownership checks still apply to them.
  */
-@TeacherAccess()
+@AnyUser()
 @Controller('chat')
 export class ChatController {
   constructor(private readonly service: ChatService) {}
@@ -41,6 +41,19 @@ export class ChatController {
   @Post('threads')
   openThread(@Req() req: Request, @Body() dto: OpenThreadDto) {
     return this.service.openThread(this.caller(req), dto);
+  }
+
+  /**
+   * The conversation this caller already has, if any.
+   *
+   * The widget used to remember its thread id in `localStorage` alone, so the
+   * same person on a second device — or after clearing site data — saw an
+   * empty chat while their conversation sat on the server.
+   */
+  @Public()
+  @Get('threads/mine')
+  async mine(@Req() req: Request, @Headers('x-visitor-id') visitorId?: string) {
+    return (await this.service.findOpenThread(this.caller(req), visitorId)) ?? null;
   }
 
   @Public()

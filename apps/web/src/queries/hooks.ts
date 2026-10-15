@@ -10,7 +10,11 @@ import {
   activityApi,
   adminApi,
   camerasApi,
+  contractsApi,
   coursesApi,
+  crmApi,
+  platformRolesApi,
+  rolesApi,
   discountsApi,
   enrollmentsApi,
   expensesApi,
@@ -24,10 +28,13 @@ import {
   staffApi,
   studentDiscountsApi,
   studentsApi,
+  tasksApi,
   teachersApi,
   type ListParams,
 } from '@/api/resources';
 import { FINANCE_KEYS, qk } from './keys';
+import type { Paginated } from '@edu/contracts';
+import { ApiError } from '@/api/http';
 
 /**
  * Debounce a value before it reaches a query key.
@@ -64,6 +71,18 @@ export const useStudents = (params: ListParams = {}) =>
  * loaded on mount, so editing a student in the list modal appeared to do nothing
  * until the page was reloaded by hand.
  */
+/**
+ * A part of a detail panel the caller's role does not open (payments, say)
+ * comes back empty instead of failing the whole panel. Only a 403 is
+ * forgiven; anything else still fails loudly.
+ */
+function orEmpty<T>(request: Promise<Paginated<T>>): Promise<Paginated<T>> {
+  return request.catch((err: unknown) => {
+    if (err instanceof ApiError && err.status === 403) return { items: [] as T[], total: 0, page: 1, pageSize: 0, totalPages: 0 };
+    throw err;
+  });
+}
+
 export const useStudentDetail = (id: string | null) =>
   useQuery({
     queryKey: qk.students.detail(id ?? ''),
@@ -71,9 +90,9 @@ export const useStudentDetail = (id: string | null) =>
       const [student, enrollments, payments, logs, studentDiscounts] = await Promise.all([
         studentsApi.get(id!),
         enrollmentsApi.list({ studentId: id!, pageSize: 100 }),
-        paymentsApi.list({ studentId: id!, pageSize: 200 }),
-        activityApi.list({ entityType: 'student', entityId: id! }),
-        studentDiscountsApi.list({ studentId: id!, pageSize: 100 }),
+        orEmpty(paymentsApi.list({ studentId: id!, pageSize: 200 })),
+        orEmpty(activityApi.list({ entityType: 'student', entityId: id! })),
+        orEmpty(studentDiscountsApi.list({ studentId: id!, pageSize: 100 })),
       ]);
       return {
         student,
@@ -100,9 +119,9 @@ export const useCourseDetail = (id: string | null) =>
       const [course, enrollments, payments, logs, studentDiscounts] = await Promise.all([
         coursesApi.get(id!),
         enrollmentsApi.list({ courseId: id!, pageSize: 200 }),
-        paymentsApi.list({ courseId: id!, pageSize: 200 }),
-        activityApi.list({ entityType: 'course', entityId: id! }),
-        studentDiscountsApi.list({ courseId: id!, pageSize: 200 }),
+        orEmpty(paymentsApi.list({ courseId: id!, pageSize: 200 })),
+        orEmpty(activityApi.list({ entityType: 'course', entityId: id! })),
+        orEmpty(studentDiscountsApi.list({ courseId: id!, pageSize: 200 })),
       ]);
       return {
         course,
@@ -138,8 +157,79 @@ export const useCameraLive = (enabled = true) =>
     staleTime: 15_000,
   });
 
-export const useStaff = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.staff.list(params), queryFn: () => staffApi.list(params), ...listOptions });
+/**
+ * Tasks for a person or a student. Refetched on focus, unlike the rest of the
+ * app: a boss assigning work in another tab is exactly the change somebody
+ * coming back to this one needs to see.
+ */
+export const useTasks = (params: ListParams = {}, enabled = true) =>
+  useQuery({
+    queryKey: qk.tasks.list(params),
+    queryFn: () => tasksApi.list(params),
+    enabled,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  });
+
+/**
+ * The CRM polls, because a new lead arrives from outside this browser: the
+ * advert form is somebody else's session. The bell is pushed over the socket,
+ * but the list itself would otherwise sit unchanged until a manual reload.
+ */
+export const useLeadStatuses = () =>
+  useQuery({ queryKey: qk.crm.statuses, queryFn: () => crmApi.statuses(), staleTime: 30_000 });
+
+export const useLeadCampaigns = (enabled = true) =>
+  useQuery({ queryKey: qk.crm.campaigns, queryFn: () => crmApi.campaigns(), enabled, staleTime: 30_000 });
+
+export const useLeads = (params: ListParams = {}) =>
+  useQuery({
+    queryKey: qk.crm.leads(params),
+    queryFn: () => crmApi.leads(params),
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+
+export const useLead = (id: string | null) =>
+  useQuery({
+    queryKey: qk.crm.lead(id ?? ''),
+    queryFn: () => crmApi.lead(id!),
+    enabled: Boolean(id),
+    refetchInterval: 20_000,
+  });
+
+export const useTeam = (enabled = true) =>
+  useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });
+
+export const useContractTemplates = (enabled = true) =>
+  useQuery({ queryKey: qk.contracts.templates, queryFn: () => contractsApi.templates(), enabled, staleTime: 30_000 });
+
+export const useContractOptions = (studentId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: [...qk.contracts.all, 'options', studentId ?? ''] as const,
+    queryFn: () => contractsApi.options(studentId!),
+    enabled: enabled && Boolean(studentId),
+  });
+
+export const useStudentContracts = (studentId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: qk.contracts.student(studentId ?? ''),
+    queryFn: () => contractsApi.forStudent(studentId!),
+    enabled: enabled && Boolean(studentId),
+  });
+
+export const useRoles = (enabled = true) =>
+  useQuery({ queryKey: qk.roles.list, queryFn: () => rolesApi.list(), enabled, staleTime: 30_000 });
+
+export const useRolePeople = (enabled = true) =>
+  useQuery({ queryKey: qk.roles.people, queryFn: () => rolesApi.people(), enabled });
+
+export const usePlatformRoles = (enabled = true) =>
+  useQuery({ queryKey: qk.platformRoles.all, queryFn: () => platformRolesApi.list(), enabled, staleTime: 30_000 });
+
+export const useStaff = (params: ListParams = {}, enabled = true) =>
+  useQuery({ queryKey: qk.staff.list(params), queryFn: () => staffApi.list(params), ...listOptions, enabled });
 
 export const useExpenses = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.expenses.list(params), queryFn: () => expensesApi.list(params), ...listOptions });
@@ -184,11 +274,11 @@ export const useDashboard = (officeId?: string) =>
 export const useRevenueTrend = (months = 6) =>
   useQuery({ queryKey: qk.dashboard.revenue(months), queryFn: () => financeApi.revenueTrend(months) });
 
-export const useTimeline = (params: { studentId?: string; courseId?: string }) =>
+export const useTimeline = (params: { studentId?: string; courseId?: string }, enabled = true) =>
   useQuery({
     queryKey: qk.payments.timeline(params),
     queryFn: () => financeApi.timeline(params),
-    enabled: Boolean(params.studentId || params.courseId),
+    enabled: enabled && Boolean(params.studentId || params.courseId),
   });
 
 export const useSearch = (term: string) => {

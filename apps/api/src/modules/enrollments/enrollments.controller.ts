@@ -1,3 +1,4 @@
+import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { mapPage, toEnrollmentDto } from '../../common/serializers';
@@ -20,28 +21,33 @@ export class EnrollmentsController {
   constructor(private readonly service: EnrollmentsService) {}
 
   @Get()
+  @Permission('groups.view', 'students.view', 'payments.view')
   async list(@Query() query: EnrollmentListQueryDto) {
     return mapPage(await this.service.list(query), toEnrollmentDto);
   }
 
   @Get(':id')
+  @Permission('groups.view', 'students.view', 'payments.view')
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
     return toEnrollmentDto(await this.service.findOne(id));
   }
 
   @Post()
+  @Permission('groups.enroll')
   @AuditLog({ entityType: 'enrollment', action: 'create', describe: describe('Created') })
   async create(@Body() dto: CreateEnrollmentDto) {
     return toEnrollmentDto(await this.service.create(dto));
   }
 
   @Patch(':id')
+  @Permission('groups.enroll')
   @AuditLog({ entityType: 'enrollment', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEnrollmentDto) {
     return toEnrollmentDto(await this.service.update(id, dto));
   }
 
   @Delete(':id')
+  @Permission('groups.enroll')
   @AuditLog({ entityType: 'enrollment', action: 'delete', describe: describe('Deleted') })
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     return toEnrollmentDto(await this.service.remove(id));

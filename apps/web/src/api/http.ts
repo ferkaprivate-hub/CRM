@@ -71,6 +71,28 @@ interface RequestOptions {
   formData?: FormData;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Answer with the file itself (and its name) instead of parsing JSON. */
+  asBlob?: boolean;
+}
+
+/** A file the API sent back, with the name it suggested. */
+export interface DownloadedFile {
+  blob: Blob;
+  fileName: string | null;
+}
+
+/** The name from `Content-Disposition`, preferring the UTF-8 form. */
+function fileNameOf(res: Response): string | null {
+  const header = res.headers.get('Content-Disposition') ?? '';
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8[1]);
+    } catch {
+      // fall through to the plain form
+    }
+  }
+  return /filename="?([^";]+)"?/i.exec(header)?.[1] ?? null;
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -132,6 +154,7 @@ async function send<T>(path: string, options: RequestOptions, isRetry = false): 
 
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
+  if (options.asBlob) return { blob: await res.blob(), fileName: fileNameOf(res) } as T;
 
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
@@ -144,7 +167,22 @@ export const http = {
   put: <T>(path: string, body?: unknown) => send<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string) => send<T>(path, { method: 'DELETE' }),
   upload: <T>(path: string, formData: FormData) => send<T>(path, { method: 'POST', formData }),
+  /** GET a file. Goes through the same refresh-on-401 as everything else. */
+  download: (path: string) => send<DownloadedFile>(path, { method: 'GET', asBlob: true }),
 };
+
+/** Hand a downloaded file to the browser's save dialog. */
+export function saveFile(file: DownloadedFile, fallbackName: string): void {
+  const url = URL.createObjectURL(file.blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.fileName ?? fallbackName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Give the browser a moment to start the download before the URL goes.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 /** Build a query string, dropping empty values so keys stay stable. */
 export function qs(params: Record<string, unknown>): string {

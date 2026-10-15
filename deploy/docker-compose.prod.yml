@@ -55,6 +55,7 @@ services:
       DATABASE_MIGRATION_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/crm
       # Ichki manzil, sir emas — shuning uchun .env'da emas, shu yerda.
       CAMERA_GATEWAY_URL: http://camera:1984
+      DOCUMENT_CONVERTER_URL: http://converter:3000
     depends_on:
       db:
         condition: service_healthy
@@ -86,6 +87,18 @@ services:
       - 'go2rtc'
       - '-c'
       - '{"api":{"listen":":1984"},"rtsp":{"listen":""},"webrtc":{"listen":""},"srtp":{"listen":""},"log":{"level":"warn"}}'
+    networks: [internal]
+    logging: *logging
+
+  # Shartnomalarni Word'dan PDF'ga o'tkazadi (Gotenberg, ichida LibreOffice).
+  # Faqat API murojaat qiladi: tashqi port ham, caddy_net taxallusi ham yo'q.
+  converter:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    command:
+      - 'gotenberg'
+      - '--chromium-disable-routes=true'
+      - '--log-level=warn'
     networks: [internal]
     logging: *logging
 

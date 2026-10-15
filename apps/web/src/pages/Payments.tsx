@@ -9,6 +9,7 @@ import { Wallet, Search, Plus, Trash2, ChevronLeft, ChevronRight, Pencil, CheckC
 import type { Payment, PaymentStatus, PaymentType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
+import { useCan } from '@/lib/permissions';
 
 const emptyForm = {
   studentId: '',
@@ -24,6 +25,7 @@ const emptyForm = {
 };
 
 export function Payments() {
+  const can = useCan();
   const { t } = useI18n();
   const { data: paymentData, isLoading: loading } = usePayments({ pageSize: 100 });
   const payments = paymentData?.items ?? [];
@@ -159,7 +161,7 @@ export function Payments() {
       <PageHeader
         title={t.payments.title}
         subtitle={t.payments.subtitle}
-        action={<Button onClick={openAdd}><Plus size={18} /> {t.payments.add}</Button>}
+        action={can('payments.create') && <Button onClick={openAdd}><Plus size={18} /> {t.payments.add}</Button>}
       />
 
       {/* Month selector */}
@@ -256,12 +258,16 @@ export function Payments() {
                             <CheckCircle size={16} />
                           </button>
                         )}
-                        <button onClick={() => openEdit(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
-                          <Pencil size={16} />
-                        </button>
-                        <button onClick={() => handleDelete(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
-                          <Trash2 size={16} />
-                        </button>
+                        {can('payments.update') && (
+                          <button onClick={() => openEdit(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
+                            <Pencil size={16} />
+                          </button>
+                        )}
+                        {can('payments.delete') && (
+                          <button onClick={() => handleDelete(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

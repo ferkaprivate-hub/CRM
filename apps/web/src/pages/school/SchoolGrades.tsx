@@ -21,6 +21,7 @@ import {
 } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCan } from '@/lib/permissions';
 
 const YEAR = 'year';
 
@@ -32,6 +33,7 @@ const YEAR = 'year';
  * any class. Both are the same screen — the server decides what is allowed.
  */
 export function SchoolGrades() {
+  const can = useCan();
   const { t } = useI18n();
   const { user } = useAuth();
   const isTeacher = user?.role === 'teacher';
@@ -270,7 +272,7 @@ export function SchoolGrades() {
                           <FinalCell
                             value={row.final?.value ?? null}
                             suggested={row.suggestedFinal}
-                            canEdit={yearJournal.canEdit}
+                            canEdit={yearJournal.canEdit && can('grades.finals')}
                             draft={finals[`y:${row.studentId}`]}
                             onDraft={(v) => setFinals({ ...finals, [`y:${row.studentId}`]: v })}
                             onSave={(v) => saveFinal(row.studentId, v, null)}
@@ -320,7 +322,7 @@ export function SchoolGrades() {
                               {row.grades.map((g) => (
                                 <button
                                   key={g.id}
-                                  onClick={() => journal.canEdit && openGrade(row.studentId, row.fullName, g)}
+                                  onClick={() => journal.canEdit && can('grades.update', 'grades.delete') && openGrade(row.studentId, row.fullName, g)}
                                   title={`${lessonTypeLabel(t, g) || t.school.grades.lessonType} · ${formatDate(g.gradeDate)}${g.comment ? ` · ${g.comment}` : ''}`}
                                   className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-sm font-semibold ring-1 ring-inset ${gradeTone(g.value)} ${
                                     journal.canEdit ? 'hover:ring-2' : 'cursor-default'
@@ -329,7 +331,7 @@ export function SchoolGrades() {
                                   {g.value}
                                 </button>
                               ))}
-                              {journal.canEdit && (
+                              {journal.canEdit && can('grades.create') && (
                                 <button
                                   onClick={() => openGrade(row.studentId, row.fullName, null)}
                                   className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-dashed border-slate-300 text-slate-400 transition hover:border-sky-400 hover:text-sky-600"
@@ -345,7 +347,7 @@ export function SchoolGrades() {
                             <FinalCell
                               value={row.final?.value ?? null}
                               suggested={row.suggestedFinal}
-                              canEdit={journal.canEdit}
+                              canEdit={journal.canEdit && can('grades.finals')}
                               draft={finals[`p:${row.studentId}`]}
                               onDraft={(v) => setFinals({ ...finals, [`p:${row.studentId}`]: v })}
                               onSave={(v) => saveFinal(row.studentId, v, journal.period.id)}
@@ -370,6 +372,7 @@ export function SchoolGrades() {
       >
         {gradeModal && (
           <form onSubmit={submitGrade} className="space-y-4">
+            <fieldset disabled={gradeModal?.grade ? !can('grades.update') : !can('grades.create')} className="m-0 min-w-0 space-y-4 border-0 p-0">
             <p className="text-sm font-medium text-slate-700">{gradeModal.name}</p>
             <div className="grid grid-cols-2 gap-4">
               <Select label={`${t.school.grades.value} *`} value={gradeForm.value} onChange={(e) => setGradeForm({ ...gradeForm, value: Number(e.target.value) })}>
@@ -405,7 +408,7 @@ export function SchoolGrades() {
             <Textarea label={t.school.grades.comment} rows={2} value={gradeForm.comment} onChange={(e) => setGradeForm({ ...gradeForm, comment: e.target.value })} />
             {error && <p className="text-sm text-rose-600">{error}</p>}
             <div className="flex justify-between gap-3 pt-2">
-              {gradeModal.grade ? (
+              {gradeModal.grade && can('grades.delete') ? (
                 <Button type="button" variant="danger" onClick={voidGrade}>
                   <X size={16} /> {t.common.delete}
                 </Button>
@@ -417,6 +420,7 @@ export function SchoolGrades() {
                 <Button type="submit" disabled={saving}>{saving ? t.common.saving : t.common.save}</Button>
               </div>
             </div>
+            </fieldset>
           </form>
         )}
       </Modal>

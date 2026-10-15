@@ -12,6 +12,7 @@ import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
 import { scheduleSummary } from '@/lib/sessions';
 import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useCan } from '@/lib/permissions';
 
 const emptyForm: CourseInsert = {
   name: '',
@@ -34,6 +35,7 @@ interface CoursesProps {
 }
 
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
+  const can = useCan();
   const { t } = useI18n();
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
@@ -108,6 +110,19 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     setModalOpen(true);
   };
 
+  /**
+   * Moving a group to another branch takes its lessons with it.
+   *
+   * The rooms already picked are in the old building, so they are cleared
+   * rather than left to be saved and refused — the day and time are the part
+   * worth keeping.
+   */
+  const changeOffice = (officeId: string | null) => {
+    setForm({ ...form, officeId });
+    const kept = new Set(rooms.filter((r) => r.officeId === officeId).map((r) => r.id));
+    setSessions((rows) => rows.map((row) => (row.roomId && kept.has(row.roomId) ? row : { ...row, roomId: null })));
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -175,7 +190,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       <PageHeader
         title={t.groups.title}
         subtitle={t.groups.subtitle}
-        action={
+        action={can('groups.create') &&
           <Button onClick={openAdd}>
             <BookPlus size={18} /> {t.groups.add}
           </Button>
@@ -271,12 +286,16 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                     <button onClick={() => setDetailId(c.id)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.viewDetails}>
                       <Eye size={16} />
                     </button>
-                    <button onClick={() => openEdit(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
-                      <Pencil size={16} />
-                    </button>
-                    <button onClick={() => handleDelete(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
-                      <Trash2 size={16} />
-                    </button>
+                    {can('groups.update') && (
+                      <button onClick={() => openEdit(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600" title={t.common.edit}>
+                        <Pencil size={16} />
+                      </button>
+                    )}
+                    {can('groups.delete') && (
+                      <button onClick={() => handleDelete(c)} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600" title={t.common.delete}>
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -306,7 +325,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             </Select>
             <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
             <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
-            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
+            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => changeOffice(e.target.value || null)}>
               <option value="">{t.common.noOffice}</option>
               {offices.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
@@ -324,7 +343,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
           </div>
 
-          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} />
+          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} officeId={form.officeId ?? null} />
 
           {/* Only shown when there is one: a line the conversion could not read. */}
           {form.schedule ? (

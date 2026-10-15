@@ -144,6 +144,51 @@ resource family, so the list page's invalidation refreshes the open panel too; a
 panel holding its rows in `useState` cannot see an edit made in the list modal
 behind it.
 
+**The socket lives at `/api/socket.io`, and must stay under `/api`.** It is
+authenticated by the same httpOnly access cookie as the HTTP API, and that
+cookie is set with `path=/api`. A socket served from `/socket.io` is therefore
+a socket the browser sends no cookie to: the handshake arrives anonymous, the
+gateway closes it, and every realtime feature dies silently while HTTP carries
+on working — which is exactly how it shipped, unnoticed, until live chat was
+reported broken. Widening the cookie to `/` would fix it too, at the cost of
+sending the access token with every static asset. The Caddy matcher needs no
+change, because `/api/*` already covers it, and the Vite dev proxy needs
+`ws: true` on `/api`.
+
+**A server-side `disconnect()` is final.** socket.io-client does not reconnect
+after one (`reason === 'io server disconnect'`), so a handshake rejected for an
+ordinary, temporary reason — a cold load where the access cookie is still the
+expired one and the refresh lands a moment later — would kill realtime until
+the page was reloaded. `SocketProvider` retries a few times with a backoff and
+then stops.
+
+**The chat widget restores its thread from the server**, not only from
+`localStorage` (`GET /chat/threads/mine`, which never creates one). The stored
+id is still tried first because it needs no request; the server is what makes
+a conversation follow the person rather than the browser.
+
+**Only a reply reaches a school.** A visitor's message is forwarded to the
+Telegram group; staff answer by *replying* to it (or `/reply <threadId> …`),
+matched by Telegram message id. A loose message in the group is ignored — the
+original fell back to "the most recently active conversation", which sent
+ordinary group chatter to whichever school wrote last. The widget draws a sent
+message at once and `settle()` swaps it for the real one when it arrives over
+the socket; without that match every message showed twice.
+
+**A conversation is private to the person who opened it — the platform owner
+included.** `ChatService.assertAccess` and the socket's `subscribe:thread`
+admit only the thread's own actor (or the anonymous visitor id it was opened
+under). The owner used to be let through to every thread, and since the
+widget remembered one thread id per *browser*, signing in as the owner where
+somebody else had chatted showed their conversation and posted the owner's
+words into it. Support answers from Telegram, so nobody needs that access. The
+widget's storage keys are per account (`support_thread_id:<actorType>:<id>`).
+
+The Telegram message is built on the server from the sender's **account**, read
+fresh on each message — organization, its type, name, role (and position), phone
+— never from what the browser claims. It is sent as HTML with the text escaped:
+Markdown made Telegram reject any message containing an unmatched `_` or `*`.
+
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
@@ -166,6 +211,20 @@ The language comes from the account (`users.language` / `admins.language`, `null
 switching while signed in PATCHes `/auth/me`. `http.ts` sends the on-screen
 language as `Accept-Language`.
 
+**Dark mode is a palette swap, not `dark:` classes.** `tailwind.config.js` makes
+`slate-*`, `bg-white` and the *tints* of each accent (`bg-*-50/100/200`,
+`text-*-600…900`, `border-*-100/200/300`) CSS variables, and `<html class="dark">`
+swaps their values — slate turns over, `bg-white` becomes a dark surface, tints go
+deep with light text. So write screens in ordinary light colours and they follow;
+`text-white` on a coloured button stays white, and the strong accent shades are
+untouched. Something that must stay dark in *both* themes (the camera picture, a
+modal's backdrop) uses `black` or `neutral`, which are not swapped; a new accent
+family must be added to `ACCENTS` in the config. Print always uses the light
+values. The theme is light until chosen, kept in `lib/theme.ts` (a tiny store,
+applied before the first render), remembered in `localStorage` for signed-out
+pages and on the account (`users.theme` / `admins.theme`) like the language — the
+account's choice wins when a session resolves.
+
 All display formatting goes through `lib/format.ts`. Uzbek month names and digit
 grouping are written out by hand: Chrome ships ICU without Uzbek data, and `Intl`
 silently renders "2026 M09" and "2,110,000". (Node has full ICU, so the API can
@@ -181,10 +240,11 @@ save with a 400. That shipped once, on the student and group editors.
 
 Organizations are `course_center` or `private_school`. A school keeps every course-centre
 screen and gains the academic ones: **Curriculum, Classes, Schedule, Grades**, school tabs
-on the student profile, and the **Tabel**. Two guards enforce that, in
-`common/guards/access.guard.ts`: `@SchoolOnly()` refuses a course centre, and a `teacher`
-account reaches only routes marked `@TeacherAccess()`. Both default to closed, so a new
-route is unreachable for a teacher until someone opens it deliberately.
+on the student profile, and the **Tabel**. `@SchoolOnly()` in
+`common/guards/access.guard.ts` refuses a course centre; who may open each school screen is
+a role permission like everything else (see **Roles and permissions**). `users.role ===
+'teacher'` still matters inside the school services: it is what limits a teacher to their
+own class × subject pairs (`SchoolAccessService`), whatever menus their role opens.
 
 The spine is `academic_years` → `grading_periods` (four quarters or two semesters, chosen
 per year and generated from its dates) → `classes` (year + grade + section, displayed
@@ -253,6 +313,18 @@ to hang on something stable: the school timetable's `schedule_lessons.room` is
 still free text, and matching a camera to a typed string is a typo away from
 nothing. Names are unique per organization, case-insensitively.
 
+**Office → room → camera, and nothing skips a step.** `rooms.office_id` is NOT
+NULL: "which 101-xona?" is unanswerable the moment a second branch exists, and
+a camera on a room nobody can place is worse than no camera. Its foreign key is
+RESTRICT — `SET NULL` cannot survive a NOT NULL column, and CASCADE would let
+deleting a branch quietly take its rooms, their cameras and every lesson's
+location. **A group's sessions may only use rooms in the group's own branch**;
+the editor offers no others and clears the ones it had when the branch changes,
+and `CoursesService.assertRoomsInOffice` refuses the rest, because the filtered
+list is a convenience and not the rule. Rooms are created and deleted in
+Settings → Rooms, where their branch is edited; the Cameras screen only
+attaches, changes and removes a camera on a room that already exists.
+
 **`course_sessions` replaced the free-text `courses.schedule`.** "Is a lesson
 happening in this room right now" cannot be answered by the string
 `Du, Chor, Juma 15:00`, so a group's week is rows of day + start + end + room.
@@ -297,8 +369,169 @@ The browser never decides what "now" is: a laptop with the wrong time would put
 the camera button on the wrong room. The group detail page finds its own live
 room in that same response, so no second endpoint exists to disagree with it.
 
-None of the camera routes is marked `@TeacherAccess()`, which is what keeps
-teachers out — watching classrooms is for the administration.
+Watching is `cameras.view`; attaching a camera is `cameras.manage`.
+
+## Tasks
+
+Work a boss hands to a member of staff. A task may hang off a student — the
+button sits with the other actions on the profile — or stand on its own, so
+`student_id` is nullable and `assignee_id` is not: an unassigned task is a
+note, and notes belong elsewhere.
+
+Creating, rewriting and deleting are `tasks.create` / `tasks.update` /
+`tasks.delete`; without `tasks.viewAll` a person sees only their own tasks. An
+assignee may change the status of their *own* task without `tasks.update`,
+which the service checks rather than the guard, because it depends on the row.
+Teacher accounts cannot be chosen as an assignee.
+
+**`overdue` is never stored.** Whether a task is late is a question about
+today, and a stored answer is wrong by the next morning; it is derived on
+every read from `due_date` and `ClockService.today()`. The browser is not
+asked either — `TaskDto.overdue` comes from the server, so a laptop left open
+overnight cannot colour the wrong rows red. `overdue_notified_at` is the
+opposite kind of fact — "have we already told them" — so that one *is* stored,
+and it is what stops the sweep sending the same notification every hour. It
+clears when a task is reopened or given a new deadline, so it can warn again.
+
+`TaskOverdueSweep` runs on a plain interval rather than `@nestjs/schedule`:
+it is the only scheduled job in the system, and a dependency to express "once
+an hour" is not worth it yet — when a second job appears (the refresh-token
+purge is the obvious one), that is the moment to bring the scheduler in. It
+reads on the **admin** connection, because a timer has no request behind it
+and therefore no `app.org_id`, and RLS would hand a tenant-scoped query
+nothing at all. One pass covers every organization, which is fine because
+`APP_TIMEZONE` is global.
+
+A finished task drops out of the band at the top of a student's profile and
+appears in the Task history tab; nothing is deleted to make that happen, and
+reopening brings it back.
+
+## Roles and permissions
+
+**Each organization has one director and everyone else holds one role.** The
+director (`users.is_director`, the account created when the registration was
+approved; a partial unique index allows one per organization) is unrestricted
+and alone manages roles, on the director-only **Permissions** screen. A role
+(`roles`, tenant-scoped) is a name plus `<menu>.<action>` strings. The platform
+mirrors it: the owner (`admins.role = 'owner'`) is unrestricted, team members
+hold one `admin_roles` row, managed on the dashboard's Permissions tab.
+
+**The catalogs live in `@edu/contracts/permissions.ts`** — `ORG_PERMISSION_CATALOG`
+and `PLATFORM_PERMISSION_CATALOG` — and both sides read them: the API checks the
+strings, the role editor is drawn from them. Every menu has `view` (it appears,
+and its content is readable — nothing more); the other actions are what a
+person may *do* there. An action without its menu's `view` means nothing, and
+`normalizePermissions` strips it on save, server and client alike.
+
+**Every route declares what it needs, and an undeclared route is the
+director's alone.** `@Permission('students.create')` (several = any one of
+them — a list that feeds pickers on other screens names each screen that reads
+it), `@AnyUser()` for the account's own profile, notifications, chat and the
+small lookups every screen needs, `@DirectorOnly()` for role management.
+`AccessGuard` enforces it for organization users; `PlatformAdminGuard` does the
+same with `@PlatformPermissionOf(...)` for platform routes, where an undeclared
+route is the owner's. Closed by default, so forgetting the decorator locks a
+route rather than opening it.
+
+**Grants are read from the role on every request** (`loadPrincipal` joins the
+role; `principal.grants` is `{ all, permissions }`), so a role edited this
+minute applies this minute — there is no token to re-issue. An account with no
+role and not the director gets nothing, never everything. Services that scope
+data by permission read `can(principal.grants, ...)`: tasks (`tasks.viewAll`)
+and leads (`crm.viewAll` — without it a person sees only leads assigned to
+them).
+
+**The interface hides what the role does not allow** — menus, routes
+(`RequirePermission` in `router/guards.tsx`, which sends a person to the first
+page their role opens, or `/no-access`), and every create/edit/delete button
+(`useCan()` from `lib/permissions.ts`). Screens where a whole area is
+view-only (Settings, a lesson's register and marks) wrap it in a disabled
+`<fieldset>`. A detail panel that loads a part the role cannot read — a
+student's payments without `payments.view` — gets it empty (`orEmpty` in the
+detail hooks) instead of failing the panel. Hiding is a convenience; the
+server is the guard.
+
+**Nobody lost access on upgrade.** The Roles migration made, per
+organization, "Full access" (every admin but the director), "Staff member"
+(what a member could do before: all but handing out tasks and seeing others'),
+and "Teacher" (schools: exactly the teacher screens). New organizations get the
+same three from `modules/roles/default-roles.ts`. Their `code` lets the
+interface translate the name until the director renames it. Existing CRM
+members got "CRM member" (`crm.view`, `crm.update`, `crm.comment`).
+
+## Contracts
+
+**A template is the organization's own Word file** with placeholders in single
+braces — `{studentfullname}`, `{parentfullname}` (the list is
+`CONTRACT_PLACEHOLDERS` in `@edu/contracts/documents.ts`; a new one is an entry
+there plus its value in `ContractsService.valuesFor`). docxtemplater fills them
+even when Word has split one across formatting runs. An upload is checked when it
+arrives — a real .docx, under 5 MB, every brace closed — and refused with
+docxtemplater's own explanation. A placeholder the system does not know is left
+visible as written in the contract, never silently blanked, and the Contracts
+screen lists such placeholders on the template. The "download sample" button
+builds a small .docx in code (`sampleTemplate`), in the reader's language.
+
+**A template is a ready-made contract for a class and subject**: a title, its own
+Word file, and — in a private school — a specific class (`class_id`, 2-A of one
+year) and a school subject (`subject_id`), or — in a course centre, which has no
+classes — a subject from its settings list (`subject_name`, text). Both links are
+SET NULL, so deleting a class leaves the contract unmatched rather than gone.
+`GET /students/:id/contract-options` returns every ready-made contract with
+`matches` (the student's open class, or one of a centre student's subjects) and
+matching ones first; the dialog adds a title search. Nothing is hidden, so a
+student between classes can still be given any contract.
+
+**A student contract keeps its own filled-in file** (`student_contracts.docx`,
+and `pdf`), plus the values used and the template's title, class and subject names. Nothing is re-rendered
+later, so editing or deleting the template never changes a contract already
+signed. Files live in Postgres (`bytea`, `select: false`) rather than object
+storage: they are small and tenant-owned, so RLS guards them like any other row.
+`pdf_ready` is a generated column, so lists know without loading the file.
+
+**PDF comes from Gotenberg** (LibreOffice behind HTTP), the `converter` container
+on the internal network with no published port, like the camera gateway;
+`DOCUMENT_CONVERTER_URL` is in compose. The PDF is attempted when the contract is
+made; if the converter is down the contract is still made, downloads as Word, and
+the PDF is made and kept on its first download. Permissions: the Contracts menu
+(`contracts.*`) manages templates; `students.contracts` makes and deletes them on
+a student; anyone who can see the student can download.
+
+## Sales CRM (platform dashboard)
+
+The platform's own pipeline for people who answered an Instagram advert: the
+**CRM** and **Team** tabs of the admin dashboard (`pages/admin/Crm.tsx`,
+`Team.tsx`), `modules/crm/`. Nothing in it belongs to a customer organization,
+so `leads`, `lead_statuses`, `lead_campaigns` and `lead_comments` carry no
+`organization_id`, have no RLS, and `crm_app` is **revoked** from them — they
+are reached only through the admin connection.
+
+**Platform accounts follow platform roles** (see **Roles and permissions**):
+each CRM action is a permission — `crm.update` (status), `crm.comment`,
+`crm.assign`, `crm.delete`, `crm.statuses`, `crm.campaigns`. Without
+`crm.viewAll` a person sees only the leads assigned to them, and a lead
+somebody else holds answers *not found*, not *forbidden*. New leads notify the
+owner and everyone whose role has `crm.viewAll`.
+
+**Statuses are rows the owner edits.** Exactly one is the default (partial
+unique index) and new leads start there; a status with leads, or the default,
+cannot be deleted (the API says why). A campaign's `code` is never edited — it
+is already printed in live adverts. The advert link is built in the browser from
+`window.location.origin` (`/apply?c=<code>&utm_*`), so test shows test links and
+production production, with nothing to configure.
+
+**Intake is `POST /api/leads`, public.** Throttled, honeypot field `website`,
+and a repeat of the same phone within ten minutes is dropped — all of them
+answer the same empty success, so a script learns nothing. Notifications are
+fired after the row is saved and not awaited: an outage at Telegram must never
+make a customer see an error. New leads notify every owner in-app and post
+plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
+message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
+in the Live Chat tab beside the support group's id (`TELEGRAM_LEADS_CHAT_ID` is
+only the fallback) — a second group using the **same bot**. Each id has a
+*Send test message* button that reports Telegram's own answer, because "saved"
+says nothing about whether the bot is actually in the group. The
+support webhook ignores anything said in that group.
 
 ## Deployment
 

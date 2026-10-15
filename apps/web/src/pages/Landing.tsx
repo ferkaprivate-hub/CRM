@@ -22,6 +22,7 @@ import { useAuth } from '@/lib/auth';
 import { usePageVisit } from '@/hooks/usePageVisit';
 import { useI18n } from '@/i18n';
 import { LANGUAGE_OPTIONS } from '@/i18n/language';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import type { Language } from '@edu/contracts';
 import { COPY } from './Landing.copy';
 
@@ -107,6 +108,7 @@ export function Landing() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <LangSwitcher lang={lang} onChange={setLanguage} />
+            <ThemeToggle />
             {user ? (
               <Link
                 to={appHref}

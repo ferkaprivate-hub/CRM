@@ -20,6 +20,7 @@ import {
 import { useLessonSession, useLessonTypes } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCan } from '@/lib/permissions';
 
 type Tab = 'attendance' | 'grades' | 'info';
 
@@ -32,6 +33,7 @@ type Tab = 'attendance' | 'grades' | 'info';
  * period is open — a correction is a normal event, not an exception.
  */
 export function LessonSession() {
+  const can = useCan();
   const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -123,9 +125,15 @@ export function LessonSession() {
         ))}
       </div>
 
-      {tab === 'attendance' && <AttendanceTab session={session} onSaved={refresh} />}
-      {tab === 'grades' && <GradesTab session={session} onSaved={refresh} />}
-      {tab === 'info' && <InfoTab session={session} lessonTypes={lessonTypes ?? []} onSaved={refresh} />}
+      {/* A role that may only look gets the same screens with nothing pressable:
+          a disabled fieldset turns off every input and button inside it. */}
+      <fieldset disabled={!can('journal.update')} className="m-0 min-w-0 border-0 p-0">
+        {tab === 'attendance' && <AttendanceTab session={session} onSaved={refresh} />}
+        {tab === 'info' && <InfoTab session={session} lessonTypes={lessonTypes ?? []} onSaved={refresh} />}
+      </fieldset>
+      <fieldset disabled={!can('grades.create')} className="m-0 min-w-0 border-0 p-0">
+        {tab === 'grades' && <GradesTab session={session} onSaved={refresh} />}
+      </fieldset>
     </div>
   );
 }

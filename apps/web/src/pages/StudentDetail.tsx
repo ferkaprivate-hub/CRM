@@ -6,7 +6,7 @@ import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -20,6 +20,9 @@ import {
   SchoolStudentActions,
   StudentAttendanceTab,
 } from '@/pages/school/StudentSchoolPanel';
+import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/components/StudentTasks';
+import { StudentContractButton, StudentContractList } from '@/components/StudentContracts';
+import { useCan } from '@/lib/permissions';
 
 interface StudentDetailProps {
   studentId: string;
@@ -28,6 +31,7 @@ interface StudentDetailProps {
 }
 
 export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps) {
+  const can = useCan();
   const { t } = useI18n();
   // Private schools get their academic record alongside the course-centre view.
   const { organization } = useAuth();
@@ -48,7 +52,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const refresh = useRefresh(FINANCE_KEYS);
 
   const [tab, setTab] = useState<
-    'groups' | 'payments' | 'months' | 'logs' | 'history' | 'schoolGrades' | 'attendance'
+    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'contracts' | 'history' | 'schoolGrades' | 'attendance'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -78,7 +82,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const [openAccordions, setOpenAccordions] = useState<Set<string>>(new Set());
 
   // The billing engine runs on the server; this is its answer for this student.
-  const { data: timelines } = useTimeline({ studentId });
+  // Only a role that can see payments asks for the month-by-month timeline.
+  const { data: timelines } = useTimeline({ studentId }, can('payments.view'));
 
   // `null` means "use the group's fee" and 0 is a real full scholarship, so
   // this is `??`, never `||` — and never a bare Number(), which turns null
@@ -246,9 +251,17 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         ]
       : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
-    { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
-    { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+    // Money is the Payments menu's to show; a role without it never sees these tabs.
+    ...(can('payments.view')
+      ? [
+          { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
+          { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
+        ]
+      : []),
+    { key: 'contracts' as const, label: t.studentContracts.tab, icon: <FileSignature size={16} /> },
     { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
+    // Next to the activity log, because both answer "what happened here".
+    ...(can('tasks.view') ? [{ key: 'tasks' as const, label: t.tasks.historyTab, icon: <ClipboardList size={16} /> }] : []),
   ];
 
   return (
@@ -256,6 +269,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       <button onClick={onBack} className="mb-4 flex items-center gap-2 text-sm text-slate-500 transition hover:text-slate-900">
         <ArrowLeft size={16} /> {t.studentDetail.back}
       </button>
+
+      <StudentOpenTasks studentId={studentId} />
 
       {/* Profile header */}
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -273,12 +288,16 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <StudentContractButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} guardianName={student.guardianName ?? null} />
+            <StudentTaskButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
             {isSchool && (
               <SchoolStudentActions studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
             )}
-            <Button variant="secondary" onClick={() => onEdit(student)}>
-              <Pencil size={16} /> {t.studentDetail.editProfile}
-            </Button>
+            {can('students.update') && (
+              <Button variant="secondary" onClick={() => onEdit(student)}>
+                <Pencil size={16} /> {t.studentDetail.editProfile}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -301,20 +320,23 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           <InfoItem label={t.common.office} value={student.officeName ?? null} />
         </div>
 
-        <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
-          <div>
-            <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
+        {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
+        {can('payments.view') && (
+          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
+            <div>
+              <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
+              <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
+              <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">{t.common.outstanding}</p>
+              <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
-            <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-400">{t.common.outstanding}</p>
-            <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -342,9 +364,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {tab === 'groups' && (
         <div>
           <div className="mb-3 flex justify-end">
-            <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
-              <UserPlus size={16} /> {t.studentDetail.addToGroup}
-            </Button>
+            {can('groups.enroll') && (
+              <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
+                <UserPlus size={16} /> {t.studentDetail.addToGroup}
+              </Button>
+            )}
           </div>
           {enrollments.length === 0 ? (
             <EmptyState icon={<BookOpen size={32} />} title={t.studentDetail.noGroupsTitle} description={t.studentDetail.noGroupsBody} />
@@ -370,7 +394,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                       <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                       <td className="px-6 py-4"><Badge status={e.status} /></td>
                       <td className="px-6 py-4 text-right">
-                        {e.status === 'active' && (
+                        {e.status === 'active' && can('groups.enroll') && (
                           <button onClick={() => handleWithdraw(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.studentDetail.removeFromGroup}>
                             <Trash2 size={16} />
                           </button>
@@ -396,7 +420,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 </span>
               )}
             </div>
-            <Button size="sm" onClick={openAddPayment}><Plus size={16} /> {t.studentDetail.addPayment}</Button>
+            {can('payments.create') && <Button size="sm" onClick={openAddPayment}><Plus size={16} /> {t.studentDetail.addPayment}</Button>}
           </div>
           {payments.length === 0 ? (
             <EmptyState icon={<Wallet size={32} />} title={t.studentDetail.noPaymentsTitle} description={t.studentDetail.noPaymentsBody} />
@@ -439,10 +463,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                           <div className="flex justify-end gap-1">
                             {p.status !== 'paid' && (
                               <>
-                                <Button size="sm" variant="secondary" onClick={() => openRecordPay(p)}>{t.studentDetail.pay}</Button>
-                                <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title={t.studentDetail.markPaid}>
-                                  <CheckCircle size={16} />
-                                </button>
+                                {can('payments.create') && <Button size="sm" variant="secondary" onClick={() => openRecordPay(p)}>{t.studentDetail.pay}</Button>}
+                                {can('payments.create') && (
+                                  <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title={t.studentDetail.markPaid}>
+                                    <CheckCircle size={16} />
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -550,6 +576,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           )}
         </div>
       )}
+
+      {tab === 'tasks' && <StudentTaskHistory studentId={studentId} />}
+      {tab === 'contracts' && <StudentContractList studentId={studentId} />}
 
       {/* Add to group modal */}
       <Modal open={addGroupOpen} onClose={() => setAddGroupOpen(false)} title={t.studentDetail.addToGroup} size="sm">

@@ -21,11 +21,10 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: {
+        // `ws: true` matters: the socket now lives at /api/socket.io, and
+        // without it the upgrade is not proxied and the connection dies in
+        // development only — the worst place for a bug to hide.
         '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
-        '/socket.io': {
           target: apiTarget,
           changeOrigin: true,
           ws: true,

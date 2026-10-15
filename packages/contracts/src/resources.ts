@@ -66,6 +66,10 @@ export interface UserDto {
   fullName: string;
   position: string | null;
   role: UserRole;
+  /** The organization's one unrestricted account. Holds no role. */
+  isDirector: boolean;
+  roleId: string | null;
+  roleName: string | null;
   status: UserStatus;
   officeId: string | null;
   officeName: string | null;

@@ -1,5 +1,5 @@
 import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import { LANGUAGES, type Language } from '@edu/contracts';
+import { LANGUAGES, type Language, THEMES, type Theme } from '@edu/contracts';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 import { validationMessage } from '../../../common/i18n';
 
@@ -68,4 +68,8 @@ export class UpdateMeDto {
   @IsOptional()
   @IsIn(LANGUAGES)
   language?: Language;
+
+  @IsOptional()
+  @IsIn(THEMES)
+  theme?: Theme;
 }

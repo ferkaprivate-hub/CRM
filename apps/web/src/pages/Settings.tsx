@@ -5,7 +5,7 @@ import { FINANCE_KEYS, qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
-import { Building2, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock } from 'lucide-react';
+import { Building2, DoorOpen, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock } from 'lucide-react';
 import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -13,6 +13,8 @@ import { useAuth } from '@/lib/auth';
 import { SchoolYearsSettings } from '@/pages/school/SchoolYearsSettings';
 import { SchoolTimetableSettings } from '@/pages/school/SchoolTimetableSettings';
 import { SchoolLessonTypes } from '@/pages/school/SchoolLessonTypes';
+import { RoomsSettings } from '@/pages/RoomsSettings';
+import { useCan } from '@/lib/permissions';
 
 /** Office names are flattened onto student and group rows. */
 const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
@@ -21,6 +23,7 @@ const DISCOUNT_KEYS = [qk.discounts.all, ...FINANCE_KEYS];
 const SETTINGS_KEYS = [qk.settings];
 
 export function Settings() {
+  const can = useCan();
   const { t } = useI18n();
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
@@ -46,7 +49,7 @@ export function Settings() {
     await refreshSettings();
   };
   const [tab, setTab] = useState<
-    'offices' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes'
+    'offices' | 'rooms' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes'
   >('offices');
 
   // Office modal
@@ -225,6 +228,9 @@ export function Settings() {
 
   const tabs = [
     { key: 'offices' as const, label: t.settings.tabs.offices, icon: <Building2 size={16} /> },
+    // Rooms sit next to offices because that is what they belong to, and
+    // they are not school-only: a course centre books rooms too.
+    { key: 'rooms' as const, label: t.settings.tabs.rooms, icon: <DoorOpen size={16} /> },
     { key: 'payment' as const, label: t.settings.tabs.payment, icon: <CreditCard size={16} /> },
     { key: 'levels' as const, label: t.settings.tabs.levels, icon: <BarChart3 size={16} /> },
     { key: 'subjects' as const, label: t.settings.tabs.subjects, icon: <BookMarked size={16} /> },
@@ -259,161 +265,169 @@ export function Settings() {
         ))}
       </div>
 
-      {/* Offices tab */}
-      {tab === 'offices' && (
-        <div>
-          <div className="mb-3 flex justify-end">
-            <Button size="sm" onClick={openAddOffice}><Plus size={16} /> {t.settings.addOffice}</Button>
-          </div>
-          {offices.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <EmptyState icon={<Building2 size={32} />} title={t.settings.noOfficesTitle} description={t.settings.noOfficesBody} />
+      {/* Without "change settings" every tab is shown but nothing in it can be
+          pressed: a disabled fieldset turns off every input and button inside. */}
+      {!can('settings.update') && (
+        <p className="mb-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{t.permissions.viewOnly}</p>
+      )}
+      <fieldset disabled={!can('settings.update')} className="m-0 min-w-0 border-0 p-0">
+        {/* Offices tab */}
+        {tab === 'offices' && (
+          <div>
+            <div className="mb-3 flex justify-end">
+              <Button size="sm" onClick={openAddOffice}><Plus size={16} /> {t.settings.addOffice}</Button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {offices.map((o) => (
-                <div key={o.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
-                        <Building2 size={20} />
+            {offices.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <EmptyState icon={<Building2 size={32} />} title={t.settings.noOfficesTitle} description={t.settings.noOfficesBody} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {offices.map((o) => (
+                  <div key={o.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
+                          <Building2 size={20} />
+                        </div>
+                        <div>
+                          <h3 className="font-semibold text-slate-900">{o.name}</h3>
+                          {o.isActive ? <Badge status="active" /> : <Badge status="inactive" />}
+                        </div>
                       </div>
-                      <div>
-                        <h3 className="font-semibold text-slate-900">{o.name}</h3>
-                        {o.isActive ? <Badge status="active" /> : <Badge status="inactive" />}
+                      <div className="flex gap-1">
+                        <button onClick={() => openEditOffice(o)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"><Pencil size={16} /></button>
+                        <button onClick={() => handleOfficeDelete(o)} title={t.common.delete} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"><Trash2 size={16} /></button>
                       </div>
                     </div>
-                    <div className="flex gap-1">
-                      <button onClick={() => openEditOffice(o)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"><Pencil size={16} /></button>
-                      <button onClick={() => handleOfficeDelete(o)} title={t.common.delete} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"><Trash2 size={16} /></button>
+                    <div className="mt-4 space-y-1 text-sm text-slate-500">
+                      {o.address && <p>{o.address}</p>}
+                      {o.phone && <p>{o.phone}</p>}
                     </div>
                   </div>
-                  <div className="mt-4 space-y-1 text-sm text-slate-500">
-                    {o.address && <p>{o.address}</p>}
-                    {o.phone && <p>{o.phone}</p>}
-                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Payment types tab */}
+        {tab === 'payment' && (
+          <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-slate-700">
+              <CreditCard size={20} className="text-sky-600" />
+              <h3 className="text-base font-semibold">{t.settings.tabs.payment}</h3>
+            </div>
+            <p className="mt-1 text-sm text-slate-500">{t.settings.paymentTypesBody}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {settings?.paymentMethods.map((m) => (
+                <div key={m} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+                  <span className="text-sm font-medium capitalize text-slate-700">{labelOf(t.paymentMethods, m)}</span>
+                  <button onClick={() => removeMethod(m)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Payment types tab */}
-      {tab === 'payment' && (
-        <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-2 text-slate-700">
-            <CreditCard size={20} className="text-sky-600" />
-            <h3 className="text-base font-semibold">{t.settings.tabs.payment}</h3>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">{t.settings.paymentTypesBody}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {settings?.paymentMethods.map((m) => (
-              <div key={m} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-                <span className="text-sm font-medium capitalize text-slate-700">{labelOf(t.paymentMethods, m)}</span>
-                <button onClick={() => removeMethod(m)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex gap-2">
-            <Input placeholder={t.settings.addPaymentType} value={newMethod} onChange={(e) => setNewMethod(e.target.value)} />
-            <Button onClick={addMethod} disabled={savingMethods || !newMethod.trim()}><Plus size={16} /></Button>
-          </div>
-        </div>
-      )}
-
-      {/* Group levels tab */}
-      {tab === 'levels' && (
-        <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-2 text-slate-700">
-            <BarChart3 size={20} className="text-sky-600" />
-            <h3 className="text-base font-semibold">{t.settings.tabs.levels}</h3>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">{t.settings.levelsBody}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {settings?.groupLevels.map((l) => (
-              <div key={l} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-                <span className="text-sm font-medium capitalize text-slate-700">{labelOf(t.status, l)}</span>
-                <button onClick={() => removeLevel(l)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex gap-2">
-            <Input placeholder={t.settings.addLevel} value={newLevel} onChange={(e) => setNewLevel(e.target.value)} />
-            <Button onClick={addLevel} disabled={savingLevels || !newLevel.trim()}><Plus size={16} /></Button>
-          </div>
-        </div>
-      )}
-
-      {/* Subjects tab */}
-      {tab === 'subjects' && (
-        <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-2 text-slate-700">
-            <BookMarked size={20} className="text-sky-600" />
-            <h3 className="text-base font-semibold">{t.settings.tabs.subjects}</h3>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">{t.settings.subjectsBody}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {settings?.subjects.map((s) => (
-              <div key={s} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-                <span className="text-sm font-medium text-slate-700">{s}</span>
-                <button onClick={() => removeSubject(s)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex gap-2">
-            <Input placeholder={t.settings.addSubject} value={newSubject} onChange={(e) => setNewSubject(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSubject(); } }} />
-            <Button onClick={addSubject} disabled={savingSubjects || !newSubject.trim()}><Plus size={16} /></Button>
-          </div>
-        </div>
-      )}
-
-      {/* Discounts tab */}
-      {tab === 'discounts' && (
-        <div>
-          <div className="mb-3 flex justify-end">
-            <Button size="sm" onClick={openAddDiscount}><Plus size={16} /> {t.settings.addDiscount}</Button>
-          </div>
-          {discounts.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <EmptyState icon={<Tag size={32} />} title={t.settings.noDiscountsTitle} description={t.settings.noDiscountsBody} />
+            <div className="mt-4 flex gap-2">
+              <Input placeholder={t.settings.addPaymentType} value={newMethod} onChange={(e) => setNewMethod(e.target.value)} />
+              <Button onClick={addMethod} disabled={savingMethods || !newMethod.trim()}><Plus size={16} /></Button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {discounts.map((d) => (
-                <div key={d.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
-                        {d.type === 'percent' ? <Percent size={20} /> : <Tag size={20} />}
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-slate-900">{d.name}</h3>
-                        {d.isActive ? <Badge status="active" /> : <Badge status="inactive" />}
-                      </div>
-                    </div>
-                    <div className="flex gap-1">
-                      <button onClick={() => openEditDiscount(d)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"><Pencil size={16} /></button>
-                      <button onClick={() => handleDiscountDelete(d)} title={t.common.delete} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"><Trash2 size={16} /></button>
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <span className="text-lg font-bold text-slate-900">
-                      {d.type === 'percent' ? `${d.value}%` : formatCurrency(d.value)}
-                    </span>
-                    <span className="ml-2 text-sm text-slate-500">{d.type === 'percent' ? t.settings.ofMonthlyFee : t.settings.offPerMonth}</span>
-                  </div>
-                  {d.description && <p className="mt-2 text-sm text-slate-500">{d.description}</p>}
+          </div>
+        )}
+
+        {/* Group levels tab */}
+        {tab === 'levels' && (
+          <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-slate-700">
+              <BarChart3 size={20} className="text-sky-600" />
+              <h3 className="text-base font-semibold">{t.settings.tabs.levels}</h3>
+            </div>
+            <p className="mt-1 text-sm text-slate-500">{t.settings.levelsBody}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {settings?.groupLevels.map((l) => (
+                <div key={l} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+                  <span className="text-sm font-medium capitalize text-slate-700">{labelOf(t.status, l)}</span>
+                  <button onClick={() => removeLevel(l)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      )}
+            <div className="mt-4 flex gap-2">
+              <Input placeholder={t.settings.addLevel} value={newLevel} onChange={(e) => setNewLevel(e.target.value)} />
+              <Button onClick={addLevel} disabled={savingLevels || !newLevel.trim()}><Plus size={16} /></Button>
+            </div>
+          </div>
+        )}
 
-      {tab === 'years' && <SchoolYearsSettings />}
-      {tab === 'lessonTimes' && <SchoolTimetableSettings />}
-      {tab === 'lessonTypes' && <SchoolLessonTypes />}
+        {/* Subjects tab */}
+        {tab === 'subjects' && (
+          <div className="max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-2 text-slate-700">
+              <BookMarked size={20} className="text-sky-600" />
+              <h3 className="text-base font-semibold">{t.settings.tabs.subjects}</h3>
+            </div>
+            <p className="mt-1 text-sm text-slate-500">{t.settings.subjectsBody}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {settings?.subjects.map((s) => (
+                <div key={s} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+                  <span className="text-sm font-medium text-slate-700">{s}</span>
+                  <button onClick={() => removeSubject(s)} className="text-slate-400 transition hover:text-rose-500"><X size={14} /></button>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Input placeholder={t.settings.addSubject} value={newSubject} onChange={(e) => setNewSubject(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSubject(); } }} />
+              <Button onClick={addSubject} disabled={savingSubjects || !newSubject.trim()}><Plus size={16} /></Button>
+            </div>
+          </div>
+        )}
+
+        {/* Discounts tab */}
+        {tab === 'discounts' && (
+          <div>
+            <div className="mb-3 flex justify-end">
+              <Button size="sm" onClick={openAddDiscount}><Plus size={16} /> {t.settings.addDiscount}</Button>
+            </div>
+            {discounts.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <EmptyState icon={<Tag size={32} />} title={t.settings.noDiscountsTitle} description={t.settings.noDiscountsBody} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {discounts.map((d) => (
+                  <div key={d.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+                          {d.type === 'percent' ? <Percent size={20} /> : <Tag size={20} />}
+                        </div>
+                        <div>
+                          <h3 className="font-semibold text-slate-900">{d.name}</h3>
+                          {d.isActive ? <Badge status="active" /> : <Badge status="inactive" />}
+                        </div>
+                      </div>
+                      <div className="flex gap-1">
+                        <button onClick={() => openEditDiscount(d)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600"><Pencil size={16} /></button>
+                        <button onClick={() => handleDiscountDelete(d)} title={t.common.delete} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600"><Trash2 size={16} /></button>
+                      </div>
+                    </div>
+                    <div className="mt-4">
+                      <span className="text-lg font-bold text-slate-900">
+                        {d.type === 'percent' ? `${d.value}%` : formatCurrency(d.value)}
+                      </span>
+                      <span className="ml-2 text-sm text-slate-500">{d.type === 'percent' ? t.settings.ofMonthlyFee : t.settings.offPerMonth}</span>
+                    </div>
+                    {d.description && <p className="mt-2 text-sm text-slate-500">{d.description}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'rooms' && <RoomsSettings />}
+        {tab === 'years' && <SchoolYearsSettings />}
+        {tab === 'lessonTimes' && <SchoolTimetableSettings />}
+        {tab === 'lessonTypes' && <SchoolLessonTypes />}
+      </fieldset>
 
       {/* Office Modal */}
       <Modal open={officeModalOpen} onClose={() => setOfficeModalOpen(false)} title={editingOffice ? t.settings.editOffice : t.settings.addOffice} size="sm">

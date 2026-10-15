@@ -21,8 +21,9 @@ import type { Weekday } from './enums';
 export interface RoomDto {
   id: string;
   name: string;
-  officeId: string | null;
-  officeName: string | null;
+  /** Always set: a room belongs to exactly one branch. */
+  officeId: string;
+  officeName: string;
   isActive: boolean;
   /** Whether a camera source is configured. The URL itself never leaves the API. */
   hasCamera: boolean;
@@ -33,7 +34,7 @@ export interface RoomDto {
 
 export interface CreateRoomDto {
   name: string;
-  officeId?: string | null;
+  officeId: string;
   isActive?: boolean;
   /** `rtsp://…` (or any source the gateway understands). Write-only. */
   cameraUrl?: string | null;
@@ -72,7 +73,7 @@ export interface RoomOccupancyDto {
 export interface LiveRoomDto {
   roomId: string;
   roomName: string;
-  officeName: string | null;
+  officeName: string;
   hasCamera: boolean;
   /** The group in the room at this moment, or null when it is free. */
   now: RoomOccupancyDto | null;
@@ -100,6 +101,8 @@ export interface CameraLiveDto {
 export interface CourseSessionDto {
   id: string;
   dayOfWeek: Weekday;
+  /** The branch of the room this lesson is in, when it has one. */
+  officeId: string | null;
   /** `HH:MM`. */
   startTime: string;
   endTime: string;
