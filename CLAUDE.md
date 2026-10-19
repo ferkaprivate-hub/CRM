@@ -225,6 +225,17 @@ applied before the first render), remembered in `localStorage` for signed-out
 pages and on the account (`users.theme` / `admins.theme`) like the language — the
 account's choice wins when a session resolves.
 
+**Logos.** EduWay's mark is `public/logo.png` (transparent, with the favicons
+and the touch icon beside it), drawn by `BrandLogo` wherever the brand appears and
+left as it is in both themes. An organization's own logo is set **only by the
+platform**, on the admin dashboard's organization cards (`organizations.update`):
+`organizations.logo` is `bytea`, `select: false`, and an upload is PNG, JPEG or
+WEBP judged by its first bytes — SVG is refused, since it can carry script and
+would be served from our own origin. Its people read it from
+`GET /api/organization/logo`; `logo_updated_at` is both "has one" and the cache
+version (`?v=`, served immutable). `OrgLogo` shows it in the panel's sidebar and
+top bar, and EduWay's while there is none or it fails to load.
+
 All display formatting goes through `lib/format.ts`. Uzbek month names and digit
 grouping are written out by hand: Chrome ships ICU without Uzbek data, and `Intl`
 silently renders "2026 M09" and "2,110,000". (Node has full ICU, so the API can

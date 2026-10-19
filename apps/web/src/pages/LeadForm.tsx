@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Building2, CheckCircle2, GraduationCap, School } from 'lucide-react';
+import { Building2, CheckCircle2, School } from 'lucide-react';
 import { isUzPhone } from '@edu/core';
 import type { OrgType } from '@edu/contracts';
 import { publicApi } from '@/api/resources';
@@ -9,6 +9,7 @@ import { Button, Input, Textarea } from '@/components/ui';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useI18n } from '@/i18n';
+import { BrandLogo } from '@/components/BrandLogo';
 
 /**
  * The page an advert points at.
@@ -82,9 +83,7 @@ export function LeadForm() {
 
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-lg shadow-sky-600/20">
-            <GraduationCap size={32} />
-          </div>
+          <BrandLogo className="mx-auto mb-4 block h-16 w-16" />
           <h1 className="text-2xl font-bold text-slate-900">{t.leadForm.pageTitle}</h1>
           <p className="mt-1 text-sm text-slate-500">{t.leadForm.subtitle}</p>
         </div>

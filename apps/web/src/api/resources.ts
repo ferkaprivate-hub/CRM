@@ -343,6 +343,12 @@ export const adminApi = {
     http.get<Paginated<AdminOrganizationRow>>(`/admin/organizations${qs(params)}`),
   updateOrganization: (id: string, body: unknown) =>
     http.patch<OrganizationDto>(`/admin/organizations/${id}`, body),
+  uploadOrganizationLogo: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return http.upload<OrganizationDto>(`/admin/organizations/${id}/logo`, form);
+  },
+  removeOrganizationLogo: (id: string) => http.delete<OrganizationDto>(`/admin/organizations/${id}/logo`),
   telegram: () => http.get<Row>('/integrations/telegram'),
   updateTelegram: (body: unknown) => http.patch<Row>('/integrations/telegram', body),
   testTelegram: (target: 'support' | 'leads') =>

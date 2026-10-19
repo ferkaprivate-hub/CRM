@@ -31,6 +31,8 @@ export interface OrganizationSummary {
   type: 'course_center' | 'private_school';
   phone: string | null;
   status: 'active' | 'suspended';
+  /** Null until the platform uploads the organization's own logo; EduWay's is shown until then. */
+  logoUpdatedAt: string | null;
 }
 
 export const authApi = {

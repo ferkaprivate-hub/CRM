@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   LayoutDashboard, Building2, School, Users, BarChart3, LogOut,
   CheckCircle2, XCircle, Clock, Phone, Briefcase, Eye,
   TrendingUp, UserPlus, AlertCircle, Copy, Check,
   ChevronLeft, ChevronRight, Filter, X, Search,
-  MessageCircle, Save, Handshake, UserCog, ShieldCheck,
+  MessageCircle, Save, Handshake, UserCog, ShieldCheck, ImagePlus, Trash2,
 } from 'lucide-react';
 import { adminApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -25,6 +25,8 @@ import { formatDate, formatDateTime, formatNumber, formatWeekday } from '@/lib/f
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useCan } from '@/lib/permissions';
+import { BrandLogo, LogoImage } from '@/components/BrandLogo';
+import { orgLogoUrl } from '@/lib/logo';
 
 type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat' | 'crm' | 'team' | 'permissions';
 
@@ -102,9 +104,7 @@ export function AdminDashboard() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-slate-50">
-              <LayoutDashboard size={20} />
-            </div>
+            <BrandLogo className="h-9 w-9" />
             <div>
               <h1 className="text-lg font-bold text-slate-900">{t.admin.title}</h1>
               <p className="text-xs text-slate-400">{t.admin.tagline}</p>
@@ -346,8 +346,85 @@ function RequestsTab({ requests, canDecide, onApprove, onReject }: {
   );
 }
 
+/**
+ * One organization. Its logo is set here, by the platform: the organization's
+ * panel shows it in place of EduWay's, and shows EduWay's while there is none.
+ */
+function OrganizationCard({ org, canEditLogo, onChange }: {
+  org: Organization;
+  canEditLogo: boolean;
+  onChange: (org: Organization) => void;
+}) {
+  const { t } = useI18n();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const logoSrc = orgLogoUrl(`/admin/organizations/${org.id}/logo`, org.logoUpdatedAt);
+
+  const save = async (work: () => Promise<Organization>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await work());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.admin.logo.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // so choosing the same file again still counts
+    if (file) void save(() => adminApi.uploadOrganizationLogo(org.id, file));
+  };
+
+  const remove = () => {
+    if (window.confirm(t.admin.logo.confirmRemove(org.name))) void save(() => adminApi.removeOrganizationLogo(org.id));
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between">
+        {logoSrc ? (
+          <LogoImage src={logoSrc} className="h-12 w-12" />
+        ) : (
+          <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${org.type === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
+            {org.type === 'course_center' ? <Building2 size={24} /> : <School size={24} />}
+          </div>
+        )}
+        <Badge status={org.status} />
+      </div>
+      <h3 className="mt-3 font-semibold text-slate-900">{org.name}</h3>
+      <p className="mt-0.5 text-sm text-slate-500">
+        {t.orgTypes[org.type]}
+      </p>
+      {org.phone && <p className="mt-2 flex items-center gap-1 text-xs text-slate-400"><Phone size={12} /> {org.phone}</p>}
+      <p className="mt-2 text-xs text-slate-400">{t.admin.created(formatDate(org.createdAt))}</p>
+      {canEditLogo && (
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>
+              <ImagePlus size={14} /> {org.logoUpdatedAt ? t.admin.logo.change : t.admin.logo.upload}
+            </Button>
+            {org.logoUpdatedAt && (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={remove}>
+                <Trash2 size={14} /> {t.admin.logo.remove}
+              </Button>
+            )}
+          </div>
+          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={pick} />
+          <p className="mt-2 text-xs text-slate-400">{t.admin.logo.hint}</p>
+          {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OrganizationsTab() {
   const { t } = useI18n();
+  const can = useCan();
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
@@ -484,20 +561,12 @@ function OrganizationsTab() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {orgs.map((org) => (
-            <div key={org.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between">
-                <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${org.type === 'course_center' ? 'bg-sky-50 text-sky-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                  {org.type === 'course_center' ? <Building2 size={24} /> : <School size={24} />}
-                </div>
-                <Badge status={org.status} />
-              </div>
-              <h3 className="mt-3 font-semibold text-slate-900">{org.name}</h3>
-              <p className="mt-0.5 text-sm text-slate-500">
-                {t.orgTypes[org.type]}
-              </p>
-              {org.phone && <p className="mt-2 flex items-center gap-1 text-xs text-slate-400"><Phone size={12} /> {org.phone}</p>}
-              <p className="mt-2 text-xs text-slate-400">{t.admin.created(formatDate(org.createdAt))}</p>
-            </div>
+            <OrganizationCard
+              key={org.id}
+              org={org}
+              canEditLogo={can('organizations.update')}
+              onChange={(next) => setOrgs((list) => list.map((o) => (o.id === next.id ? { ...o, ...next } : o)))}
+            />
           ))}
         </div>
       )}
