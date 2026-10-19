@@ -12,6 +12,7 @@ import { NotificationBell } from '@/components/NotificationBell';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { OrgLogo } from '@/components/BrandLogo';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
@@ -128,9 +129,7 @@ export function Layout({ children }: SidebarProps) {
           off the edge. */}
       <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white">
-            <GraduationCap size={20} />
-          </div>
+          <OrgLogo organization={organization} className="h-9 w-9" />
           <span className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</span>
         </div>
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
@@ -164,9 +163,7 @@ export function Layout({ children }: SidebarProps) {
         <div className="flex h-full flex-col">
           {/* Logo */}
           <div className={`flex items-center border-b border-slate-100 ${desktopCollapsed ? 'justify-center px-2' : 'gap-3 px-6'} py-5`}>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white shadow-sm">
-              <GraduationCap size={22} />
-            </div>
+            <OrgLogo organization={organization} className="h-10 w-10" />
             {!desktopCollapsed && (
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</h1>

@@ -7,6 +7,7 @@ import { ChatWidget } from '@/components/ChatWidget';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { OrgLogo } from '@/components/BrandLogo';
 
 export function PrivateSchool() {
   const { user: profile, organization, signOut } = useAuth();
@@ -18,9 +19,7 @@ export function PrivateSchool() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <School size={20} />
-            </div>
+            <OrgLogo organization={organization} className="h-9 w-9" />
             <div>
               <h1 className="text-lg font-bold text-slate-900">{organization?.name ?? t.school.fallbackName}</h1>
               <p className="text-xs text-slate-400">{t.school.tagline}</p>

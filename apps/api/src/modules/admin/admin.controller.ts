@@ -1,13 +1,17 @@
 import {
-  Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, UseGuards,
-  DefaultValuePipe,
+  Body, Controller, Delete, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query, Res,
+  UploadedFile, UseGuards, UseInterceptors, DefaultValuePipe,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { PlatformPermissionOf } from '../../common/decorators/access.decorator';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { OrganizationListQueryDto, UpdateOrganizationDto } from './dto/organization.dto';
 import { RegistrationListQueryDto, RejectRegistrationDto } from './dto/registration.dto';
+import { sendLogo } from './organization-logo.controller';
+import { MAX_LOGO_BYTES, OrganizationLogoService } from './organization-logo.service';
 import { AdminOrganizationsService } from './organizations.service';
 import { RegistrationsService } from './registrations.service';
 
@@ -22,6 +26,7 @@ export class AdminController {
   constructor(
     private readonly registrations: RegistrationsService,
     private readonly organizations: AdminOrganizationsService,
+    private readonly logos: OrganizationLogoService,
   ) {}
 
   @PlatformPermissionOf('overview.view')
@@ -77,5 +82,28 @@ export class AdminController {
     @Body() dto: UpdateOrganizationDto,
   ) {
     return this.organizations.update(id, dto);
+  }
+
+  @PlatformPermissionOf('overview.view', 'organizations.view')
+  @Get('organizations/:id/logo')
+  async organizationLogo(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response): Promise<void> {
+    sendLogo(res, await this.logos.read(id));
+  }
+
+  /**
+   * The multer limit sits above the real one, so an oversized logo gets the
+   * service's own message rather than the framework's "File too large".
+   */
+  @PlatformPermissionOf('organizations.update')
+  @Post('organizations/:id/logo')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_LOGO_BYTES + 1024 * 1024 } }))
+  setOrganizationLogo(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File | undefined) {
+    return this.logos.set(id, file);
+  }
+
+  @PlatformPermissionOf('organizations.update')
+  @Delete('organizations/:id/logo')
+  removeOrganizationLogo(@Param('id', ParseUUIDPipe) id: string) {
+    return this.logos.remove(id);
   }
 }

@@ -5,7 +5,6 @@ import {
   ArrowRight,
   BarChart3,
   Check,
-  GraduationCap,
   Layers,
   Mail,
   Menu,
@@ -25,6 +24,7 @@ import { LANGUAGE_OPTIONS } from '@/i18n/language';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import type { Language } from '@edu/contracts';
 import { COPY } from './Landing.copy';
+import { BrandLogo } from '@/components/BrandLogo';
 
 /** Support bot. The org-side Telegram integration is separate and untouched. */
 const TELEGRAM_URL = 'https://t.me/EduWaysupportbot';
@@ -88,9 +88,7 @@ export function Landing() {
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <a href="#top" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white shadow-sm shadow-sky-600/25">
-              <GraduationCap size={20} />
-            </span>
+            <BrandLogo className="h-9 w-9" alt="" />
             <span className="text-lg font-bold tracking-tight">EduWay</span>
           </a>
 
@@ -317,9 +315,7 @@ export function Landing() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
           <div className="md:col-span-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white">
-                <GraduationCap size={20} />
-              </span>
+              <BrandLogo className="h-9 w-9" alt="" />
               <span className="text-lg font-bold tracking-tight">EduWay</span>
             </div>
             <p className="mt-3 max-w-sm text-sm text-slate-500">{t.footer.tagline}</p>

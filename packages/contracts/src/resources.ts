@@ -47,6 +47,8 @@ export interface OrganizationDto {
   type: OrgType;
   phone: string | null;
   status: OrgStatus;
+  /** Null = no logo of its own, so EduWay's is shown. Also the logo's cache version. */
+  logoUpdatedAt: Timestamp | null;
   createdAt: Timestamp;
 }
 

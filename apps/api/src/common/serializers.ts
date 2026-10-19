@@ -275,6 +275,7 @@ export function toOrganizationDto(o: Organization): OrganizationDto {
     type: o.type,
     phone: o.phone,
     status: o.status,
+    logoUpdatedAt: o.logoUpdatedAt?.toISOString() ?? null,
     createdAt: o.createdAt?.toISOString?.() ?? String(o.createdAt),
   };
 }

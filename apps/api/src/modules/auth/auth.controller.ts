@@ -149,6 +149,7 @@ export class AuthController {
             type: organization.type,
             phone: organization.phone,
             status: organization.status,
+            logoUpdatedAt: organization.logoUpdatedAt?.toISOString() ?? null,
           }
         : null,
     };

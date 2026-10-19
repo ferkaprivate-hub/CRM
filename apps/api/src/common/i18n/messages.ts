@@ -908,6 +908,22 @@ export const MESSAGES = {
     uz: 'Hozir PDF yaratib bo‘lmadi. Word faylni yuklab oling yoki birozdan keyin qayta urinib ko‘ring.',
     ru: 'Сейчас не удаётся создать PDF. Скачайте файл Word или попробуйте через минуту.',
   },
+  // ── Organization logo ──────────────────────────────────────────────────────
+  'organization.logoMissing': {
+    en: 'Choose an image to upload.',
+    uz: 'Yuklash uchun rasm tanlang.',
+    ru: 'Выберите изображение для загрузки.',
+  },
+  'organization.logoNotImage': {
+    en: 'The logo must be a PNG, JPEG or WEBP image.',
+    uz: 'Logo PNG, JPEG yoki WEBP rasm bo‘lishi kerak.',
+    ru: 'Логотип должен быть изображением PNG, JPEG или WEBP.',
+  },
+  'organization.logoTooBig': {
+    en: 'The logo is larger than 2 MB.',
+    uz: 'Logo 2 MB dan katta.',
+    ru: 'Логотип больше 2 МБ.',
+  },
   // ── Roles and permissions ──────────────────────────────────────────────────
   'auth.permissionDenied': {
     en: 'Your role does not allow this.',

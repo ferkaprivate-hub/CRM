@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GraduationCap, Lock, ArrowRight } from 'lucide-react';
+import { Lock, ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
@@ -7,6 +7,7 @@ import { ApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { BrandLogo } from '@/components/BrandLogo';
 
 export function Login() {
   const { login } = useAuth();
@@ -43,9 +44,7 @@ export function Login() {
       </div>
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-lg shadow-sky-600/20">
-            <GraduationCap size={32} />
-          </div>
+          <BrandLogo className="mx-auto mb-4 block h-16 w-16" />
           <h1 className="text-2xl font-bold text-slate-900">{t.login.title}</h1>
           <p className="mt-1 text-sm text-slate-500">{t.login.subtitle}</p>
         </div>
