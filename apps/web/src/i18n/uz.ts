@@ -984,6 +984,20 @@ export const uz: Dictionary = {
   },
 
   crm: {
+    org: {
+      create: 'Tashkilot yaratish',
+      title: 'Bu liddan tashkilot yaratish',
+      intro: 'Tashkilot va uning direktor hisobi birdaniga yaratiladi — xuddi ro‘yxatdan o‘tish arizasini tasdiqlagandek. Direktor login va parolni SMS orqali oladi, siz ularni shu yerda ham ko‘rasiz.',
+      orgName: 'Tashkilot nomi',
+      orgType: 'Turi',
+      director: 'Direktor (F.I.Sh.)',
+      position: 'Lavozimi',
+      phone: 'Telefon — uning logini',
+      language: 'Hisob va SMS tili',
+      submit: 'Tashkilot yaratish',
+      failed: 'Tashkilotni yaratib bo‘lmadi.',
+      created: (name: string) => `Tashkilot yaratildi: ${name}`,
+    },
     title: 'CRM',
     subtitle: 'Reklamaga javob bergan odamlar va ular bilan kim ishlayotgani.',
     tabs: { leads: 'Lidlar', statuses: 'Statuslar', campaigns: 'Kampaniyalar' },

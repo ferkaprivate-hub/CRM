@@ -996,6 +996,20 @@ export const en = {
   },
 
   crm: {
+    org: {
+      create: 'Create organization',
+      title: 'Create an organization from this lead',
+      intro: 'This makes the organization and its director account at once, exactly as approving a registration does. The director gets the login and password by SMS, and you see them here too.',
+      orgName: 'Organization name',
+      orgType: 'Type',
+      director: 'Director (full name)',
+      position: 'Position',
+      phone: 'Phone — their login',
+      language: 'Language of the account and the SMS',
+      submit: 'Create organization',
+      failed: 'The organization could not be created.',
+      created: (name: string) => `Organization created: ${name}`,
+    },
     title: 'CRM',
     subtitle: 'People who answered an advert, and who is following them up.',
     tabs: { leads: 'Leads', statuses: 'Statuses', campaigns: 'Campaigns' },

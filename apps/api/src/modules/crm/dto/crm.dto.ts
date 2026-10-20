@@ -11,8 +11,8 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { LEAD_SOURCES, LEAD_STATUS_COLORS, ORG_TYPES } from '@edu/contracts';
-import type { LeadSource, LeadStatusColor, OrgType } from '@edu/contracts';
+import { LANGUAGES, LEAD_SOURCES, LEAD_STATUS_COLORS, ORG_TYPES } from '@edu/contracts';
+import type { Language, LeadSource, LeadStatusColor, OrgType } from '@edu/contracts';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 
@@ -141,4 +141,29 @@ export class SetMemberRoleDto {
 export class SetMemberStatusDto {
   @IsIn(['active', 'disabled'])
   status: 'active' | 'disabled';
+}
+
+/**
+ * Turning a lead into a customer organization: what a registration would have
+ * asked, prefilled from the lead in the browser and editable there. The same
+ * limits as the registration form, since the same rows come out of it.
+ */
+export class CreateOrganizationFromLeadDto {
+  @IsString() @MinLength(2) @MaxLength(200)
+  orgName: string;
+
+  @IsIn(ORG_TYPES)
+  orgType: OrgType;
+
+  @IsString() @MinLength(2) @MaxLength(200)
+  fullName: string;
+
+  @IsString() @MaxLength(100)
+  position: string;
+
+  @IsUzPhone()
+  phone: string;
+
+  @IsIn(LANGUAGES)
+  language: Language;
 }

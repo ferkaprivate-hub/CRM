@@ -12,6 +12,7 @@ import { DataSource, In, MoreThan, type SelectQueryBuilder } from 'typeorm';
 import { normalizePhone } from '@edu/core';
 import { can } from '@edu/contracts';
 import type {
+  CreateOrganizationFromLeadResult,
   LeadCampaignDto,
   LeadCommentDto,
   LeadDetailDto,
@@ -24,9 +25,11 @@ import { msg } from '../../common/i18n';
 import { Admin, AdminRole, Lead, LeadCampaign, LeadComment, LeadStatus } from '../../database/entities';
 import { TelegramService } from '../integrations/telegram/telegram.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { OrganizationProvisioningService } from '../admin/organization-provisioning.service';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import type {
   CampaignDto,
+  CreateOrganizationFromLeadDto,
   LeadListQueryDto,
   PublicLeadDto,
   StatusDto,
@@ -63,6 +66,7 @@ export class CrmService {
     @InjectDataSource('admin') private readonly ds: DataSource,
     private readonly notifications: NotificationsService,
     private readonly telegram: TelegramService,
+    private readonly provisioning: OrganizationProvisioningService,
   ) {}
 
   private get statuses() {
@@ -248,7 +252,9 @@ export class CrmService {
       .createQueryBuilder('l')
       .leftJoinAndSelect('l.status', 'status')
       .leftJoinAndSelect('l.assignee', 'assignee')
-      .leftJoinAndSelect('l.campaign', 'campaign');
+      .leftJoinAndSelect('l.campaign', 'campaign')
+      .leftJoin('l.organization', 'org')
+      .addSelect(['org.id', 'org.name']);
   }
 
   private toLead(l: Lead, commentCount: number): LeadDto {
@@ -266,6 +272,8 @@ export class CrmService {
       assigneeName: l.assignee?.fullName ?? null,
       campaignId: l.campaignId,
       campaignName: l.campaign?.name ?? null,
+      organizationId: l.organizationId,
+      organizationName: l.organization?.name ?? null,
       commentCount,
       createdAt: l.createdAt.toISOString(),
       updatedAt: l.updatedAt.toISOString(),
@@ -316,9 +324,54 @@ export class CrmService {
   }
 
   async getLead(id: string, who: AuthenticatedPrincipal): Promise<LeadDetailDto> {
-    const lead = await this.visibleLead(id, who);
-    const comments = await this.comments.find({ where: { leadId: id }, order: { createdAt: 'ASC' } });
+    return this.toDetail(await this.visibleLead(id, who));
+  }
+
+  private async toDetail(lead: Lead): Promise<LeadDetailDto> {
+    const comments = await this.comments.find({ where: { leadId: lead.id }, order: { createdAt: 'ASC' } });
     return { ...this.toLead(lead, comments.length), comments: comments.map((c) => this.toComment(c)) };
+  }
+
+  /**
+   * The end of the pipeline: the owner turns a lead into a customer
+   * organization, made exactly as an approved registration makes one. The
+   * lead row is locked first, so two clicks cannot make two organizations.
+   * Owner only — the route declares no permission, so no role can reach it.
+   */
+  async createOrganization(id: string, dto: CreateOrganizationFromLeadDto): Promise<CreateOrganizationFromLeadResult> {
+    const created = await this.ds.transaction(async (m) => {
+      const lead = await m
+        .getRepository(Lead)
+        .createQueryBuilder('l')
+        .setLock('pessimistic_write')
+        .where('l.id = :id', { id })
+        .getOne();
+      if (!lead) throw new NotFoundException(msg('notFound.lead'));
+      if (lead.organizationId) throw new ConflictException(msg('crm.leadHasOrganization'));
+
+      const made = await this.provisioning.create(m, {
+        orgName: dto.orgName,
+        orgType: dto.orgType,
+        fullName: dto.fullName,
+        position: dto.position.trim() || null,
+        phone: dto.phone,
+        language: dto.language,
+      });
+      await m.getRepository(Lead).update(id, { organizationId: made.organization.id });
+      return made;
+    });
+
+    // Post-commit only: the SMS must never announce an account a rollback took away.
+    const sms = await this.provisioning.sendWelcome(created, dto.language);
+    const lead = await this.leadQuery().where('l.id = :id', { id }).getOneOrFail();
+    return {
+      lead: await this.toDetail(lead),
+      organizationId: created.organization.id,
+      organizationName: created.organization.name,
+      login: created.user.phone,
+      tempPassword: created.tempPassword,
+      sms,
+    };
   }
 
   private toComment(c: LeadComment): LeadCommentDto {
