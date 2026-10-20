@@ -22,7 +22,12 @@ export interface Credentials {
  * The link is the sign-in page of the site you are on, so test hands out test
  * links and production production ones, with nothing to configure.
  */
-export function CredentialsModal({ credentials, onClose }: { credentials: Credentials | null; onClose: () => void }) {
+export function CredentialsModal({ credentials, note, onClose }: {
+  credentials: Credentials | null;
+  /** A line under the details — e.g. whether the SMS carrying them went out. */
+  note?: string;
+  onClose: () => void;
+}) {
   const { t } = useI18n();
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -77,6 +82,7 @@ export function CredentialsModal({ credentials, onClose }: { credentials: Creden
           ))}
         </div>
 
+        {note && <p className="text-sm text-slate-600">{note}</p>}
         <p className="text-xs text-slate-400">{t.credentials.onceOnly}</p>
 
         <div className="flex flex-wrap justify-end gap-2">

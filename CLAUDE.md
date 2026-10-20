@@ -526,6 +526,17 @@ per-campaign counts (`CrmService.countBy`) follow the same rule — they once
 counted the whole pipeline, so a member's status chips showed everybody's leads. New leads notify the
 owner and everyone whose role has `crm.viewAll`.
 
+**A lead becomes a customer on the owner's word.** `POST /crm/leads/:id/organization`
+declares no permission on purpose — an undeclared platform route is the owner's
+alone, so no role can ever be given it, however much of the CRM it opens. It makes
+the organization exactly as approving a registration does: both call
+`OrganizationProvisioningService` (organization, director with a one-time password,
+default roles, settings) inside their own transaction, and send the sign-in SMS only
+after COMMIT. The lead row is locked first and `leads.organization_id` set, so a
+second click is refused and the lead shows "Organization created"; its status is
+left alone. The lead has no organization name or language, so the dialog asks for
+them, prefilling the rest from the lead.
+
 **Statuses are rows the owner edits.** Exactly one is the default (partial
 unique index) and new leads start there; a status with leads, or the default,
 cannot be deleted (the API says why). A campaign's `code` is never edited — it

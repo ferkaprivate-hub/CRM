@@ -1,4 +1,4 @@
-import type { OrgType } from './enums';
+import type { Language, OrgType } from './enums';
 import type { Timestamp } from './common';
 
 /**
@@ -66,6 +66,9 @@ export interface LeadDto {
   assigneeName: string | null;
   campaignId: string | null;
   campaignName: string | null;
+  /** The organization the owner created from this lead; null until then. */
+  organizationId: string | null;
+  organizationName: string | null;
   commentCount: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -93,6 +96,30 @@ export interface PublicLeadInput {
   message: string;
   /** The campaign code from the link, if there was one. */
   campaign?: string;
+}
+
+/**
+ * The platform owner turns a lead into a customer: everything a registration
+ * would have asked, prefilled from the lead and editable.
+ */
+export interface CreateOrganizationFromLeadInput {
+  orgName: string;
+  orgType: OrgType;
+  fullName: string;
+  position: string;
+  phone: string;
+  /** The director's starting language, and the SMS's. */
+  language: Language;
+}
+
+export interface CreateOrganizationFromLeadResult {
+  lead: LeadDetailDto;
+  organizationId: string;
+  organizationName: string;
+  /** The director's sign-in phone and one-time password — shown once. */
+  login: string;
+  tempPassword: string;
+  sms: { status: string; error?: string };
 }
 
 export interface UpdateLeadInput {

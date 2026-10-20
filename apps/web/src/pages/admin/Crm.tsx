@@ -1,13 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, Copy, Link2, MessageSquare, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, Building2, Check, Copy, Link2, MessageSquare, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import {
   LEAD_SOURCES,
   LEAD_STATUS_COLORS,
+  ORG_TYPES,
+  type CreateOrganizationFromLeadResult,
+  type Language,
   type LeadCampaignDto,
   type LeadDto,
   type LeadSource,
   type LeadStatusColor,
   type LeadStatusDto,
+  type OrgType,
 } from '@edu/contracts';
 import { crmApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -17,6 +21,10 @@ import { CRM_KEYS } from '@/queries/keys';
 import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
+import { useAuth } from '@/lib/auth';
+import { labelOf } from '@/i18n/text';
+import { LANGUAGE_OPTIONS } from '@/i18n/language';
+import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 
 type Sub = 'leads' | 'statuses' | 'campaigns';
 
@@ -225,6 +233,11 @@ function LeadRow({ lead, onOpen }: { lead: LeadDto; onOpen: () => void }) {
           <span>{t.orgTypes[lead.orgType]}</span>
           <span>{lead.phone}</span>
           {lead.campaignName && <span className="text-sky-700">{lead.campaignName}</span>}
+          {lead.organizationName && (
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+              <Building2 size={12} /> {lead.organizationName}
+            </span>
+          )}
           <span>{t.crm.leads.received(formatDateTime(lead.createdAt))}</span>
           {lead.commentCount > 0 && (
             <span className="inline-flex items-center gap-1">
@@ -251,6 +264,21 @@ function LeadModal({ id, onClose }: { id: string | null; onClose: () => void }) 
   const { data: team } = useTeam(isOwner);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
+  // Turning a lead into an organization is the platform owner's alone, not a
+  // permission any role can hold; the server enforces the same.
+  const { user } = useAuth();
+  const isPlatformOwner = Boolean(user?.grants.all);
+  const [creating, setCreating] = useState(false);
+  const [issued, setIssued] = useState<{ credentials: Credentials; note: string } | null>(null);
+
+  const created = async (result: CreateOrganizationFromLeadResult, directorName: string) => {
+    setCreating(false);
+    setIssued({
+      credentials: { name: directorName, phone: result.login, password: result.tempPassword },
+      note: labelOf(t.admin.smsStatus, result.sms.status),
+    });
+    await refresh();
+  };
 
   const patch = async (body: { statusId?: string; assigneeId?: string | null }) => {
     if (!id) return;
@@ -289,6 +317,7 @@ function LeadModal({ id, onClose }: { id: string | null; onClose: () => void }) 
   };
 
   return (
+    <>
     <Modal open={Boolean(id)} onClose={onClose} title={lead ? lead.name : t.crm.detail.title} size="lg">
       {!lead ? (
         <Spinner />
@@ -301,6 +330,20 @@ function LeadModal({ id, onClose }: { id: string | null; onClose: () => void }) 
             <Fact label={t.leadForm.orgType} value={t.orgTypes[lead.orgType]} />
           </dl>
           <p className="text-xs text-slate-400">{t.crm.leads.received(formatDateTime(lead.createdAt))}</p>
+
+          {lead.organizationId ? (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+              <Building2 size={16} /> {t.crm.org.created(lead.organizationName ?? '')}
+            </div>
+          ) : (
+            isPlatformOwner && (
+              <div className="flex justify-end">
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <Building2 size={15} /> {t.crm.org.create}
+                </Button>
+              </div>
+            )
+          )}
 
           <div>
             <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">{t.crm.detail.message}</p>
@@ -380,6 +423,85 @@ function LeadModal({ id, onClose }: { id: string | null; onClose: () => void }) 
           </div>
         </div>
       )}
+    </Modal>
+    {creating && lead && <CreateOrganizationModal lead={lead} onClose={() => setCreating(false)} onCreated={created} />}
+    <CredentialsModal credentials={issued?.credentials ?? null} note={issued?.note} onClose={() => setIssued(null)} />
+    </>
+  );
+}
+
+/**
+ * The owner turns a lead into a customer: the registration form's questions,
+ * prefilled from the lead and editable. Mounted afresh each time it opens, so
+ * it always starts from the lead as it is now.
+ */
+function CreateOrganizationModal({ lead, onClose, onCreated }: {
+  lead: LeadDto;
+  onClose: () => void;
+  onCreated: (result: CreateOrganizationFromLeadResult, directorName: string) => void;
+}) {
+  const { t } = useI18n();
+  const [orgName, setOrgName] = useState('');
+  const [orgType, setOrgType] = useState<OrgType>(lead.orgType);
+  const [fullName, setFullName] = useState(lead.name);
+  const [position, setPosition] = useState(lead.position);
+  const [phone, setPhone] = useState(lead.phone);
+  const [language, setLanguage] = useState<Language>('uz');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await crmApi.createOrganization(lead.id, {
+        orgName: orgName.trim(),
+        orgType,
+        fullName: fullName.trim(),
+        position: position.trim(),
+        phone,
+        language,
+      });
+      onCreated(result, fullName.trim());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.crm.org.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={t.crm.org.title}>
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-slate-600">{t.crm.org.intro}</p>
+        <Input label={t.crm.org.orgName} value={orgName} onChange={(e) => setOrgName(e.target.value)} required minLength={2} maxLength={200} autoFocus />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select label={t.crm.org.orgType} value={orgType} onChange={(e) => setOrgType(e.target.value as OrgType)}>
+            {ORG_TYPES.map((type) => (
+              <option key={type} value={type}>{t.orgTypes[type]}</option>
+            ))}
+          </Select>
+          <Select label={t.crm.org.language} value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
+            {LANGUAGE_OPTIONS.map((l) => (
+              <option key={l.code} value={l.code}>{l.label}</option>
+            ))}
+          </Select>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label={t.crm.org.director} value={fullName} onChange={(e) => setFullName(e.target.value)} required minLength={2} maxLength={200} />
+          <Input label={t.crm.org.position} value={position} onChange={(e) => setPosition(e.target.value)} maxLength={100} />
+        </div>
+        <Input label={t.crm.org.phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+        {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>{t.common.cancel}</Button>
+          <Button type="submit" disabled={busy || orgName.trim().length < 2}>
+            <Building2 size={15} /> {t.crm.org.submit}
+          </Button>
+        </div>
+      </form>
     </Modal>
   );
 }

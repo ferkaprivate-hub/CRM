@@ -20,6 +20,7 @@ import { Theme1789900000000 } from './1789900000000-Theme';
 import { Contracts1790000000000 } from './1790000000000-Contracts';
 import { ReadyContracts1790100000000 } from './1790100000000-ReadyContracts';
 import { OrganizationLogo1790200000000 } from './1790200000000-OrganizationLogo';
+import { LeadOrganization1790300000000 } from './1790300000000-LeadOrganization';
 
 export const migrations = [
   Extensions1787900000000,
@@ -38,4 +39,5 @@ export const migrations = [
   Contracts1790000000000,
   ReadyContracts1790100000000,
   OrganizationLogo1790200000000,
+  LeadOrganization1790300000000,
 ];

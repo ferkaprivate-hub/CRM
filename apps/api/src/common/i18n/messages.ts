@@ -1001,6 +1001,11 @@ export const MESSAGES = {
     uz: 'Yangi lidlar shu statusdan boshlanadi. Avval boshqa statusni asosiy qiling, keyin buni o‘chiring.',
     ru: 'С этого статуса начинаются новые лиды. Сначала сделайте основным другой статус, затем удалите этот.',
   },
+  'crm.leadHasOrganization': {
+    en: 'An organization has already been created from this lead.',
+    uz: 'Bu liddan tashkilot allaqachon yaratilgan.',
+    ru: 'Из этого лида уже создана организация.',
+  },
   'crm.statusInUse': {
     en: '{count} lead(s) are in this status. Move them to another status first.',
     uz: 'Bu statusda {count} ta lid bor. Avval ularni boshqa statusga o‘tkazing.',

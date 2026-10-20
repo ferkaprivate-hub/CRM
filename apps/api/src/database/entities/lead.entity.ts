@@ -2,6 +2,7 @@ import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm
 import type { LeadSource, LeadStatusColor, OrgType } from '@edu/contracts';
 import { BaseEntity, TimestampedEntity } from './base.entity';
 import type { Admin } from './admin.entity';
+import type { Organization } from './organization.entity';
 
 /**
  * The platform's sales pipeline. None of these four entities is tenant-owned:
@@ -76,6 +77,14 @@ export class Lead extends TimestampedEntity {
   @ManyToOne(() => LeadCampaign, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'campaign_id' })
   campaign: LeadCampaign | null;
+
+  /** The organization the owner created from this lead; null until then. */
+  @Column({ type: 'uuid', nullable: true })
+  organizationId: string | null;
+
+  @ManyToOne('Organization', { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'organization_id' })
+  organization: Organization | null;
 
   @OneToMany(() => LeadComment, (c) => c.lead)
   comments: LeadComment[];

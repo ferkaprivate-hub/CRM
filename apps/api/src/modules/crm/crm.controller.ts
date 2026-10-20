@@ -7,7 +7,7 @@ import { PlatformPermissionOf } from '../../common/decorators/access.decorator';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { CrmService } from './crm.service';
 import {
-  CampaignDto, CreateCommentDto, CreateMemberDto, LeadListQueryDto, ReorderStatusesDto, SetMemberRoleDto, SetMemberStatusDto,
+  CampaignDto, CreateCommentDto, CreateMemberDto, CreateOrganizationFromLeadDto, LeadListQueryDto, ReorderStatusesDto, SetMemberRoleDto, SetMemberStatusDto,
   StatusDto, UpdateCampaignDto, UpdateLeadDto, UpdateStatusDto,
 } from './dto/crm.dto';
 import { TeamService } from './team.service';
@@ -118,6 +118,16 @@ export class CrmController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeLead(@Param('id', ParseUUIDPipe) id: string) {
     await this.crm.removeLead(id);
+  }
+
+  /**
+   * Turn a lead into a customer organization. No permission is declared on
+   * purpose: an undeclared platform route is the owner's alone, so no role —
+   * however much of the CRM it opens — can ever be given this.
+   */
+  @Post('leads/:id/organization')
+  createOrganization(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateOrganizationFromLeadDto) {
+    return this.crm.createOrganization(id, dto);
   }
 
   @PlatformPermissionOf('crm.comment')

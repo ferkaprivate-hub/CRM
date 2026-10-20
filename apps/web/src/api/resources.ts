@@ -11,6 +11,8 @@ import type {
   EnrollmentTimelineDto,
   LeadCampaignDto,
   LeadCommentDto,
+  CreateOrganizationFromLeadInput,
+  CreateOrganizationFromLeadResult,
   LeadDetailDto,
   LeadDto,
   LeadStatusDto,
@@ -140,6 +142,9 @@ export const crmApi = {
   updateLead: (id: string, body: unknown) => http.patch<LeadDetailDto>(`/crm/leads/${id}`, body),
   removeLead: (id: string) => http.delete<void>(`/crm/leads/${id}`),
   comment: (id: string, body: string) => http.post<LeadCommentDto>(`/crm/leads/${id}/comments`, { body }),
+  /** Owner only: the organization and its director, made from the lead. */
+  createOrganization: (id: string, body: CreateOrganizationFromLeadInput) =>
+    http.post<CreateOrganizationFromLeadResult>(`/crm/leads/${id}/organization`, body),
 
   team: () => http.get<AdminMemberDto[]>('/crm/team'),
   addMember: (body: unknown) =>
