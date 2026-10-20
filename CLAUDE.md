@@ -521,7 +521,9 @@ are reached only through the admin connection.
 each CRM action is a permission — `crm.update` (status), `crm.comment`,
 `crm.assign`, `crm.delete`, `crm.statuses`, `crm.campaigns`. Without
 `crm.viewAll` a person sees only the leads assigned to them, and a lead
-somebody else holds answers *not found*, not *forbidden*. New leads notify the
+somebody else holds answers *not found*, not *forbidden*. The per-status and
+per-campaign counts (`CrmService.countBy`) follow the same rule — they once
+counted the whole pipeline, so a member's status chips showed everybody's leads. New leads notify the
 owner and everyone whose role has `crm.viewAll`.
 
 **Statuses are rows the owner edits.** Exactly one is the default (partial

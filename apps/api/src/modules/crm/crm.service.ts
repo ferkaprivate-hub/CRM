@@ -91,9 +91,9 @@ export class CrmService {
 
   // ── Statuses ────────────────────────────────────────────────────────────
 
-  async listStatuses(): Promise<LeadStatusDto[]> {
+  async listStatuses(who: AuthenticatedPrincipal): Promise<LeadStatusDto[]> {
     const rows = await this.statuses.find({ order: { position: 'ASC', createdAt: 'ASC' } });
-    const counts = await this.countBy('status_id');
+    const counts = await this.countBy('status_id', who);
     return rows.map((s) => ({
       id: s.id,
       name: s.name,
@@ -104,9 +104,18 @@ export class CrmService {
     }));
   }
 
-  private async countBy(column: 'status_id' | 'campaign_id'): Promise<Map<string, number>> {
+  /**
+   * Leads per status or campaign, counting only the leads this person may see:
+   * a count is a window onto the list, and without `crm.viewAll` the list is
+   * their own leads — the whole pipeline's numbers would say what they can't.
+   */
+  private async countBy(column: 'status_id' | 'campaign_id', who: AuthenticatedPrincipal): Promise<Map<string, number>> {
+    const mine = !this.seesAll(who);
     const rows = await this.ds.query<{ id: string | null; n: string }[]>(
-      `SELECT "${column}" AS id, count(*) AS n FROM "leads" WHERE "${column}" IS NOT NULL GROUP BY "${column}"`,
+      `SELECT "${column}" AS id, count(*) AS n FROM "leads"
+        WHERE "${column}" IS NOT NULL${mine ? ' AND "assignee_id" = $1' : ''}
+        GROUP BY "${column}"`,
+      mine ? [who.id] : [],
     );
     return new Map(rows.filter((r) => r.id).map((r) => [r.id!, Number(r.n)]));
   }
@@ -142,7 +151,7 @@ export class CrmService {
     return { ...created, leadCount: 0 };
   }
 
-  async updateStatus(id: string, dto: UpdateStatusDto): Promise<LeadStatusDto> {
+  async updateStatus(id: string, dto: UpdateStatusDto, who: AuthenticatedPrincipal): Promise<LeadStatusDto> {
     const status = await this.statuses.findOne({ where: { id } });
     if (!status) throw new NotFoundException(msg('notFound.leadStatus'));
     if (dto.name !== undefined) await this.assertStatusNameFree(dto.name, id);
@@ -159,7 +168,7 @@ export class CrmService {
       if (dto.color !== undefined) status.color = dto.color;
       await repo.save(status);
     });
-    const counts = await this.countBy('status_id');
+    const counts = await this.countBy('status_id', who);
     return { ...status, leadCount: counts.get(id) ?? 0 };
   }
 
@@ -172,7 +181,7 @@ export class CrmService {
     await this.statuses.delete(id);
   }
 
-  async reorderStatuses(ids: string[]): Promise<LeadStatusDto[]> {
+  async reorderStatuses(ids: string[], who: AuthenticatedPrincipal): Promise<LeadStatusDto[]> {
     const all = await this.statuses.find();
     const known = new Set(all.map((s) => s.id));
     // Exactly the statuses that exist, each once: a partial list would leave
@@ -185,14 +194,14 @@ export class CrmService {
         await m.getRepository(LeadStatus).update(id, { position });
       }
     });
-    return this.listStatuses();
+    return this.listStatuses(who);
   }
 
   // ── Campaigns ───────────────────────────────────────────────────────────
 
-  async listCampaigns(): Promise<LeadCampaignDto[]> {
+  async listCampaigns(who: AuthenticatedPrincipal): Promise<LeadCampaignDto[]> {
     const rows = await this.campaigns.find({ order: { createdAt: 'DESC' } });
-    const counts = await this.countBy('campaign_id');
+    const counts = await this.countBy('campaign_id', who);
     return rows.map((c) => this.toCampaign(c, counts.get(c.id) ?? 0));
   }
 
@@ -215,14 +224,14 @@ export class CrmService {
     throw new ConflictException(msg('crm.codeCollision'));
   }
 
-  async updateCampaign(id: string, dto: UpdateCampaignDto): Promise<LeadCampaignDto> {
+  async updateCampaign(id: string, dto: UpdateCampaignDto, who: AuthenticatedPrincipal): Promise<LeadCampaignDto> {
     const campaign = await this.campaigns.findOne({ where: { id } });
     if (!campaign) throw new NotFoundException(msg('notFound.leadCampaign'));
     // The code is never edited: it is already printed in live adverts.
     if (dto.name !== undefined) campaign.name = dto.name;
     if (dto.source !== undefined) campaign.source = dto.source;
     await this.campaigns.save(campaign);
-    const counts = await this.countBy('campaign_id');
+    const counts = await this.countBy('campaign_id', who);
     return this.toCampaign(campaign, counts.get(id) ?? 0);
   }
 
