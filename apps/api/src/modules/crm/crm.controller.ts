@@ -32,8 +32,8 @@ export class CrmController {
 
   @PlatformPermissionOf('crm.view')
   @Get('statuses')
-  statuses() {
-    return this.crm.listStatuses();
+  statuses(@CurrentUser() who: AuthenticatedPrincipal) {
+    return this.crm.listStatuses(who);
   }
 
   @PlatformPermissionOf('crm.statuses')
@@ -45,14 +45,14 @@ export class CrmController {
   // Declared before `statuses/:id` so "order" is not read as an id.
   @PlatformPermissionOf('crm.statuses')
   @Put('statuses/order')
-  reorderStatuses(@Body() dto: ReorderStatusesDto) {
-    return this.crm.reorderStatuses(dto.ids);
+  reorderStatuses(@Body() dto: ReorderStatusesDto, @CurrentUser() who: AuthenticatedPrincipal) {
+    return this.crm.reorderStatuses(dto.ids, who);
   }
 
   @PlatformPermissionOf('crm.statuses')
   @Patch('statuses/:id')
-  updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStatusDto) {
-    return this.crm.updateStatus(id, dto);
+  updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStatusDto, @CurrentUser() who: AuthenticatedPrincipal) {
+    return this.crm.updateStatus(id, dto, who);
   }
 
   @PlatformPermissionOf('crm.statuses')
@@ -66,8 +66,8 @@ export class CrmController {
 
   @PlatformPermissionOf('crm.view')
   @Get('campaigns')
-  campaigns() {
-    return this.crm.listCampaigns();
+  campaigns(@CurrentUser() who: AuthenticatedPrincipal) {
+    return this.crm.listCampaigns(who);
   }
 
   @PlatformPermissionOf('crm.campaigns')
@@ -78,8 +78,8 @@ export class CrmController {
 
   @PlatformPermissionOf('crm.campaigns')
   @Patch('campaigns/:id')
-  updateCampaign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCampaignDto) {
-    return this.crm.updateCampaign(id, dto);
+  updateCampaign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCampaignDto, @CurrentUser() who: AuthenticatedPrincipal) {
+    return this.crm.updateCampaign(id, dto, who);
   }
 
   @PlatformPermissionOf('crm.campaigns')
