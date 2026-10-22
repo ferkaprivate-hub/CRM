@@ -19,6 +19,9 @@ export interface LandingCopy {
     register: string;
     dashboard: string;
     menu: string;
+    /** The link to the private-schools page, and back from it. */
+    schools: string;
+    centres: string;
   };
   hero: {
     badge: string;
@@ -42,6 +45,8 @@ export interface LandingCopy {
     rows: { name: string; group: string; paid: boolean }[];
   };
   features: { title: string; subtitle: string; items: { title: string; body: string }[] };
+  /** The band under the features that sends private schools to their own page. */
+  schoolsTeaser: { title: string; body: string; link: string };
   how: { title: string; subtitle: string; steps: { title: string; body: string }[] };
   cta: { title: string; body: string; button: string; secondary: string };
   contact: { title: string; body: string; telegram: string; email: string };
@@ -49,9 +54,9 @@ export interface LandingCopy {
 }
 
 const uz: LandingCopy = {
-  metaTitle: 'EduWay — o‘quv markazlari uchun CRM',
+  metaTitle: "EduWay — o'quv markazlari va maktablar uchun bepul CRM",
   metaDescription:
-    'O‘quvchilar, guruhlar, to‘lovlar va xarajatlarni bitta tizimda yuriting. O‘quv markazlari uchun bepul CRM.',
+    "O'quvchilar, guruhlar, oylik to'lovlar, qarzdorlar va xarajatlar bitta tizimda. O'quv markazlari va xususiy maktablar uchun bepul CRM: o'zbek, rus va ingliz tillarida.",
   nav: {
     features: 'Imkoniyatlar',
     how: 'Qanday ishlaydi',
@@ -60,11 +65,13 @@ const uz: LandingCopy = {
     register: 'Ro‘yxatdan o‘tish',
     dashboard: 'Tizimga o‘tish',
     menu: 'Menyu',
+    schools: 'Maktablar uchun',
+    centres: 'O‘quv markazlari uchun',
   },
   hero: {
     badge: 'Butunlay bepul',
-    title: 'O‘quv markazingizni boshqarishning',
-    accent: 'eng oson yo‘li',
+    title: 'O‘quv markazi va maktab uchun',
+    accent: 'eng oson CRM',
     subtitle:
       'EduWay — o‘quvchilar, guruhlar, oylik to‘lovlar va xarajatlarni bitta joyda yuritish uchun tizim. Daftar va Excel jadvallarini unuting: kim qancha to‘lagani va kim qarzdorligi doim ko‘z oldingizda.',
     primary: 'Bepul boshlash',
@@ -124,6 +131,11 @@ const uz: LandingCopy = {
       },
     ],
   },
+  schoolsTeaser: {
+    title: 'Xususiy maktabmisiz?',
+    body: 'Elektron jurnal, davomat va baholar, dars jadvali, o‘quv reja va tabel — maktablar uchun alohida imkoniyatlar.',
+    link: 'Maktablar uchun imkoniyatlar',
+  },
   how: {
     title: 'Uch qadamda ishga tushasiz',
     subtitle: 'Siz ariza qoldirasiz — biz hisobingizni ochamiz.',
@@ -164,9 +176,9 @@ const uz: LandingCopy = {
 };
 
 const ru: LandingCopy = {
-  metaTitle: 'EduWay — CRM для учебных центров',
+  metaTitle: 'EduWay — бесплатная CRM для учебных центров и школ',
   metaDescription:
-    'Ведите учеников, группы, платежи и расходы в одной системе. Бесплатная CRM для учебных центров.',
+    'Ученики, группы, ежемесячные оплаты, должники и расходы в одной системе. Бесплатная CRM для учебных центров и частных школ Узбекистана на узбекском, русском и английском.',
   nav: {
     features: 'Возможности',
     how: 'Как это работает',
@@ -175,11 +187,13 @@ const ru: LandingCopy = {
     register: 'Регистрация',
     dashboard: 'Перейти в систему',
     menu: 'Меню',
+    schools: 'Для школ',
+    centres: 'Для учебных центров',
   },
   hero: {
     badge: 'Полностью бесплатно',
-    title: 'Самый простой способ',
-    accent: 'управлять учебным центром',
+    title: 'Самая простая CRM',
+    accent: 'для учебного центра и школы',
     subtitle:
       'EduWay — система учёта учеников, групп, ежемесячных платежей и расходов в одном месте. Забудьте о тетрадях и таблицах: кто сколько заплатил и кто должен — всегда перед глазами.',
     primary: 'Начать бесплатно',
@@ -239,6 +253,11 @@ const ru: LandingCopy = {
       },
     ],
   },
+  schoolsTeaser: {
+    title: 'Вы частная школа?',
+    body: 'Электронный журнал, посещаемость и оценки, расписание, учебный план и табель — отдельные возможности для школ.',
+    link: 'Возможности для школ',
+  },
   how: {
     title: 'Запуск в три шага',
     subtitle: 'Вы оставляете заявку — мы открываем аккаунт.',
@@ -279,9 +298,9 @@ const ru: LandingCopy = {
 };
 
 const en: LandingCopy = {
-  metaTitle: 'EduWay — CRM for education centres',
+  metaTitle: 'EduWay — free CRM for education centres and schools',
   metaDescription:
-    'Run students, groups, payments and expenses in one system. A free CRM for education centres.',
+    'Students, groups, monthly payments, debtors and expenses in one system. A free CRM for education centres and private schools in Uzbekistan, in Uzbek, Russian and English.',
   nav: {
     features: 'Features',
     how: 'How it works',
@@ -290,11 +309,13 @@ const en: LandingCopy = {
     register: 'Register',
     dashboard: 'Go to app',
     menu: 'Menu',
+    schools: 'For schools',
+    centres: 'For education centres',
   },
   hero: {
     badge: 'Completely free',
-    title: 'The easiest way to run',
-    accent: 'your education centre',
+    title: 'The easiest CRM for',
+    accent: 'education centres and schools',
     subtitle:
       'EduWay keeps students, groups, monthly payments and expenses in one place. No more notebooks and spreadsheets — who has paid and who owes is always in front of you.',
     primary: 'Get started free',
@@ -353,6 +374,11 @@ const en: LandingCopy = {
         body: 'Run several branches. Each centre’s data is kept completely separate.',
       },
     ],
+  },
+  schoolsTeaser: {
+    title: 'Running a private school?',
+    body: 'An e-journal, attendance and marks, the timetable, the curriculum and report cards — features made for schools.',
+    link: 'See the school features',
   },
   how: {
     title: 'Up and running in three steps',

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -6,165 +5,48 @@ import {
   BarChart3,
   Check,
   Layers,
-  Mail,
-  Menu,
   Receipt,
-  Send,
+  School,
   ShieldCheck,
   Sparkles,
   UserCog,
   Users,
   Wallet,
-  X,
 } from 'lucide-react';
-import { useAuth } from '@/lib/auth';
-import { usePageVisit } from '@/hooks/usePageVisit';
-import { useI18n } from '@/i18n';
-import { LANGUAGE_OPTIONS } from '@/i18n/language';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import type { Language } from '@edu/contracts';
+import { MarketingHeader, type MarketingNavItem } from '@/components/marketing/MarketingHeader';
+import { MarketingContact, MarketingFooter } from '@/components/marketing/MarketingFooter';
+import { useMarketingPage } from '@/components/marketing/useMarketingPage';
+import { marketingPath } from '@/seo/site';
 import { COPY } from './Landing.copy';
-import { BrandLogo } from '@/components/BrandLogo';
-
-/** Support bot. The org-side Telegram integration is separate and untouched. */
-const TELEGRAM_URL = 'https://t.me/EduWaysupportbot';
-
-/**
- * Support mailbox. Empty on purpose until we have one — the email button and
- * its footer link stay hidden while this is blank, so the page never shows a
- * dead address.
- */
-const SUPPORT_EMAIL = '';
 
 const FEATURE_ICONS = [Users, Layers, Wallet, AlertCircle, Receipt, UserCog, BarChart3, ShieldCheck];
 
 /**
- * The public front page at `/`.
+ * The public front page: `/` in Uzbek, `/ru` and `/en` (`@/seo/site`).
  *
  * Deliberately outside every route guard: a signed-in visitor still sees it,
  * with the sign-in pair replaced by one button into the app. Bouncing them to
  * the dashboard would make the marketing page unreachable to our own customers.
+ *
+ * It is also rendered to HTML at build time (`src/prerender.tsx`) so search
+ * engines and AI crawlers read the real text; nothing here may touch `window`
+ * or `document` outside an effect.
  */
-export function Landing() {
-  usePageVisit('/');
-  const { user, isPlatformAdmin } = useAuth();
-  // The same language setting as the rest of the product: a visitor who picks
-  // Russian here lands on a Russian sign-in form, and a signed-in customer sees
-  // the language saved on their account.
-  const { lang, setLanguage } = useI18n();
-  const [menuOpen, setMenuOpen] = useState(false);
+export function Landing({ lang }: { lang: Language }) {
+  const { chooseLanguage } = useMarketingPage('home', lang);
   const t = COPY[lang];
-
-  // Title and description follow the switcher, so a shared link reads
-  // correctly in whichever language the visitor picked.
-  useEffect(() => {
-    const previousTitle = document.title;
-    document.title = t.metaTitle;
-    document.documentElement.classList.add('scroll-smooth');
-
-    const meta =
-      document.querySelector<HTMLMetaElement>('meta[name="description"]') ??
-      document.head.appendChild(
-        Object.assign(document.createElement('meta'), { name: 'description' }),
-      );
-    meta.content = t.metaDescription;
-
-    return () => {
-      document.title = previousTitle;
-      document.documentElement.classList.remove('scroll-smooth');
-    };
-  }, [t]);
-
-  const appHref = isPlatformAdmin ? '/admin' : '/dashboard';
-  const navLinks = [
+  const schoolsHref = marketingPath('schools', lang);
+  const navLinks: MarketingNavItem[] = [
     { href: '#features', label: t.nav.features },
+    { href: schoolsHref, label: t.nav.schools, page: true },
     { href: '#how', label: t.nav.how },
     { href: '#contact', label: t.nav.contact },
   ];
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
-      {/* ---------- header ---------- */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5">
-            <BrandLogo className="h-9 w-9" alt="" />
-            <span className="text-lg font-bold tracking-tight">EduWay</span>
-          </a>
-
-          <nav className="hidden items-center gap-7 md:flex">
-            {navLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="text-sm font-medium text-slate-600 transition hover:text-slate-900"
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            <LangSwitcher lang={lang} onChange={setLanguage} />
-            <ThemeToggle />
-            {user ? (
-              <Link
-                to={appHref}
-                className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-700"
-              >
-                {t.nav.dashboard}
-                <ArrowRight size={16} />
-              </Link>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
-                >
-                  {t.nav.signIn}
-                </Link>
-                <Link
-                  to="/register"
-                  className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-sky-700"
-                >
-                  {t.nav.register}
-                </Link>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setMenuOpen((open) => !open)}
-              aria-label={t.nav.menu}
-              className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 md:hidden"
-            >
-              {menuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-          </div>
-        </div>
-
-        {menuOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
-            {navLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMenuOpen(false)}
-                className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
-              >
-                {link.label}
-              </a>
-            ))}
-            {!user && (
-              <Link
-                to="/login"
-                className="block rounded-lg px-3 py-2.5 text-sm font-medium text-sky-600 hover:bg-sky-50 sm:hidden"
-              >
-                {t.nav.signIn}
-              </Link>
-            )}
-          </div>
-        )}
-      </header>
+      <MarketingHeader copy={t} page="home" lang={lang} onLanguage={chooseLanguage} links={navLinks} />
 
       {/* ---------- hero ---------- */}
       <section id="top" className="relative overflow-hidden">
@@ -236,6 +118,28 @@ export function Landing() {
         </div>
       </section>
 
+      {/* ---------- private schools ---------- */}
+      <section className="px-4 pt-16 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 rounded-3xl border border-emerald-200 bg-emerald-50 p-7 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+          <div className="flex items-start gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-600 ring-1 ring-emerald-200">
+              <School size={24} />
+            </span>
+            <div>
+              <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{t.schoolsTeaser.title}</h2>
+              <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">{t.schoolsTeaser.body}</p>
+            </div>
+          </div>
+          <Link
+            to={schoolsHref}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
+          >
+            {t.schoolsTeaser.link}
+            <ArrowRight size={17} />
+          </Link>
+        </div>
+      </section>
+
       {/* ---------- how it works ---------- */}
       <section id="how" className="scroll-mt-20 py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -282,109 +186,15 @@ export function Landing() {
         </div>
       </section>
 
-      {/* ---------- contact ---------- */}
-      <section id="contact" className="scroll-mt-20 border-t border-slate-100 py-20">
-        <div className="mx-auto max-w-2xl px-4 text-center sm:px-6">
-          <h2 className="text-3xl font-bold tracking-tight">{t.contact.title}</h2>
-          <p className="mt-3 text-base text-slate-600">{t.contact.body}</p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <a
-              href={TELEGRAM_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 transition hover:bg-sky-700"
-            >
-              <Send size={17} />
-              {t.contact.telegram}
-            </a>
-            {SUPPORT_EMAIL && (
-              <a
-                href={`mailto:${SUPPORT_EMAIL}`}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                <Mail size={17} />
-                {t.contact.email}
-              </a>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- footer ---------- */}
-      <footer className="border-t border-slate-200 bg-slate-50">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4">
-          <div className="md:col-span-2">
-            <div className="flex items-center gap-2.5">
-              <BrandLogo className="h-9 w-9" alt="" />
-              <span className="text-lg font-bold tracking-tight">EduWay</span>
-            </div>
-            <p className="mt-3 max-w-sm text-sm text-slate-500">{t.footer.tagline}</p>
-          </div>
-
-          <FooterColumn title={t.footer.product}>
-            <a href="#features" className="hover:text-slate-900">
-              {t.nav.features}
-            </a>
-            <a href="#how" className="hover:text-slate-900">
-              {t.nav.how}
-            </a>
-          </FooterColumn>
-
-          <FooterColumn title={t.footer.account}>
-            <Link to="/login" className="hover:text-slate-900">
-              {t.nav.signIn}
-            </Link>
-            <Link to="/register" className="hover:text-slate-900">
-              {t.nav.register}
-            </Link>
-            <a href={TELEGRAM_URL} target="_blank" rel="noreferrer" className="hover:text-slate-900">
-              {t.contact.telegram}
-            </a>
-            {SUPPORT_EMAIL && (
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-slate-900">
-                {SUPPORT_EMAIL}
-              </a>
-            )}
-          </FooterColumn>
-        </div>
-        <div className="border-t border-slate-200 py-6">
-          <p className="text-center text-xs text-slate-400">
-            © {new Date().getFullYear()} EduWay. {t.footer.rights}
-          </p>
-        </div>
-      </footer>
-    </div>
-  );
-}
-
-function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      <div className="mt-3 flex flex-col gap-2 text-sm text-slate-500">{children}</div>
-    </div>
-  );
-}
-
-function LangSwitcher({ lang, onChange }: { lang: Language; onChange: (next: Language) => void }) {
-  return (
-    <div className="flex rounded-lg bg-slate-100 p-0.5">
-      {LANGUAGE_OPTIONS.map((option) => (
-        <button
-          key={option.code}
-          type="button"
-          onClick={() => onChange(option.code)}
-          title={option.label}
-          aria-pressed={lang === option.code}
-          className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
-            lang === option.code
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          {option.short}
-        </button>
-      ))}
+      <MarketingContact copy={t} />
+      <MarketingFooter
+        copy={t}
+        productLinks={[
+          { href: '#features', label: t.nav.features },
+          { href: '#how', label: t.nav.how },
+          { href: schoolsHref, label: t.nav.schools, page: true },
+        ]}
+      />
     </div>
   );
 }

@@ -34,7 +34,9 @@ function paint(theme: Theme): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0f172a' : '#0284c7');
 }
 
-paint(current);
+// Not when the marketing pages are rendered to HTML at build time: there is no
+// document then, and the page's own inline script paints a stored dark theme.
+if (typeof document !== 'undefined') paint(current);
 
 export function currentTheme(): Theme {
   return current;
