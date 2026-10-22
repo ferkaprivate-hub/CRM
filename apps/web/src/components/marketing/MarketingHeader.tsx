@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Globe, Menu, X } from 'lucide-react';
 import type { Language } from '@edu/contracts';
 import { useAuth } from '@/lib/auth';
 import { LANGUAGE_OPTIONS } from '@/i18n/language';
@@ -68,6 +68,7 @@ export function MarketingHeader({
 
         <div className="flex items-center gap-2 sm:gap-3">
           <LangSwitcher page={page} lang={lang} onChange={onLanguage} />
+          <LangMenu page={page} lang={lang} onChange={onLanguage} label={copy.nav.language} />
           <ThemeToggle />
           {user ? (
             <Link
@@ -154,7 +155,9 @@ function LangSwitcher({
   onChange: (next: Language) => void;
 }) {
   return (
-    <div className="flex rounded-lg bg-slate-100 p-0.5">
+    // From md up only; phones get LangMenu. Still in the HTML on phones, so a
+    // crawler finds every translation whatever width it renders at.
+    <div className="hidden rounded-lg bg-slate-100 p-0.5 md:flex">
       {LANGUAGE_OPTIONS.map((option) => (
         <Link
           key={option.code}
@@ -170,6 +173,87 @@ function LangSwitcher({
           {option.short}
         </Link>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Phones: the same three links as a dropdown, as in the app's own header — the
+ * segmented buttons crowded the logo on a narrow screen. Each option is still a
+ * link to that language's address, so choosing one is the same as on desktop.
+ */
+function LangMenu({
+  page,
+  lang,
+  onChange,
+  label,
+}: {
+  page: MarketingPageId;
+  lang: Language;
+  onChange: (next: Language) => void;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    // pointerdown covers a tap as well as a click.
+    const outside = (e: Event) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const current = LANGUAGE_OPTIONS.find((o) => o.code === lang) ?? LANGUAGE_OPTIONS[0];
+
+  return (
+    <div ref={ref} className="relative md:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+      >
+        <Globe size={16} />
+        <span>{current.short}</span>
+        <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-xl"
+        >
+          {LANGUAGE_OPTIONS.map((option) => (
+            <Link
+              key={option.code}
+              role="menuitem"
+              to={marketingPath(page, option.code)}
+              hrefLang={option.code}
+              aria-current={option.code === lang ? 'page' : undefined}
+              onClick={() => {
+                onChange(option.code);
+                setOpen(false);
+              }}
+              className="flex w-full items-center justify-between px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+            >
+              <span>{option.label}</span>
+              {option.code === lang && <Check size={14} className="text-sky-600" />}
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
