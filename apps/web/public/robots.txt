@@ -1,0 +1,7 @@
+# EduWay — https://eduway.uz
+# Search engines and AI assistants are welcome to read every public page.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://eduway.uz/sitemap.xml

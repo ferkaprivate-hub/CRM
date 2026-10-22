@@ -36,6 +36,7 @@ function readStored(): Language | null {
 }
 
 function fromBrowser(): Language {
+  if (typeof navigator === 'undefined') return 'en';
   for (const tag of navigator.languages ?? [navigator.language]) {
     const primary = tag.toLowerCase().split('-')[0];
     if (isLanguage(primary)) return primary;
@@ -44,7 +45,14 @@ function fromBrowser(): Language {
 }
 
 let current: Language = readStored() ?? fromBrowser();
-document.documentElement.lang = current;
+// Guarded because the marketing pages are also rendered to HTML at build time,
+// where there is no document; the prerendered file carries its own <html lang>.
+if (typeof document !== 'undefined') document.documentElement.lang = current;
+
+/** The language this browser chose before, or null if it never chose one. */
+export function storedLanguage(): Language | null {
+  return readStored();
+}
 
 export function currentLanguage(): Language {
   return current;
@@ -57,7 +65,7 @@ export function currentLocale(): string {
 /** Only the provider calls this, always together with its own state. */
 export function storeLanguage(next: Language): void {
   current = next;
-  document.documentElement.lang = next;
+  if (typeof document !== 'undefined') document.documentElement.lang = next;
   try {
     localStorage.setItem(STORAGE_KEY, next);
     localStorage.removeItem(LEGACY_STORAGE_KEY);

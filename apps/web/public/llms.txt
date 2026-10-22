@@ -1,0 +1,53 @@
+# EduWay
+
+> EduWay (https://eduway.uz) is a free, web-based CRM and management system for education centres and private schools in Uzbekistan. It works in Uzbek, Russian and English, in the browser on a computer or a phone.
+
+Also searched for as: o'quv markazi uchun CRM, o'quv markaz dasturi, ta'lim markazi boshqaruv tizimi, xususiy maktab uchun dastur, elektron jurnal; CRM для учебного центра, программа для учебного центра, программа для частной школы, электронный журнал для частной школы.
+
+## For education centres (o'quv markazlari / учебные центры)
+
+- Students: each student's details, groups and payment history on one card.
+- Groups: teachers, the weekly schedule with rooms, and the monthly fee.
+- Payments: monthly bills worked out automatically, with discounts and scholarships.
+- Debtors: who owes what, for which month, on one page.
+- Expenses: rent, salaries, utilities, and the month's profit.
+- Teachers and staff, with roles and permissions for each screen and action.
+- Reports: live figures for revenue, outstanding debt and student numbers.
+- Several branches; each organization's data is kept completely separate.
+- Also: tasks for staff, contracts generated from the organization's own Word template (Word and PDF), live video from classroom cameras, and support chat.
+
+## For private schools (xususiy maktablar / частные школы)
+
+Everything above, plus the academic side:
+
+- E-journal: attendance and marks from 1 to 5 for every lesson.
+- Timetable by class and teacher; a class or a teacher cannot be given two lessons at the same time.
+- Curriculum: subjects and weekly hours per grade, and who teaches which subject.
+- Classes (for example 7-A), their students and the history of moves between classes.
+- Term (quarter or semester) and year grades suggested from the average and confirmed by the teacher; a closed term cannot be changed.
+- Printable report cards (Tabel), each with its own number.
+- Attendance and achievement reports built from the latest data.
+- Teacher accounts that see only their own classes and subjects.
+
+## Pricing
+
+EduWay is free to register and to use. No card is required.
+
+## How to start
+
+1. Send a request at https://eduway.uz/register — the organization's name, its type (education centre or private school), your name and phone number.
+2. EduWay reviews the request and sends the password by SMS.
+3. Sign in at https://eduway.uz/login with your phone number.
+
+## Pages
+
+- [EduWay — Uzbek](https://eduway.uz/)
+- [EduWay — Russian](https://eduway.uz/ru)
+- [EduWay — English](https://eduway.uz/en)
+- [For private schools — Uzbek](https://eduway.uz/xususiy-maktablar)
+- [For private schools — Russian](https://eduway.uz/ru/chastnye-shkoly)
+- [For private schools — English](https://eduway.uz/en/private-schools)
+
+## Contact
+
+- Telegram: https://t.me/EduWaysupportbot

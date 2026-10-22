@@ -193,12 +193,51 @@ Markdown made Telegram reject any message containing an unmatched `_` or `*`.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
 
-`/` is the public marketing page (`pages/Landing.tsx`), deliberately outside every
-route guard so a signed-in customer can still reach it — the header swaps the
-sign-in pair for one link into the app. Its marketing copy lives apart from the
-app dictionaries in `pages/Landing.copy.ts`. The support-bot link and support
-mailbox are two constants at the top of `Landing.tsx` and have nothing to do with
-the per-organization Telegram integration.
+`/` is the public marketing page (`pages/Landing.tsx`; `pages/PrivateSchools.tsx`
+beside it), deliberately outside every route guard so a signed-in customer can
+still reach it — the header swaps the sign-in pair for one link into the app. Its
+marketing copy lives apart from the app dictionaries in `pages/Landing.copy.ts` and
+`pages/PrivateSchools.copy.ts`; the header, footer and contact block are shared
+(`components/marketing/`). The support-bot link and support mailbox are two
+constants in `components/marketing/links.ts` and have nothing to do with the
+per-organization Telegram integration.
+
+**The public pages are search-engine pages, and only production is indexed.**
+They are `MARKETING_ROUTES` in `src/seo/site.ts` — the front page and the
+private-schools page, each with one address per language: Uzbek unprefixed (`/`,
+`/xususiy-maktablar`), Russian and English under `/ru` and `/en`. **The address
+decides the language, never the browser** — `/ru` is always Russian — so what a
+search engine indexed is what a visitor sees; `useMarketingPage` moves a visitor
+arriving on an unprefixed address to a language they chose before (on arrival only,
+so Back works), lets a signed-out visitor adopt the page's language, and never
+rewrites a signed-in account's. `pnpm --filter @edu/web build` is three steps:
+`vite build`, an SSR build of `src/prerender.tsx`, and `scripts/prerender.mjs`, which
+writes each public page as finished HTML — its text plus the `<head>` from
+`src/seo/head.ts` (title, description, canonical, hreflang, link preview,
+Schema.org) — into `dist/<path>/index.html`, and `dist/sitemap.xml`. Yandex's
+crawler and the ones behind ChatGPT, Claude and Perplexity run no JavaScript; an
+empty `<div id="root">` was all they ever saw. Two rules follow: **anything the
+public pages import must not touch `window`, `document` or `localStorage` at module
+load or while rendering** (`lib/theme.ts` and `i18n/language.ts` are guarded;
+browser work goes in effects), and `index.html` keeps the markers the prerender
+replaces (`<html lang="uz">`, `<title>EduWay</title>`, `<!--seo-->`, `<!--app-->`).
+Every other address gets `dist/app.html`, the empty shell with `noindex` —
+**not** `index.html`, which is now the Uzbek front page. nginx (`apps/web/nginx.conf`)
+offers search engines only the `eduway.uz` host, judged by the Host header the
+central Caddy passes through: every other host (test.eduway.uz included) answers
+`X-Robots-Tag: noindex`, a robots.txt that disallows everything
+(`public/robots-disallow.txt`), and no sitemap or `llms.txt`. `public/llms.txt` is
+the plain summary AI assistants read; the hex-named `.txt` beside it is the
+IndexNow key for pinging Bing and Yandex. A new public page is an entry in `PATHS`,
+a copy file, a component, a case in `MarketingPage`, and its title in `seo/head.ts`;
+the router, prerender and sitemap follow. Every claim on these pages is something
+the product does (education centres have no attendance, for instance), and
+competitors are not named — the owner's decision.
+
+**App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
+download the whole app. A tab left open across a deploy asks for chunk files the new
+image lacks; that failure reloads the page once (guarded by a sessionStorage stamp)
+and lets a second failure through rather than loop.
 
 **Every screen is Uzbek, Russian and English.** Strings live in
 `src/i18n/{en,uz,ru}.ts`; `en` defines the `Dictionary` type and the other two are

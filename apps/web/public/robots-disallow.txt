@@ -1,0 +1,3 @@
+# Not the production site (that is https://eduway.uz): keep it out of search results.
+User-agent: *
+Disallow: /
