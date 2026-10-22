@@ -22,6 +22,8 @@ export interface LandingCopy {
     /** The link to the private-schools page, and back from it. */
     schools: string;
     centres: string;
+    /** The phone header's language dropdown. */
+    language: string;
   };
   hero: {
     badge: string;
@@ -67,6 +69,7 @@ const uz: LandingCopy = {
     menu: 'Menyu',
     schools: 'Maktablar uchun',
     centres: 'O‘quv markazlari uchun',
+    language: 'Til',
   },
   hero: {
     badge: 'Butunlay bepul',
@@ -189,6 +192,7 @@ const ru: LandingCopy = {
     menu: 'Меню',
     schools: 'Для школ',
     centres: 'Для учебных центров',
+    language: 'Язык',
   },
   hero: {
     badge: 'Полностью бесплатно',
@@ -311,6 +315,7 @@ const en: LandingCopy = {
     menu: 'Menu',
     schools: 'For schools',
     centres: 'For education centres',
+    language: 'Language',
   },
   hero: {
     badge: 'Completely free',
