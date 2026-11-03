@@ -486,8 +486,11 @@ menus a role opens, `GroupAccessService` limits a `users.role === 'teacher'` acc
 groups that name them, on the group, a schedule or a single lesson, and anything else
 answers *not found*. Staff use `groups.schedules` and `groups.attendance`.
 
-Weekly times are no longer on the group form. Everything here sits in the `courses` query
-family and refreshes through `SCHEDULE_KEYS`, which adds cameras and rooms.
+Weekly times are no longer on the group form. A schedule is entered as weekdays, one time
+and one room (`WeeklyPlanInput`): an exception is one lesson moved afterwards, and a
+different pattern is another schedule. One that already differs from day to day, as a group
+converted from the old list can, keeps the row editor. Everything here sits in the `courses`
+query family and refreshes through `SCHEDULE_KEYS`, which adds cameras and rooms.
 
 ## Tasks
 

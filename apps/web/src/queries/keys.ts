@@ -30,9 +30,14 @@ export const qk = {
     calendar: (id: string, filters: Record<string, unknown>) => ['courses', 'calendar', id, filters] as const,
     schedules: (id: string) => ['courses', 'schedules', id] as const,
     lesson: (courseId: string, sessionId: string, date: string) => ['courses', 'lesson', courseId, sessionId, date] as const,
-    preview: (id: string, filters: Record<string, unknown>) => ['courses', 'preview', id, filters] as const,
     mine: ['courses', 'mine'] as const,
   },
+  /**
+   * What a schedule form would do, asked while it is being filled in. Outside the
+   * `courses` family on purpose: saving refreshes that family, and a form still on
+   * screen would ask again about a schedule its own save has just ended.
+   */
+  schedulePreview: (id: string, filters: Record<string, unknown>) => ['schedulePreview', id, filters] as const,
   offices: {
     all: ['offices'] as const,
     list: (filters: Record<string, unknown>) => ['offices', 'list', filters] as const,

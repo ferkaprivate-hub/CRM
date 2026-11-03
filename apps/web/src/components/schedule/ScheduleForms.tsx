@@ -14,7 +14,6 @@ import type {
 } from '@edu/contracts';
 import { schedulesApi } from '@/api/schedules';
 import { ApiError } from '@/api/http';
-import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
 import { Button, Input, Select } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { formatDayMonth, formatMonth } from '@/lib/format';
@@ -24,6 +23,7 @@ import { useRefresh } from '@/queries/hooks';
 import { SCHEDULE_KEYS, qk } from '@/queries/keys';
 import { useDebounced } from '@/queries/schedules';
 import { CalendarGrid, type CalendarItem } from './CalendarGrid';
+import { WeeklyPlanInput } from './WeeklyPlanInput';
 
 const toSlots = (schedule: ScheduleDto): CourseSessionInput[] =>
   schedule.slots.map((s) => ({ dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime, roomId: s.roomId }));
@@ -31,6 +31,9 @@ const toSlots = (schedule: ScheduleDto): CourseSessionInput[] =>
 const teacherLabel = (teacher: TeacherDto) => `${teacher.firstName} ${teacher.lastName}`.trim();
 
 const errorText = (error: unknown): string | null => (error instanceof ApiError ? error.message : null);
+
+/** A check is about right now, so nothing is kept once the form moves on. */
+const LIVE_CHECK = { retry: false, staleTime: 0, gcTime: 0, placeholderData: keepPreviousData } as const;
 
 const slotsReady = (slots: CourseSessionInput[]) => slots.length > 0 && slots.every((s) => s.startTime && s.endTime);
 
@@ -211,11 +214,10 @@ export function ScheduleForm({
   const settled = useDebounced(input);
   const ready = Boolean(settled.startDate) && slotsReady(settled.slots);
   const preview = useQuery({
-    queryKey: qk.courses.preview(course.id, { editing: editing?.id ?? null, ...settled }),
+    queryKey: qk.schedulePreview(course.id, { editing: editing?.id ?? null, ...settled }),
     queryFn: () => schedulesApi.preview(course.id, settled, editing?.id),
     enabled: ready,
-    retry: false,
-    placeholderData: keepPreviousData,
+    ...LIVE_CHECK,
   });
   const data = ready && !preview.isError ? preview.data : undefined;
   const upToDate = settled === input && !preview.isFetching;
@@ -293,7 +295,7 @@ export function ScheduleForm({
         <Input label={t.groups.startDate} type="date" required value={startDate} min={course.startDate ?? undefined} max={course.endDate ?? undefined} onChange={(e) => setStartDate(e.target.value)} />
         <Input label={t.groups.endDate} type="date" value={endDate} min={startDate} max={course.endDate ?? undefined} onChange={(e) => setEndDate(e.target.value)} />
       </div>
-      <CourseSessionsEditor value={slots} onChange={setSlots} rooms={rooms} officeId={course.officeId} />
+      <WeeklyPlanInput value={slots} onChange={setSlots} rooms={rooms} officeId={course.officeId} />
       {saveError && <p className="text-sm text-rose-600">{saveError}</p>}
     </FormShell>
   );
@@ -329,11 +331,10 @@ export function ChangeScheduleForm({
   const settled = useDebounced(input);
   const ready = Boolean(settled.fromDate) && slotsReady(settled.slots);
   const preview = useQuery({
-    queryKey: qk.courses.preview(course.id, { changing: schedule.id, ...settled }),
+    queryKey: qk.schedulePreview(course.id, { changing: schedule.id, ...settled }),
     queryFn: () => schedulesApi.previewChange(course.id, schedule.id, settled),
     enabled: ready,
-    retry: false,
-    placeholderData: keepPreviousData,
+    ...LIVE_CHECK,
   });
   const data = ready && !preview.isError ? preview.data : undefined;
   const upToDate = settled === input && !preview.isFetching;
@@ -445,7 +446,7 @@ export function ChangeScheduleForm({
         <p className="text-xs text-slate-500">{t.schedules.change.attendanceUntil(formatDayMonth(schedule.lastAttendanceDate))}</p>
       )}
       <TeacherSelect teachers={teachers} value={teacherId} onChange={setTeacherId} />
-      <CourseSessionsEditor value={slots} onChange={setSlots} rooms={rooms} officeId={course.officeId} />
+      <WeeklyPlanInput value={slots} onChange={setSlots} rooms={rooms} officeId={course.officeId} />
       {saveError && <p className="text-sm text-rose-600">{saveError}</p>}
     </FormShell>
   );
@@ -487,7 +488,7 @@ export function MoveLessonForm({
     teacherId === lesson.teacherId;
 
   const check = useQuery({
-    queryKey: qk.courses.preview(course.id, {
+    queryKey: qk.schedulePreview(course.id, {
       moving: `${lesson.sessionId}|${lesson.originalDate}`,
       date: settled.date,
       startTime: settled.startTime,
@@ -497,8 +498,7 @@ export function MoveLessonForm({
     }),
     queryFn: () => schedulesApi.checkMove(course.id, lesson.sessionId, lesson.originalDate, settled),
     enabled: ready && !unchanged,
-    retry: false,
-    placeholderData: keepPreviousData,
+    ...LIVE_CHECK,
   });
   const conflicts = ready && !unchanged && !check.isError ? check.data?.conflicts : undefined;
   const upToDate = settled === input && !check.isFetching;
