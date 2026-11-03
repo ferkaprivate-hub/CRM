@@ -1,5 +1,5 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
-import type { CourseSessionDto, CourseSessionInput } from './rooms';
+import type { CourseSessionDto } from './rooms';
 import type {
   ActorType,
   DiscountApplyTo,
@@ -241,8 +241,14 @@ export interface CourseDto {
    * weekday + times. `sessions` is the real schedule.
    */
   schedule: string | null;
-  /** The group's weekly sessions, each in its own room. */
+  /**
+   * The weekly lessons running now, or those of the next schedule if none is
+   * running yet. A summary for cards and pickers; the schedules themselves come
+   * from `/courses/:id/schedules`.
+   */
   sessions: CourseSessionDto[];
+  /** Everyone teaching this group now: its own teacher and its schedules'. */
+  teacherIds: string[];
   capacity: number | null;
   monthlyFee: number;
   startDate: DateOnly | null;
@@ -261,8 +267,6 @@ export interface CreateCourseDto {
   subject?: string | null;
   teacherId?: string | null;
   schedule?: string | null;
-  /** Replaces the group's whole weekly schedule when present. */
-  sessions?: CourseSessionInput[];
   capacity?: number | null;
   monthlyFee: number;
   startDate?: DateOnly | null;

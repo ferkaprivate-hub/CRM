@@ -19,6 +19,7 @@ const Dashboard = lazyPage(() => import('@/pages/Dashboard').then((m) => m.Dashb
 const Debtors = lazyPage(() => import('@/pages/Debtors').then((m) => m.Debtors));
 const Expenses = lazyPage(() => import('@/pages/Expenses').then((m) => m.Expenses));
 const LeadForm = lazyPage(() => import('@/pages/LeadForm').then((m) => m.LeadForm));
+const MyLessons = lazyPage(() => import('@/pages/MyLessons').then((m) => m.MyLessons));
 const Login = lazyPage(() => import('@/pages/Login').then((m) => m.Login));
 const Payments = lazyPage(() => import('@/pages/Payments').then((m) => m.Payments));
 const PrivateSchool = lazyPage(() => import('@/pages/PrivateSchool').then((m) => m.PrivateSchool));
@@ -180,6 +181,7 @@ export const router = createBrowserRouter([
                   { path: '/school/monitoring', element: <RequirePermission any={['monitoring.view']}><SchoolMonitoring /></RequirePermission> },
                 ],
               },
+              { path: '/my-lessons', element: <RequirePermission any={['myLessons.view']}><MyLessons /></RequirePermission> },
               { path: '/dashboard', element: <RequirePermission any={['dashboard.view']}><Dashboard /></RequirePermission> },
               { path: '/students', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },
               // Detail views are real routes, so a student can be linked to.

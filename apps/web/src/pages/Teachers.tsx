@@ -7,7 +7,6 @@ import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, 
 import { UserPlus, Search, Pencil, Trash2, GraduationCap, X } from 'lucide-react';
 import type { Teacher, TeacherInsert, TeacherStatus } from '@/types/database';
 import { useI18n } from '@/i18n';
-import { useAuth } from '@/lib/auth';
 import { schoolApi } from '@/api/school';
 import type { TeacherAccountResultDto } from '@edu/contracts';
 import { useCan } from '@/lib/permissions';
@@ -29,9 +28,6 @@ const emptyForm: TeacherInsert = {
 export function Teachers() {
   const can = useCan();
   const { t } = useI18n();
-  // Private schools can give a teacher their own sign-in; course centers cannot.
-  const { organization } = useAuth();
-  const isSchool = organization?.type === 'private_school';
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [busyAccount, setBusyAccount] = useState<string | null>(null);
 
@@ -135,7 +131,7 @@ export function Teachers() {
   };
 
   const getTeacherGroups = (teacherId: string) =>
-    courses.filter((c) => c.teacherId === teacherId);
+    courses.filter((c) => c.teacherIds.includes(teacherId));
 
   const filtered = teachers.filter((teacher) => {
     const matchesSearch =
@@ -202,7 +198,7 @@ export function Teachers() {
                   <th className="px-6 py-3">{t.common.subject}</th>
                   <th className="px-6 py-3">{t.teachers.groups}</th>
                   <th className="px-6 py-3">{t.common.status}</th>
-                  {isSchool && <th className="px-6 py-3">{t.school.teacherAccount.column}</th>}
+                  <th className="px-6 py-3">{t.school.teacherAccount.column}</th>
                   <th className="px-6 py-3 text-right">{t.common.actions}</th>
                 </tr>
               </thead>
@@ -257,8 +253,7 @@ export function Teachers() {
                       <td className="px-6 py-4">
                         <Badge status={teacher.status} />
                       </td>
-                      {isSchool && (
-                        <td className="px-6 py-4">
+                      <td className="px-6 py-4">
                           {teacher.userId ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <Badge
@@ -301,8 +296,7 @@ export function Teachers() {
                               {t.school.teacherAccount.create}
                             </Button>
                           ) : null}
-                        </td>
-                      )}
+                      </td>
                       <td className="px-6 py-4">
                         <div className="flex justify-end gap-1">
                           {can('teachers.update') && (

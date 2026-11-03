@@ -861,6 +861,113 @@ export const MESSAGES = {
     ru: 'Занятие должно заканчиваться позже начала.',
   },
 
+  // ── Schedules and lessons ──────────────────────────────────────────────────
+  'notFound.schedule': {
+    en: 'Schedule not found.',
+    uz: 'Jadval topilmadi.',
+    ru: 'Расписание не найдено.',
+  },
+  'notFound.groupLesson': {
+    en: 'Lesson not found.',
+    uz: 'Dars topilmadi.',
+    ru: 'Занятие не найдено.',
+  },
+  'schedule.noSlots': {
+    en: 'Add at least one weekly lesson.',
+    uz: 'Kamida bitta haftalik dars qo‘shing.',
+    ru: 'Добавьте хотя бы одно занятие в неделю.',
+  },
+  'schedule.noLessons': {
+    en: 'These dates contain no lessons on the chosen days.',
+    uz: 'Bu sanalar orasida tanlangan kunlarda dars yo‘q.',
+    ru: 'В эти даты нет занятий в выбранные дни.',
+  },
+  'schedule.dateOrder': {
+    en: 'The end date cannot be before the start date.',
+    uz: 'Tugash sanasi boshlanish sanasidan oldin bo‘lishi mumkin emas.',
+    ru: 'Дата окончания не может быть раньше даты начала.',
+  },
+  'schedule.outsideGroup': {
+    en: 'A schedule must stay inside the group’s dates ({from} – {to}). Extend the group first.',
+    uz: 'Jadval guruh sanalari ichida bo‘lishi kerak ({from} – {to}). Avval guruh muddatini uzaytiring.',
+    ru: 'Расписание должно быть в пределах дат группы ({from} – {to}). Сначала продлите группу.',
+  },
+  'schedule.started': {
+    en: 'This schedule has already started, so it can no longer be edited freely. Change it from a date instead.',
+    uz: 'Bu jadval allaqachon boshlangan, uni erkin tahrirlab bo‘lmaydi. O‘rniga biror sanadan boshlab o‘zgartiring.',
+    ru: 'Это расписание уже началось, его нельзя свободно редактировать. Вместо этого измените его с нужной даты.',
+  },
+  'schedule.cannotDelete': {
+    en: 'This schedule has lessons on record, so it cannot be deleted.',
+    uz: 'Bu jadvalda qayd etilgan darslar bor, uni o‘chirib bo‘lmaydi.',
+    ru: 'В этом расписании есть записанные занятия, его нельзя удалить.',
+  },
+  'schedule.notRunning': {
+    en: 'Only a running schedule can be changed from a date.',
+    uz: 'Faqat davom etayotgan jadvalni sanadan boshlab o‘zgartirish mumkin.',
+    ru: 'С определённой даты можно изменить только текущее расписание.',
+  },
+  'schedule.changeBeforeAttendance': {
+    en: 'Attendance is already taken up to {date}. The change must start after that.',
+    uz: 'Davomat {date} gacha olingan. O‘zgarish undan keyin boshlanishi kerak.',
+    ru: 'Посещаемость уже отмечена по {date}. Изменение должно начинаться позже.',
+  },
+  'schedule.changeOutside': {
+    en: 'The change must start while this schedule is running.',
+    uz: 'O‘zgarish shu jadval davom etayotgan vaqtda boshlanishi kerak.',
+    ru: 'Изменение должно начинаться в период действия этого расписания.',
+  },
+  'schedule.clash.teacher': {
+    en: 'On {date} at {time}, {teacher} teaches group “{group}”.',
+    uz: '{date} kuni {time} da {teacher} «{group}» guruhida dars o‘tadi.',
+    ru: '{date} в {time} {teacher} ведёт занятие в группе «{group}».',
+  },
+  'schedule.clash.room': {
+    en: 'On {date} at {time}, {room} is taken by group “{group}”.',
+    uz: '{date} kuni {time} da {room} «{group}» guruhi bilan band.',
+    ru: '{date} в {time} {room} занят группой «{group}».',
+  },
+  'schedule.clash.group': {
+    en: 'This group already has a lesson on {date} at {time}.',
+    uz: 'Bu guruhda {date} kuni {time} da dars bor.',
+    ru: 'У этой группы уже есть занятие {date} в {time}.',
+  },
+  'schedule.clash.class': {
+    en: 'On {date} at {time}, {teacher} teaches class {group}.',
+    uz: '{date} kuni {time} da {teacher} {group} sinfida dars o‘tadi.',
+    ru: '{date} в {time} {teacher} ведёт урок в классе {group}.',
+  },
+  'lesson.hasAttendance': {
+    en: 'Attendance is already taken for this lesson, so it stays where it happened.',
+    uz: 'Bu dars uchun davomat olingan, shuning uchun u ko‘chirilmaydi.',
+    ru: 'По этому занятию уже отмечена посещаемость, поэтому его нельзя перенести.',
+  },
+  'lesson.scheduleNotStarted': {
+    en: 'This schedule has not started. Edit the schedule instead.',
+    uz: 'Bu jadval hali boshlanmagan. O‘rniga jadvalni tahrirlang.',
+    ru: 'Это расписание ещё не началось. Вместо этого отредактируйте его.',
+  },
+  'lesson.scheduleEnded': {
+    en: 'This schedule has ended, so its lessons stay as they are.',
+    uz: 'Bu jadval tugagan, uning darslari o‘zgarmaydi.',
+    ru: 'Это расписание завершено, его занятия не меняются.',
+  },
+  'lesson.outsideGroup': {
+    en: 'A lesson must stay inside the group’s dates.',
+    uz: 'Dars guruh sanalari ichida bo‘lishi kerak.',
+    ru: 'Занятие должно быть в пределах дат группы.',
+  },
+  'lesson.futureAttendance': {
+    en: 'This lesson has not happened yet. Attendance is taken on the day.',
+    uz: 'Bu dars hali bo‘lmagan. Davomat o‘sha kuni olinadi.',
+    ru: 'Это занятие ещё не состоялось. Посещаемость отмечается в день занятия.',
+  },
+  'lesson.studentNotInGroup': {
+    en: 'This student was not in the group on that date.',
+    uz: 'Bu o‘quvchi o‘sha kuni guruhda bo‘lmagan.',
+    ru: 'Этого ученика не было в группе в тот день.',
+  },
+
   // ── SMS ──────────────────────────────────────────────────────────────────
   // ── Contracts ──────────────────────────────────────────────────────────────
   'notFound.contractTemplate': {

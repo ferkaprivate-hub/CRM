@@ -111,7 +111,7 @@ export interface CourseSessionDto {
   roomHasCamera: boolean;
 }
 
-/** Sessions are saved as a whole list with the group, not one at a time. */
+/** One weekly lesson on a form. Slots are saved as a whole list with their schedule. */
 export interface CourseSessionInput {
   dayOfWeek: Weekday;
   startTime: string;

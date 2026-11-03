@@ -4,7 +4,7 @@ import { mapPage, toTeacherDto } from '../../common/serializers';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import type { Teacher } from '../../database/entities';
 import type { TeacherAccountResultDto } from '@edu/contracts';
-import { Permission, SchoolOnly } from '../../common/decorators/access.decorator';
+import { Permission } from '../../common/decorators/access.decorator';
 import { TeacherAccountsService } from './teacher-accounts.service';
 import {
   CreateTeacherAccountDto,
@@ -60,12 +60,11 @@ export class TeachersController {
     return toTeacherDto(await this.service.remove(id));
   }
 
-  // ── Private schools: the teacher's own sign-in ─────────────────────────
+  // ── The teacher's own sign-in ─────────────────────────────────────────
   // The generated password is in the response once and never stored.
 
   @Post(':id/account')
   @Permission('teachers.accounts')
-  @SchoolOnly()
   @AuditLog({
     entityType: 'teacher',
     action: 'create_login',
@@ -81,7 +80,6 @@ export class TeachersController {
 
   @Post(':id/account/reset-password')
   @Permission('teachers.accounts')
-  @SchoolOnly()
   @AuditLog({
     entityType: 'teacher',
     action: 'reset_password',
@@ -97,7 +95,6 @@ export class TeachersController {
 
   @Patch(':id/account')
   @Permission('teachers.accounts')
-  @SchoolOnly()
   async setAccountStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTeacherAccountDto,

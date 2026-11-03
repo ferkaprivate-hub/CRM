@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SchedulesModule } from '../schedules/schedules.module';
 import { AcademicYearsService } from './academic-years.service';
 import { ClassesService } from './classes.service';
 import { CurriculumService } from './curriculum.service';
@@ -25,6 +26,7 @@ import { TranscriptsService } from './transcripts.service';
 
 /** Private-school academic records. Every route is `@SchoolOnly()`. */
 @Module({
+  imports: [SchedulesModule],
   controllers: [
     SchoolSetupController,
     SchoolClassesController,

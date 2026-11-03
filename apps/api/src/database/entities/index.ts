@@ -28,6 +28,8 @@ import { Admin } from './admin.entity';
 import { ChatMessage } from './chat-message.entity';
 import { ChatThread } from './chat-thread.entity';
 import { Course } from './course.entity';
+import { CourseAttendance, CourseLesson } from './course-lesson.entity';
+import { CourseSchedule } from './course-schedule.entity';
 import { CourseSession } from './course-session.entity';
 import { Discount } from './discount.entity';
 import { Enrollment } from './enrollment.entity';
@@ -74,6 +76,9 @@ export {
   ChatMessage,
   ChatThread,
   Course,
+  CourseAttendance,
+  CourseLesson,
+  CourseSchedule,
   CourseSession,
   Discount,
   Enrollment,
@@ -125,6 +130,9 @@ export const entities = [
   ChatMessage,
   ChatThread,
   Course,
+  CourseAttendance,
+  CourseLesson,
+  CourseSchedule,
   CourseSession,
   Discount,
   Enrollment,

@@ -11,12 +11,12 @@ import { RefreshTokenService } from '../auth/refresh-token.service';
 import { TeachersService } from './teachers.service';
 
 /**
- * A teacher's own sign-in (private schools).
+ * A teacher's own sign-in.
  *
  * The account is an ordinary `users` row with role `teacher`, linked from the
- * teacher record. The role is what the access guard and the school services
- * key off: a teacher reaches only routes opened to teachers, and inside those
- * only the classes and subjects assigned to them.
+ * teacher record. That role is what the services key off: whatever menus its
+ * permissions open, a teacher works only with their own groups, and at a school
+ * with the classes and subjects assigned to them.
  */
 @Injectable()
 export class TeacherAccountsService {
@@ -38,8 +38,9 @@ export class TeacherAccountsService {
   }
 
   /**
-   * The role a new teacher sign-in gets: the one asked for, or the school's
-   * built-in Teacher role. A school that deleted it must say which role to use.
+   * The role a new teacher sign-in gets: the one asked for, or the
+   * organization's built-in Teacher role. One that deleted it must say which
+   * role to use.
    */
   private async roleFor(roleId?: string): Promise<string> {
     const role = roleId

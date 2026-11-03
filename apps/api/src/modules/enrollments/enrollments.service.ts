@@ -1,10 +1,11 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions, FindOptionsWhere } from 'typeorm';
+import { ClockService } from '../../common/services/clock.service';
 import { CrudService } from '../../common/services/crud.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Enrollment, Student } from '../../database/entities';
-import type { CreateEnrollmentDto } from './dto/enrollment.dto';
+import type { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import type { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
 import { msg } from '../../common/i18n';
 
@@ -13,7 +14,10 @@ export class EnrollmentsService extends CrudService<Enrollment> {
   private readonly students;
   private readonly courses;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly clock: ClockService,
+  ) {
     super(repos, Enrollment, 'notFound.enrollment', [], ['enrollmentDate', 'createdAt'], {
       column: 'enrollmentDate',
       dir: 'DESC',
@@ -56,6 +60,21 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     return super.create({
       ...dto,
       individualMonthlyFee: dto.individualMonthlyFee ?? null,
+    });
+  }
+
+  /**
+   * Leaving is dated. Attendance has to answer "who was in the group that day"
+   * for past dates, and a status alone only says who is in it now.
+   */
+  override async update(id: string, dto: UpdateEnrollmentDto): Promise<Enrollment> {
+    const before = await this.findOne(id);
+    const left = dto.status !== undefined && dto.status !== 'active' && before.status === 'active';
+    const returned = dto.status === 'active' && before.status !== 'active';
+    return super.update(id, {
+      ...dto,
+      ...(left ? { endedOn: this.clock.today() } : {}),
+      ...(returned ? { endedOn: null } : {}),
     });
   }
 }

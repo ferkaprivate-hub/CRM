@@ -21,6 +21,7 @@ export function useCan() {
 /** Each organization page and the permission that opens it, in sidebar order. */
 const PAGES: { path: string; perm: OrgPermission; school?: boolean; teacherAccount?: boolean }[] = [
   { path: '/school/home', perm: 'myLessons.view', school: true, teacherAccount: true },
+  { path: '/my-lessons', perm: 'myLessons.view', teacherAccount: true },
   { path: '/dashboard', perm: 'dashboard.view' },
   { path: '/tasks', perm: 'tasks.view' },
   { path: '/students', perm: 'students.view' },

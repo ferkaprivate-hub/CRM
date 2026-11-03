@@ -25,12 +25,12 @@ export const ORG_PERMISSION_CATALOG = {
   contracts: ['create', 'update', 'delete'],
   teachers: ['create', 'update', 'delete', 'accounts'],
   staff: ['create', 'update', 'delete'],
-  groups: ['create', 'update', 'delete', 'enroll'],
+  groups: ['create', 'update', 'delete', 'enroll', 'schedules', 'attendance'],
   cameras: ['manage'],
   payments: ['create', 'update', 'delete'],
   debtors: [],
   expenses: ['create', 'update', 'delete'],
-  myLessons: [],
+  myLessons: ['attendance'],
   curriculum: ['create', 'update', 'delete'],
   classes: ['create', 'update', 'delete', 'members'],
   schedule: ['create', 'update', 'delete'],
@@ -41,7 +41,7 @@ export const ORG_PERMISSION_CATALOG = {
 } as const;
 
 /** Menus only a private school has. A course centre's role editor omits them. */
-export const SCHOOL_MENUS = ['myLessons', 'curriculum', 'classes', 'schedule', 'journal', 'grades', 'monitoring'] as const;
+export const SCHOOL_MENUS = ['curriculum', 'classes', 'schedule', 'journal', 'grades', 'monitoring'] as const;
 
 /** Platform menus — the admin dashboard's tabs. */
 export const PLATFORM_PERMISSION_CATALOG = {

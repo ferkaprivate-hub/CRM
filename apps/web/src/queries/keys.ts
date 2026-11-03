@@ -25,6 +25,13 @@ export const qk = {
     all: ['courses'] as const,
     list: (filters: Record<string, unknown>) => ['courses', 'list', filters] as const,
     detail: (id: string) => ['courses', 'detail', id] as const,
+    // Schedules and lessons live inside the family on purpose: every write that
+    // refreshes groups refreshes an open calendar too.
+    calendar: (id: string, filters: Record<string, unknown>) => ['courses', 'calendar', id, filters] as const,
+    schedules: (id: string) => ['courses', 'schedules', id] as const,
+    lesson: (courseId: string, sessionId: string, date: string) => ['courses', 'lesson', courseId, sessionId, date] as const,
+    preview: (id: string, filters: Record<string, unknown>) => ['courses', 'preview', id, filters] as const,
+    mine: ['courses', 'mine'] as const,
   },
   offices: {
     all: ['offices'] as const,
@@ -191,6 +198,12 @@ export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.al
 
 /** Anything that changes a lead refreshes the whole CRM, plus the bell. */
 export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
+
+/**
+ * A schedule or a lesson moves more than its own calendar: group cards show the
+ * week, and cameras and rooms say who is in each room.
+ */
+export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all];
 
 export const TASK_KEYS = [qk.tasks.all, qk.notifications.all, qk.students.all];
 

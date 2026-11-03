@@ -3,11 +3,14 @@ import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
 import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
-import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { CameraView } from '@/components/CameraView';
-import { scheduleSummary } from '@/lib/sessions';
+import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
+import { ScheduleManager, type ManagerIntent } from '@/components/schedule/ScheduleManager';
+import { dotClass, roomsOf, scheduleTitle } from '@/lib/schedule';
+import { useSchedules } from '@/queries/schedules';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
@@ -43,6 +46,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // open since yesterday, would otherwise offer the wrong camera.
   // Watching a classroom is the Cameras menu's; nobody else asks.
   const { data: live } = useCameraLive(can('cameras.view'));
+
+  const { data: scheduleData } = useSchedules(courseId);
+  const [manager, setManager] = useState<ManagerIntent | null>(null);
 
   const [cameraOpen, setCameraOpen] = useState(false);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
@@ -182,7 +188,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // button appears when the lesson starts and goes when it ends.
   const liveRoom = live?.rooms.find((r) => r.now?.courseId === course.id) ?? null;
   const nextRoom = live?.rooms.find((r) => r.next?.courseId === course.id) ?? null;
-  const scheduleLines = scheduleSummary(t, course.sessions ?? []);
+  // Running schedules, each on its own line; the next one's while none has started.
+  const schedules = scheduleData?.schedules ?? [];
+  const running = schedules.filter((s) => s.status === 'running');
+  const scheduleLines = running.length ? running : schedules.filter((s) => s.status === 'upcoming');
+  const today = scheduleData?.today;
 
   const totalExpected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
   const totalCollected = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
@@ -204,8 +214,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         <ArrowLeft size={16} /> {t.groupDetail.back}
       </button>
 
-      {/* Group header */}
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {/* Group card, with the calendar on its right. It drops underneath on narrow screens. */}
+      <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(24rem,1fr)]">
+      <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-3">
@@ -244,16 +255,47 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <InfoItem label={t.common.teacher} value={course.teacherName} />
-          <InfoItem label={t.common.subject} value={course.subject} />
-          <InfoItem label={t.groupDetail.schedule} value={scheduleLines.join(' · ') || course.schedule} />
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {scheduleLines.length === 0 && <InfoItem label={t.common.teacher} value={course.teacherName} />}
+          {scheduleLines.length === 0 && <InfoItem label={t.common.subject} value={course.subject} />}
+          {scheduleLines.length === 0 && <InfoItem label={t.groupDetail.schedule} value={course.schedule} />}
           <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
-          <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
           <InfoItem label={t.common.office} value={course.officeName ?? null} />
+          <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.schedules.noEnd}` : null} />
         </div>
 
-        <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
+        {scheduleLines.length > 0 && (
+          <div className="mt-5">
+            <p className="text-xs font-medium text-slate-400">{t.groupDetail.schedule}</p>
+            <div className="mt-1.5 space-y-2">
+              {scheduleLines.map((schedule) => (
+                <div key={schedule.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(schedule.color)}`} />
+                      {scheduleTitle(t, schedule.slots)}
+                    </p>
+                    <p className="mt-0.5 truncate pl-[1.125rem] text-sm text-slate-500">
+                      {[schedule.teacherName, roomsOf(schedule.slots)].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  {schedule.nextLesson && (
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs text-slate-400">{t.schedules.nextLesson}</p>
+                      <p className="text-sm font-medium text-slate-900">
+                        {schedule.nextLesson.date === today ? t.schedules.today : formatDayMonth(schedule.nextLesson.date)}, {schedule.nextLesson.startTime}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            {course.schedule && <p className="mt-2 text-xs text-slate-500">{course.schedule}</p>}
+          </div>
+        )}
+
+        <div className="mt-auto pt-6">
+        <div className="grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
           <div>
             <p className="text-xs text-slate-400">{t.common.enrolled}</p>
             <p className="mt-1 text-lg font-bold text-slate-900">
@@ -272,7 +314,17 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             </div>
           )}
         </div>
+        </div>
       </div>
+      <AttendanceCalendar
+        courseId={course.id}
+        onManage={() => setManager({ kind: 'list' })}
+        onAdd={() => setManager({ kind: 'add' })}
+        onMoveLesson={(lesson) => setManager({ kind: 'move', lesson })}
+      />
+      </div>
+
+      {manager && <ScheduleManager course={course} intent={manager} onClose={() => setManager(null)} />}
 
       <Modal
         open={cameraOpen && Boolean(liveRoom)}
@@ -284,12 +336,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       </Modal>
 
       {/* Tabs */}
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
               tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -319,7 +371,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           {enrollments.length === 0 ? (
             <EmptyState icon={<Users size={32} />} title={t.groupDetail.noStudentsTitle} description={t.groupDetail.noStudentsBody} />
           ) : (
-            <div className="overflow-visible rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:overflow-visible">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">

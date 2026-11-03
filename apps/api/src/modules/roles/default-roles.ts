@@ -9,8 +9,11 @@ import { ALL_ORG_PERMISSIONS, SCHOOL_MENUS, type OrgType } from '@edu/contracts'
 
 const TASK_BOSS = ['tasks.create', 'tasks.update', 'tasks.delete', 'tasks.viewAll'];
 
-const TEACHER = [
-  'myLessons.view',
+/** A centre's teacher has one page: their lessons, and attendance on them. */
+const CENTRE_TEACHER = ['myLessons.view', 'myLessons.attendance'];
+
+const SCHOOL_TEACHER = [
+  ...CENTRE_TEACHER,
   'journal.view', 'journal.update',
   'grades.view', 'grades.create', 'grades.update', 'grades.delete', 'grades.finals',
 ];
@@ -23,10 +26,9 @@ export function defaultRoles(type: OrgType): { name: string; code: string; permi
     if (menu === 'myLessons') return false;
     return isSchool || !(SCHOOL_MENUS as readonly string[]).includes(menu);
   });
-  const roles = [
+  return [
     { name: 'Full access', code: 'full_access', permissions: full },
     { name: 'Staff member', code: 'staff', permissions: full.filter((p) => !TASK_BOSS.includes(p)) },
+    { name: 'Teacher', code: 'teacher', permissions: isSchool ? SCHOOL_TEACHER : CENTRE_TEACHER },
   ];
-  if (isSchool) roles.push({ name: 'Teacher', code: 'teacher', permissions: TEACHER });
-  return roles;
 }

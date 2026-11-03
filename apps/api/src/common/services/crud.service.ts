@@ -49,10 +49,11 @@ export abstract class CrudService<T extends OrgOwnedEntity & ObjectLiteral> {
     return this.listRelations();
   }
 
-  async list(query: PaginationQueryDto): Promise<Paginated<T>> {
+  /** `scope` narrows the list further, for a subclass that has to look something up first. */
+  async list(query: PaginationQueryDto, scope?: FindOptionsWhere<T>): Promise<Paginated<T>> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 25;
-    const base = this.buildWhere(query);
+    const base = { ...this.buildWhere(query), ...scope };
 
     // A search term expands into an OR across the searchable columns; each
     // branch carries the base filter, and the tenant repository then stamps the

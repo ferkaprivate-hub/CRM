@@ -359,7 +359,7 @@ per school, so the document can be shown again even after grades move. It prints
 browser (`/school/tabel/:id`, `data-print-hide` on the chrome); there is no server-side PDF.
 
 Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
-created from the Teachers page. They never appear on Staff. `overallResult()` is the Uzbek
+created from the Teachers page, in both kinds of organization. They never appear on Staff. `overallResult()` is the Uzbek
 convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and
 `incomplete` while a subject has no final.
 
@@ -376,9 +376,9 @@ a camera on a room nobody can place is worse than no camera. Its foreign key is
 RESTRICT — `SET NULL` cannot survive a NOT NULL column, and CASCADE would let
 deleting a branch quietly take its rooms, their cameras and every lesson's
 location. **A group's sessions may only use rooms in the group's own branch**;
-the editor offers no others and clears the ones it had when the branch changes,
-and `CoursesService.assertRoomsInOffice` refuses the rest, because the filtered
-list is a convenience and not the rule. Rooms are created and deleted in
+the editor offers no others, moving a group to another branch clears the rooms
+on schedules still in use, and `SchedulesService.assertRooms` refuses the rest,
+because the filtered list is a convenience and not the rule. Rooms are created and deleted in
 Settings → Rooms, where their branch is edited; the Cameras screen only
 attaches, changes and removes a camera on a room that already exists.
 
@@ -390,9 +390,9 @@ The migration converted every schedule it could read with confidence — a day
 group form now shows as a note to be cleared. **The room is on the session, not
 the course**, because a group genuinely moves between rooms during the week and
 the camera has to follow the lesson. Sessions are saved as one whole list with
-the group: they carry nothing that outlives them, so there is no identity a
-stable row id would protect. Overlapping sessions on one day are refused — both
-would be "live now", and the camera button would have to guess.
+their schedule (see **Group schedules and attendance**). Overlapping sessions on
+one day are refused — both would be "live now", and the camera button would have
+to guess.
 
 **The camera URL never leaves the server.** `rooms.camera_url` carries the
 camera's own credentials, so it is AES-256-GCM encrypted (the same
@@ -420,13 +420,74 @@ viewer would dial the camera separately instead of sharing one connection.
 not a secret. Absent, the API reports `gatewayConfigured: false` and the screen
 says video is not set up rather than failing.
 
-`GET /cameras/live` derives everything on each request from the organization's
-own clock (`currentTime`/`currentWeekday` in `@edu/core`, from `APP_TIMEZONE`).
-The browser never decides what "now" is: a laptop with the wrong time would put
+`GET /cameras/live` derives everything on each request from today's real lessons
+(`LessonCalendarService`, so a moved lesson shows at its new time and room) and
+the organization's own clock (`currentTime`/`currentWeekday` in `@edu/core`, from
+`APP_TIMEZONE`). The browser never decides what "now" is: a laptop with the wrong time would put
 the camera button on the wrong room. The group detail page finds its own live
 room in that same response, so no second endpoint exists to disagree with it.
 
 Watching is `cameras.view`; attaching a camera is `cameras.manage`.
+
+## Group schedules and attendance
+
+A group's teaching is one or more `course_schedules` (teacher, dates, colour), each
+with weekly `course_sessions`. Several can run at once: Mon/Wed/Fri with one teacher
+and Saturday with another. `courses.teacher_id` stays as the group's own teacher and
+the default for a new schedule.
+
+**Upcoming, running and ended are derived, never stored**, so a schedule starts on its
+own date with nothing having to happen (`scheduleStatus` in `lesson-dates.ts`). Its
+dates are cut down to the group's (`effectiveRange`), so shortening a group shortens
+its calendar with nothing else to update. A new schedule must fit inside the group's
+dates; to run longer, extend the group first.
+
+**Lessons are worked out, not stored.** `LessonCalendarService.between` is the one place
+that answers "what lessons are there", for the calendar, the clash check, the cameras
+and a teacher's day, so they cannot disagree. A `course_lessons` row is written only
+once attendance is saved or the lesson is moved. A lesson's identity is
+`(session_id, original_date)`, which exists before any row does and survives a move, so
+routes address `/courses/:id/lessons/:sessionId/:originalDate`. Date, time, room and
+teacher are copied onto the row, so changing a schedule later cannot rewrite the past.
+
+**Three ways to change a schedule, by its state.** Upcoming: edit or delete freely,
+because nothing depends on it. Running: `change` ends the row the day before the chosen
+date and starts a new one with the same colour, so history keeps pointing at what was
+true then; lessons moved one by one stay where they were put, and the date must be after
+the last attendance. Same teacher and same slots means only the end date moved, which
+updates in place with no new version. Ended: a record. A running schedule with no
+`course_lessons` rows can still be deleted, so one started by mistake is not stuck.
+
+**One clash check for every path** (`ScheduleClashService`): add, edit, move and change.
+A teacher or room is never in two groups at once, a group never has two lessons at once,
+and at a school a teacher's class timetable counts too, in both directions. These are
+refused, not warned about. It runs under one advisory lock per organization, because the
+clash is about overlapping times on computed dates, which no unique index can express;
+attendance takes the same lock so a change that reads it cannot race a register. Clashes
+already in the data at upgrade were left alone. A group switched off holds nobody, or it
+would keep its teacher and room forever on a schedule nobody is looking at. The forms ask
+`preview` while typing and show the clash in the reader's language from a code; the
+refusal on save is a keyed message, for whoever loses a race.
+
+**Attendance belongs to one lesson and never touches money.** The marks are the school
+journal's (came, absent, late, excused). The register is who was in the group that day:
+`enrollment_date` and `enrollments.ended_on`, which is set when someone leaves, plus
+anyone already marked. The month's percentage is came (late included) over everyone
+marked. Attendance is refused on a future lesson, and a lesson with attendance cannot be
+moved, since it happened on that date. A lesson dated before its schedule existed is
+`unrecorded` rather than `notTaken`: nobody could have marked it, and otherwise every
+group would have opened on a month of red squares on the day this shipped.
+
+**Teacher accounts reach this through `myLessons.*`, not `groups.view`.** `groups.view`
+also opens the student and teacher lists, because pickers read them, and a teacher has no
+business there. `myLessons.view` opens `/my-lessons` (a school teacher sees the same
+block on `/school/home`) and the calendar routes; `myLessons.attendance` marks. Whatever
+menus a role opens, `GroupAccessService` limits a `users.role === 'teacher'` account to
+groups that name them, on the group, a schedule or a single lesson, and anything else
+answers *not found*. Staff use `groups.schedules` and `groups.attendance`.
+
+Weekly times are no longer on the group form. Everything here sits in the `courses` query
+family and refreshes through `SCHEDULE_KEYS`, which adds cameras and rooms.
 
 ## Tasks
 
@@ -511,8 +572,8 @@ server is the guard.
 **Nobody lost access on upgrade.** The Roles migration made, per
 organization, "Full access" (every admin but the director), "Staff member"
 (what a member could do before: all but handing out tasks and seeing others'),
-and "Teacher" (schools: exactly the teacher screens). New organizations get the
-same three from `modules/roles/default-roles.ts`. Their `code` lets the
+and "Teacher" (at a school the teacher screens; at a centre only "My lessons"). New
+organizations get the same three from `modules/roles/default-roles.ts`. Their `code` lets the
 interface translate the name until the director renames it. Existing CRM
 members got "CRM member" (`crm.view`, `crm.update`, `crm.comment`).
 

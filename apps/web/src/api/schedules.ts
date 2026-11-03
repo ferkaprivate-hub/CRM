@@ -1,0 +1,52 @@
+import type {
+  CalendarMonthDto,
+  ChangePreviewDto,
+  ChangeScheduleDto,
+  CreateScheduleDto,
+  LessonAttendanceInput,
+  LessonDetailDto,
+  MoveCheckDto,
+  MoveLessonInput,
+  MyLessonsDto,
+  SaveLessonAttendanceResultDto,
+  ScheduleDto,
+  ScheduleListDto,
+  SchedulePreviewDto,
+} from '@edu/contracts';
+import { http, qs } from './http';
+
+const lesson = (courseId: string, sessionId: string, date: string) =>
+  `/courses/${courseId}/lessons/${sessionId}/${date}`;
+
+/** A group's schedules and lessons. A lesson is addressed by its slot and planned date. */
+export const schedulesApi = {
+  calendar: (courseId: string, month?: string | null) =>
+    http.get<CalendarMonthDto>(`/courses/${courseId}/calendar${qs({ month })}`),
+  list: (courseId: string) => http.get<ScheduleListDto>(`/courses/${courseId}/schedules`),
+
+  preview: (courseId: string, body: CreateScheduleDto, editingId?: string | null) =>
+    http.post<SchedulePreviewDto>(
+      editingId ? `/courses/${courseId}/schedules/${editingId}/preview` : `/courses/${courseId}/schedules/preview`,
+      body,
+    ),
+  create: (courseId: string, body: CreateScheduleDto) => http.post<ScheduleDto>(`/courses/${courseId}/schedules`, body),
+  update: (courseId: string, id: string, body: CreateScheduleDto) =>
+    http.patch<ScheduleDto>(`/courses/${courseId}/schedules/${id}`, body),
+  remove: (courseId: string, id: string) => http.delete<ScheduleDto>(`/courses/${courseId}/schedules/${id}`),
+
+  previewChange: (courseId: string, id: string, body: ChangeScheduleDto) =>
+    http.post<ChangePreviewDto>(`/courses/${courseId}/schedules/${id}/change/preview`, body),
+  change: (courseId: string, id: string, body: ChangeScheduleDto) =>
+    http.post<ScheduleDto>(`/courses/${courseId}/schedules/${id}/change`, body),
+
+  lesson: (courseId: string, sessionId: string, date: string) =>
+    http.get<LessonDetailDto>(lesson(courseId, sessionId, date)),
+  saveAttendance: (courseId: string, sessionId: string, date: string, body: LessonAttendanceInput) =>
+    http.put<SaveLessonAttendanceResultDto>(`${lesson(courseId, sessionId, date)}/attendance`, body),
+  checkMove: (courseId: string, sessionId: string, date: string, body: MoveLessonInput) =>
+    http.post<MoveCheckDto>(`${lesson(courseId, sessionId, date)}/move/check`, body),
+  move: (courseId: string, sessionId: string, date: string, body: MoveLessonInput) =>
+    http.post<LessonDetailDto>(`${lesson(courseId, sessionId, date)}/move`, body),
+
+  myLessons: () => http.get<MyLessonsDto>('/my-lessons'),
+};
