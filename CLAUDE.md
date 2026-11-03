@@ -234,6 +234,13 @@ the router, prerender and sitemap follow. Every claim on these pages is somethin
 the product does (education centres have no attendance, for instance), and
 competitors are not named — the owner's decision.
 
+**The Google Ads tag loads on production's public pages only** (`lib/googleAds.ts`,
+started from `main.tsx`): the host must be `eduway.uz` and the visit must start on a
+public page — the `MARKETING_ROUTES`, `/login`, `/register`, `/apply`. Never on test,
+never inside the CRM, so Google does not see customers using their own data (the
+owner's decision). It is loaded from code, not pasted into `index.html`, so the page
+list cannot drift from `MARKETING_ROUTES`.
+
 **App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
 download the whole app. A tab left open across a deploy asks for chunk files the new
 image lacks; that failure reloads the page once (guarded by a sessionStorage stamp)
