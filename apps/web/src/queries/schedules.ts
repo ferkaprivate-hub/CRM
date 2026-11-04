@@ -18,11 +18,11 @@ export const useCalendar = (courseId: string | null, month?: string | null) =>
     placeholderData: (previous, query) => (query?.queryKey[2] === courseId ? previous : undefined),
   });
 
-export const useSchedules = (courseId: string | null) =>
+export const useSchedules = (courseId: string | null, enabled = true) =>
   useQuery({
     queryKey: qk.courses.schedules(courseId ?? ''),
     queryFn: () => schedulesApi.list(courseId!),
-    enabled: Boolean(courseId),
+    enabled: enabled && Boolean(courseId),
   });
 
 export const useLessonDetail = (courseId: string, sessionId: string, date: string) =>

@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { Navigate, Outlet, createBrowserRouter } from 'react-router-dom';
 import { RequireDirector, RequirePermission } from '@/router/guards';
 import { useAuth } from '@/lib/auth';
+import { firstAllowedPath } from '@/lib/permissions';
 import { Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { MarketingPage } from '@/pages/MarketingPage';
@@ -82,6 +83,17 @@ function RequireSchool() {
   if (loading) return <FullPageSpinner />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.organization?.type !== 'private_school') return <Navigate to="/dashboard" replace />;
+  return <Outlet />;
+}
+
+/** A course centre's own screens. A private school has its timetable and journal instead. */
+function RequireCentre() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullPageSpinner />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.organization?.type === 'private_school') {
+    return <Navigate to={firstAllowedPath(user.grants, { isSchool: true, isTeacherAccount: user.role === 'teacher' })} replace />;
+  }
   return <Outlet />;
 }
 
@@ -181,7 +193,10 @@ export const router = createBrowserRouter([
                   { path: '/school/monitoring', element: <RequirePermission any={['monitoring.view']}><SchoolMonitoring /></RequirePermission> },
                 ],
               },
-              { path: '/my-lessons', element: <RequirePermission any={['myLessons.view']}><MyLessons /></RequirePermission> },
+              {
+                element: <RequireCentre />,
+                children: [{ path: '/my-lessons', element: <RequirePermission any={['myLessons.view']}><MyLessons /></RequirePermission> }],
+              },
               { path: '/dashboard', element: <RequirePermission any={['dashboard.view']}><Dashboard /></RequirePermission> },
               { path: '/students', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },
               // Detail views are real routes, so a student can be linked to.

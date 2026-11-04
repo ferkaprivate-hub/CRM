@@ -2,6 +2,7 @@ import { SetMetadata } from '@nestjs/common';
 import type { OrgPermission, PlatformPermission } from '@edu/contracts';
 
 export const SCHOOL_ONLY_KEY = 'schoolOnly';
+export const CENTRE_ONLY_KEY = 'centreOnly';
 export const PERMISSION_KEY = 'orgPermission';
 export const ANY_USER_KEY = 'anyUser';
 export const DIRECTOR_ONLY_KEY = 'directorOnly';
@@ -9,6 +10,9 @@ export const PLATFORM_PERMISSION_KEY = 'platformPermission';
 
 /** Restricts a route (or controller) to private-school organizations. */
 export const SchoolOnly = () => SetMetadata(SCHOOL_ONLY_KEY, true);
+
+/** Restricts a route (or controller) to course centres. */
+export const CentreOnly = () => SetMetadata(CENTRE_ONLY_KEY, true);
 
 /**
  * The organization permission a route needs. Several mean **any one of them**:

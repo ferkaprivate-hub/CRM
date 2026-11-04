@@ -33,14 +33,14 @@ export class CoursesController {
   @Permission('groups.create')
   @AuditLog({ entityType: 'course', action: 'create', describe: describe('Created') })
   async create(@Body() dto: CreateCourseDto) {
-    return toCourseDto(await this.service.create(dto));
+    return toCourseDto(await this.service.createWithSessions(dto));
   }
 
   @Patch(':id')
   @Permission('groups.update')
   @AuditLog({ entityType: 'course', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCourseDto) {
-    return toCourseDto(await this.service.update(id, dto));
+    return toCourseDto(await this.service.updateWithSessions(id, dto));
   }
 
   @Delete(':id')

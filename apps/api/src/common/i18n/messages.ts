@@ -418,6 +418,11 @@ export const MESSAGES = {
     uz: 'Bu imkoniyat faqat xususiy maktablar uchun.',
     ru: 'Эта функция доступна только частным школам.',
   },
+  'school.onlyCentres': {
+    en: 'This feature is available to course centres only.',
+    uz: 'Bu imkoniyat faqat o‘quv markazlari uchun.',
+    ru: 'Эта функция доступна только учебным центрам.',
+  },
   'notFound.academicYear': {
     en: 'Academic year not found.',
     uz: 'O‘quv yili topilmadi.',
@@ -850,6 +855,11 @@ export const MESSAGES = {
     uz: 'Kamera manzili rtsp://, rtsps://, http:// yoki https:// bilan boshlanishi kerak.',
     ru: 'Адрес камеры должен начинаться с rtsp://, rtsps://, http:// или https://.',
   },
+  'session.schoolOnly': {
+    en: 'A course centre plans lessons in a schedule, not on the group.',
+    uz: 'O‘quv markazida darslar guruhda emas, jadvalda belgilanadi.',
+    ru: 'В учебном центре занятия задаются в расписании, а не в группе.',
+  },
   'session.overlap': {
     en: 'Two of this group’s lessons overlap on the same day.',
     uz: 'Bu guruhning ikki darsi bir kunda ustma-ust tushyapti.',
@@ -931,11 +941,6 @@ export const MESSAGES = {
     en: 'This group already has a lesson on {date} at {time}.',
     uz: 'Bu guruhda {date} kuni {time} da dars bor.',
     ru: 'У этой группы уже есть занятие {date} в {time}.',
-  },
-  'schedule.clash.class': {
-    en: 'On {date} at {time}, {teacher} teaches class {group}.',
-    uz: '{date} kuni {time} da {teacher} {group} sinfida dars o‘tadi.',
-    ru: '{date} в {time} {teacher} ведёт урок в классе {group}.',
   },
   'lesson.hasAttendance': {
     en: 'Attendance is already taken for this lesson, so it stays where it happened.',

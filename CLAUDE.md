@@ -358,6 +358,13 @@ A Tabel stores a `snapshot` of exactly what it printed plus `TR-<year>-<6 digits
 per school, so the document can be shown again even after grades move. It prints from the
 browser (`/school/tabel/:id`, `data-print-hide` on the chrome); there is no server-side PDF.
 
+**A school's groups keep a plain weekly list.** Group schedules and the attendance calendar
+are a course centre's (see **Group schedules and attendance**; the owner's decision). At a
+school a group's `course_sessions` have `schedule_id` null, are saved whole with the group
+(`sessions` on `POST`/`PATCH /courses`, refused at a centre), and have no dates, clash
+check or attendance; a teacher's timetable never considers them. Lessons and attendance
+belong to the timetable and journal above.
+
 Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
 created from the Teachers page, in both kinds of organization. They never appear on Staff. `overallResult()` is the Uzbek
 convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and
@@ -390,7 +397,8 @@ The migration converted every schedule it could read with confidence — a day
 group form now shows as a note to be cleared. **The room is on the session, not
 the course**, because a group genuinely moves between rooms during the week and
 the camera has to follow the lesson. Sessions are saved as one whole list with
-their schedule (see **Group schedules and attendance**). Overlapping sessions on
+their schedule (see **Group schedules and attendance**), or at a school with
+their group. Overlapping sessions on
 one day are refused — both would be "live now", and the camera button would have
 to guess.
 
@@ -421,8 +429,8 @@ not a secret. Absent, the API reports `gatewayConfigured: false` and the screen
 says video is not set up rather than failing.
 
 `GET /cameras/live` derives everything on each request from today's real lessons
-(`LessonCalendarService`, so a moved lesson shows at its new time and room) and
-the organization's own clock (`currentTime`/`currentWeekday` in `@edu/core`, from
+(`LessonCalendarService`, so a moved lesson shows at its new time and room), a
+school's weekly lists, and the organization's own clock (`currentTime`/`currentWeekday` in `@edu/core`, from
 `APP_TIMEZONE`). The browser never decides what "now" is: a laptop with the wrong time would put
 the camera button on the wrong room. The group detail page finds its own live
 room in that same response, so no second endpoint exists to disagree with it.
@@ -430,6 +438,10 @@ room in that same response, so no second endpoint exists to disagree with it.
 Watching is `cameras.view`; attaching a camera is `cameras.manage`.
 
 ## Group schedules and attendance
+
+**Course centres only.** `@CentreOnly()` refuses a private school on every route here, and
+the interface shows it none of this; see **Private schools** for what its groups keep.
+`CENTRE_ONLY_PERMISSIONS` are left out of a school's role editor and default roles.
 
 A group's teaching is one or more `course_schedules` (teacher, dates, colour), each
 with weekly `course_sessions`. Several can run at once: Mon/Wed/Fri with one teacher
@@ -459,9 +471,8 @@ updates in place with no new version. Ended: a record. A running schedule with n
 `course_lessons` rows can still be deleted, so one started by mistake is not stuck.
 
 **One clash check for every path** (`ScheduleClashService`): add, edit, move and change.
-A teacher or room is never in two groups at once, a group never has two lessons at once,
-and at a school a teacher's class timetable counts too, in both directions. These are
-refused, not warned about. It runs under one advisory lock per organization, because the
+A teacher or room is never in two groups at once, and a group never has two lessons at once.
+These are refused, not warned about. It runs under one advisory lock per organization, because the
 clash is about overlapping times on computed dates, which no unique index can express;
 attendance takes the same lock so a change that reads it cannot race a register. Clashes
 already in the data at upgrade were left alone. A group switched off holds nobody, or it
@@ -480,9 +491,9 @@ group would have opened on a month of red squares on the day this shipped.
 
 **Teacher accounts reach this through `myLessons.*`, not `groups.view`.** `groups.view`
 also opens the student and teacher lists, because pickers read them, and a teacher has no
-business there. `myLessons.view` opens `/my-lessons` (a school teacher sees the same
-block on `/school/home`) and the calendar routes; `myLessons.attendance` marks. Whatever
-menus a role opens, `GroupAccessService` limits a `users.role === 'teacher'` account to
+business there. `myLessons.view` opens `/my-lessons` and the calendar routes;
+`myLessons.attendance` marks. Whatever menus a role opens, `GroupAccessService` limits a
+centre's `users.role === 'teacher'` account to
 groups that name them, on the group, a schedule or a single lesson, and anything else
 answers *not found*. Staff use `groups.schedules` and `groups.attendance`.
 

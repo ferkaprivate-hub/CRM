@@ -17,6 +17,7 @@ import {
   type Course,
   CourseAttendance,
   CourseLesson,
+  type CourseSchedule,
   CourseSession,
   Enrollment,
   Room,
@@ -29,9 +30,12 @@ import { LessonCalendarService, type Occurrence } from './lesson-calendar.servic
 import { effectiveRange, hhmm, scheduleStatus } from './lesson-dates';
 import { ScheduleClashService } from './schedule-clash.service';
 
+/** A slot lessons come from. A private school's weekly list has no schedule, and no lessons. */
+type ScheduledSession = CourseSession & { schedule: CourseSchedule; scheduleId: string };
+
 /** A lesson found by its identity, with whatever row has been written for it. */
 interface Resolved {
-  session: CourseSession;
+  session: ScheduledSession;
   row: CourseLesson | null;
   occurrence: Occurrence;
 }
@@ -80,11 +84,12 @@ export class CourseLessonsService {
    * has opened yet.
    */
   private async resolve(course: Course, sessionId: string, originalDate: DateOnly): Promise<Resolved> {
-    const session = await this.sessions.findOne({
+    const found = await this.sessions.findOne({
       where: { id: sessionId, courseId: course.id },
       relations: { schedule: { teacher: true }, room: true },
     });
-    if (!session) throw new NotFoundException(msg('notFound.groupLesson'));
+    if (!found?.schedule) throw new NotFoundException(msg('notFound.groupLesson'));
+    const session = found as ScheduledSession;
 
     const row = await this.lessons.findOne({
       where: { sessionId, originalDate },

@@ -43,6 +43,12 @@ export const ORG_PERMISSION_CATALOG = {
 /** Menus only a private school has. A course centre's role editor omits them. */
 export const SCHOOL_MENUS = ['curriculum', 'classes', 'schedule', 'journal', 'grades', 'monitoring'] as const;
 
+/**
+ * Actions only a course centre has. A private school plans lessons on its
+ * timetable and takes attendance in the journal, so its role editor omits these.
+ */
+export const CENTRE_ONLY_PERMISSIONS = ['groups.schedules', 'groups.attendance', 'myLessons.attendance'] as const;
+
 /** Platform menus — the admin dashboard's tabs. */
 export const PLATFORM_PERMISSION_CATALOG = {
   overview: [],

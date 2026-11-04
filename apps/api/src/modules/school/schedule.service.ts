@@ -17,8 +17,6 @@ import type {
   RoomConflictQueryDto,
   UpdateLessonDto,
 } from './dto/school.dto';
-import { ClockService } from '../../common/services/clock.service';
-import { ScheduleClashService } from '../schedules/schedule-clash.service';
 import { SchoolAccessService } from './school-access.service';
 import { SchoolConfigService } from './school-config.service';
 import { className, teacherName, toLessonDto } from './school.serializers';
@@ -48,8 +46,6 @@ export class ScheduleService {
     repos: TenantRepositoryFactory,
     private readonly access: SchoolAccessService,
     private readonly config: SchoolConfigService,
-    private readonly clash: ScheduleClashService,
-    private readonly clock: ClockService,
   ) {
     this.lessons = repos.forEntity(Lesson);
     this.classes = repos.forEntity(SchoolClass);
@@ -175,18 +171,6 @@ export class ScheduleService {
             teacher: teacherName(teacherClash.teacher) ?? '',
             class: teacherClash.schoolClass ? className(teacherClash.schoolClass) : '',
           }),
-        );
-      }
-      const slot = await this.slots.findOneById(input.timeSlotId);
-      const today = this.clock.today();
-      const year = schoolClass.academicYear;
-      if (slot) {
-        await this.clash.refuseIfTeacherBusy(
-          teacherId,
-          input.dayOfWeek,
-          slot,
-          year.startDate > today ? year.startDate : today,
-          year.endDate,
         );
       }
     }

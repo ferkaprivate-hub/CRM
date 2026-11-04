@@ -5,6 +5,7 @@ import { can } from '@edu/contracts';
 import type { AuthenticatedPrincipal } from '../../modules/auth/jwt.types';
 import {
   ANY_USER_KEY,
+  CENTRE_ONLY_KEY,
   DIRECTOR_ONLY_KEY,
   PERMISSION_KEY,
   SCHOOL_ONLY_KEY,
@@ -17,6 +18,7 @@ import { msg } from '../i18n';
  *
  *  - `@SchoolOnly()` routes answer only to private schools. The menu hides
  *    them for course centres, but hiding is not enforcement.
+ *  - `@CentreOnly()` routes answer only to course centres, the same way round.
  *  - `@DirectorOnly()` routes answer only to the organization's director.
  *  - `@Permission(...)` routes need one of the listed permissions in the
  *    caller's role. The director holds every permission.
@@ -46,6 +48,11 @@ export class AccessGuard implements CanActivate {
     const schoolOnly = this.reflector.getAllAndOverride<boolean>(SCHOOL_ONLY_KEY, targets);
     if (schoolOnly && principal.orgType !== 'private_school') {
       throw new ForbiddenException(msg('school.onlySchools'));
+    }
+
+    const centreOnly = this.reflector.getAllAndOverride<boolean>(CENTRE_ONLY_KEY, targets);
+    if (centreOnly && principal.orgType !== 'course_center') {
+      throw new ForbiddenException(msg('school.onlyCentres'));
     }
 
     if (this.reflector.getAllAndOverride<boolean>(DIRECTOR_ONLY_KEY, targets)) {

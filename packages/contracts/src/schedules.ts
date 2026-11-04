@@ -74,8 +74,8 @@ export interface ChangeScheduleDto {
   slots: CourseSessionInput[];
 }
 
-/** Which rule a proposed lesson breaks. `class` is a school teacher's timetable. */
-export const SCHEDULE_CONFLICT_KINDS = ['teacher', 'room', 'group', 'class'] as const;
+/** Which rule a proposed lesson breaks. */
+export const SCHEDULE_CONFLICT_KINDS = ['teacher', 'room', 'group'] as const;
 export type ScheduleConflictKind = (typeof SCHEDULE_CONFLICT_KINDS)[number];
 
 export interface ScheduleConflictDto {
@@ -83,7 +83,7 @@ export interface ScheduleConflictDto {
   date: DateOnly;
   startTime: string;
   endTime: string;
-  /** The other group, or the class for `kind: 'class'`. */
+  /** The other group. */
   otherName: string | null;
   teacherName: string | null;
   roomName: string | null;

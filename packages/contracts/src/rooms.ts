@@ -111,7 +111,7 @@ export interface CourseSessionDto {
   roomHasCamera: boolean;
 }
 
-/** One weekly lesson on a form. Slots are saved as a whole list with their schedule. */
+/** One weekly lesson on a form, saved as a whole list with its schedule, or at a private school with its group. */
 export interface CourseSessionInput {
   dayOfWeek: Weekday;
   startTime: string;

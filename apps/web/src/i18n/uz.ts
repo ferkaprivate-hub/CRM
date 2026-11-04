@@ -1285,8 +1285,6 @@ export const uz: Dictionary = {
       room: (date: string, time: string, room: string, group: string) =>
         `${date} ${time} da ${room} «${group}» guruhi bilan band.`,
       group: (date: string, time: string) => `Bu guruhda ${date} ${time} da dars bor.`,
-      class: (date: string, time: string, teacher: string, group: string) =>
-        `${date} ${time} da ${teacher} ${group} sinfida dars o‘tadi.`,
     },
     move: {
       title: 'Darsni ko‘chirish',

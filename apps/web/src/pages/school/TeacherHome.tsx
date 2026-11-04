@@ -5,8 +5,6 @@ import { TodaysLessons } from '@/pages/school/LessonJournal';
 import { TimetableGrid } from '@/components/school/TimetableGrid';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
-import { MyGroupLessons } from '@/pages/MyLessons';
-import { useMyLessons } from '@/queries/schedules';
 import { useSchoolSettings, useTeacherHome, useTimeSlots } from '@/queries/school';
 
 /** What a teacher sees when they sign in: their classes and their week. */
@@ -17,7 +15,6 @@ export function TeacherHome() {
   const { data: home, isLoading } = useTeacherHome();
   const { data: slots } = useTimeSlots();
   const { data: settings } = useSchoolSettings();
-  const { data: groupLessons } = useMyLessons();
 
   if (isLoading) return <Spinner />;
 
@@ -114,13 +111,6 @@ export function TeacherHome() {
               <TimetableGrid slots={slots ?? []} workingDays={settings?.workingDays ?? []} lessons={home?.lessons ?? []} showClass />
             )}
           </div>
-        </div>
-      )}
-
-      {groupLessons && groupLessons.groups.length > 0 && (
-        <div className="mt-6">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{t.schedules.my.groups}</h2>
-          <MyGroupLessons home={groupLessons} />
         </div>
       )}
     </div>

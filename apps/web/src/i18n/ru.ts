@@ -1284,8 +1284,6 @@ export const ru: Dictionary = {
       room: (date: string, time: string, room: string, group: string) =>
         `${date} в ${time} ${room} занят группой «${group}».`,
       group: (date: string, time: string) => `У этой группы уже есть занятие ${date} в ${time}.`,
-      class: (date: string, time: string, teacher: string, group: string) =>
-        `${date} в ${time} ${teacher} ведёт урок в классе ${group}.`,
     },
     move: {
       title: 'Перенести занятие',

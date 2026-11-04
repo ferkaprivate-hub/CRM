@@ -1296,8 +1296,6 @@ export const en = {
       room: (date: string, time: string, room: string, group: string) =>
         `${date} at ${time}: ${room} is taken by group “${group}”.`,
       group: (date: string, time: string) => `This group already has a lesson on ${date} at ${time}.`,
-      class: (date: string, time: string, teacher: string, group: string) =>
-        `${date} at ${time}: ${teacher} teaches class ${group}.`,
     },
     move: {
       title: 'Move the lesson',

@@ -1,15 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import type { CourseSessionInput } from '@edu/contracts';
 import { coursesApi } from '@/api/resources';
-import { useCourses, useEnrollments, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
+import { useCourses, useEnrollments, useOffices, useRefresh, useRooms, useSettings, useTeachers } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
+import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
 import { scheduleSummary } from '@/lib/sessions';
 import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
 
 const emptyForm: CourseInsert = {
@@ -35,6 +38,9 @@ interface CoursesProps {
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
   const can = useCan();
   const { t } = useI18n();
+  // A private school keeps a group's week on the group. A centre uses schedules.
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: enrollmentData } = useEnrollments({ pageSize: 100 });
@@ -43,6 +49,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const offices = officeData?.items ?? [];
   const { data: teacherData } = useTeachers({ pageSize: 100 });
   const teachers = teacherData?.items ?? [];
+  const { data: roomData } = useRooms({ pageSize: 100 });
+  const rooms = roomData?.items ?? [];
   const { data: settings } = useSettings();
   // A group's monthly fee is the base of every bill on it, so changing one
   // moves debtors and the dashboard as well as this list.
@@ -51,6 +59,10 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
   const [form, setForm] = useState<CourseInsert>(emptyForm);
+  // The schedule is edited beside the form rather than inside it: it is a list,
+  // and `setForm({ ...form, sessions })` on every keystroke of every row reads
+  // far worse than one piece of state that owns the rows.
+  const [sessions, setSessions] = useState<CourseSessionInput[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -67,6 +79,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const openAdd = () => {
     setEditing(null);
     setForm(emptyForm);
+    setSessions([]);
     setError(null);
     setModalOpen(true);
   };
@@ -89,8 +102,29 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       isActive: c.isActive,
       officeId: c.officeId,
     });
+    setSessions(
+      c.sessions.map((s) => ({
+        dayOfWeek: s.dayOfWeek,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        roomId: s.roomId,
+      })),
+    );
     setError(null);
     setModalOpen(true);
+  };
+
+  /**
+   * Moving a group to another branch takes its lessons with it.
+   *
+   * The rooms already picked are in the old building, so they are cleared
+   * rather than left to be saved and refused — the day and time are the part
+   * worth keeping.
+   */
+  const changeOffice = (officeId: string | null) => {
+    setForm({ ...form, officeId });
+    const kept = new Set(rooms.filter((r) => r.officeId === officeId).map((r) => r.id));
+    setSessions((rows) => rows.map((row) => (row.roomId && kept.has(row.roomId) ? row : { ...row, roomId: null })));
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -101,6 +135,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     const _selectedTeacher = teachers.find((teacher) => teacher.id === form.teacherId);
     const payload = {
       ...form,
+      ...(isSchool ? { sessions } : {}),
       startDate: form.startDate || null,
       endDate: form.endDate || null,
       description: form.description || null,
@@ -166,7 +201,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         </Select>
         <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
         <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
-        <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
+        <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => changeOffice(e.target.value || null)}>
           <option value="">{t.common.noOffice}</option>
           {offices.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
@@ -183,6 +218,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
         <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
       </div>
+
+      {isSchool && <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} officeId={form.officeId ?? null} />}
 
       {/* Only shown when there is one: a line the conversion could not read. */}
       {form.schedule ? (

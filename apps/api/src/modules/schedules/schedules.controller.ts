@@ -6,7 +6,7 @@ import type {
   ScheduleDto,
 } from '@edu/contracts';
 import { AuditLog } from '../../common/audit/audit.decorator';
-import { Permission } from '../../common/decorators/access.decorator';
+import { CentreOnly, Permission } from '../../common/decorators/access.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ClockService } from '../../common/services/clock.service';
 import { IsoDatePipe } from '../../common/validators/iso-date.pipe';
@@ -37,13 +37,15 @@ const describeSchedule = (verb: string) => (s: ScheduleDto) => ({
 });
 
 /**
- * A group's schedules and its lessons.
+ * A group's schedules and its lessons, at a course centre. A private school's
+ * groups keep a plain weekly list instead, edited with the group.
  *
  * History lines hang off the group (`entityType: 'course'`), so all of this
  * appears on the group's activity tab. Every route goes through
  * `GroupAccessService` first, which is what limits a teacher account to its own
  * groups: another group answers *not found*.
  */
+@CentreOnly()
 @Controller('courses/:courseId')
 export class SchedulesController {
   constructor(
@@ -228,6 +230,7 @@ export class SchedulesController {
 }
 
 /** A teacher's own day, and the groups it belongs to. */
+@CentreOnly()
 @Controller('my-lessons')
 export class MyLessonsController {
   constructor(

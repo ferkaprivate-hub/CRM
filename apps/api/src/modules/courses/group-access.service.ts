@@ -8,7 +8,7 @@ import { Course, CourseLesson, CourseSchedule, Teacher } from '../../database/en
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 
 /**
- * Which groups a person may reach.
+ * Which groups a person may reach, at a course centre.
  *
  * A teacher account works only with the groups it teaches, whatever menus its
  * role opens, and someone else's group answers *not found* rather than
@@ -49,9 +49,13 @@ export class GroupAccessService {
     return [...new Set([...named.map((c) => c.id), ...scheduled.map((s) => s.courseId), ...given.map((l) => l.courseId)])];
   }
 
-  /** The groups a teacher account is limited to; null for every other account. */
+  /**
+   * The groups a centre's teacher account is limited to; null for every other
+   * account. At a private school a teacher's limits are their classes and subjects
+   * (`SchoolAccessService`), and groups follow the role like any other menu.
+   */
   async ownGroupIds(): Promise<string[] | null> {
-    if (this.tenant.role !== 'teacher') return null;
+    if (this.tenant.role !== 'teacher' || this.tenant.orgType === 'private_school') return null;
     const teacher = await this.currentTeacher();
     return teacher ? this.groupsOf(teacher.id) : [];
   }

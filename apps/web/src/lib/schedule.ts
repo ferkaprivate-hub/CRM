@@ -79,8 +79,6 @@ export function clashText(t: Dictionary, conflict: ScheduleConflictDto): string 
       return t.schedules.clash.teacher(date, conflict.startTime, conflict.teacherName ?? '', other);
     case 'room':
       return t.schedules.clash.room(date, conflict.startTime, conflict.roomName ?? '', other);
-    case 'class':
-      return t.schedules.clash.class(date, conflict.startTime, conflict.teacherName ?? '', other);
     default:
       return t.schedules.clash.group(date, conflict.startTime);
   }

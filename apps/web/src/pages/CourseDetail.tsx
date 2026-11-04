@@ -9,7 +9,9 @@ import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, 
 import { CameraView } from '@/components/CameraView';
 import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
 import { ScheduleManager, type ManagerIntent } from '@/components/schedule/ScheduleManager';
+import { useAuth } from '@/lib/auth';
 import { dotClass, roomsOf, scheduleTitle } from '@/lib/schedule';
+import { scheduleSummary } from '@/lib/sessions';
 import { useSchedules } from '@/queries/schedules';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { buildPaymentTimeline } from '@/lib/paymentTimeline';
@@ -47,7 +49,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // Watching a classroom is the Cameras menu's; nobody else asks.
   const { data: live } = useCameraLive(can('cameras.view'));
 
-  const { data: scheduleData } = useSchedules(courseId);
+  // A private school's groups keep a plain weekly list: no schedules, no calendar.
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
+  const { data: scheduleData } = useSchedules(courseId, !isSchool);
   const [manager, setManager] = useState<ManagerIntent | null>(null);
 
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -214,8 +219,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         <ArrowLeft size={16} /> {t.groupDetail.back}
       </button>
 
-      {/* Group card, with the calendar on its right. It drops underneath on narrow screens. */}
-      <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(24rem,1fr)]">
+      {/* Group card, with a centre's calendar on its right. It drops underneath on narrow screens. */}
+      <div className={isSchool ? 'mb-6' : 'mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(24rem,1fr)]'}>
       <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -255,14 +260,25 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
-          {scheduleLines.length === 0 && <InfoItem label={t.common.teacher} value={course.teacherName} />}
-          {scheduleLines.length === 0 && <InfoItem label={t.common.subject} value={course.subject} />}
-          {scheduleLines.length === 0 && <InfoItem label={t.groupDetail.schedule} value={course.schedule} />}
-          <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
-          <InfoItem label={t.common.office} value={course.officeName ?? null} />
-          <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.schedules.noEnd}` : null} />
-        </div>
+        {isSchool ? (
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <InfoItem label={t.common.teacher} value={course.teacherName} />
+            <InfoItem label={t.common.subject} value={course.subject} />
+            <InfoItem label={t.groupDetail.schedule} value={scheduleSummary(t, course.sessions ?? []).join(' · ') || course.schedule} />
+            <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
+            <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
+            <InfoItem label={t.common.office} value={course.officeName ?? null} />
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {scheduleLines.length === 0 && <InfoItem label={t.common.teacher} value={course.teacherName} />}
+            {scheduleLines.length === 0 && <InfoItem label={t.common.subject} value={course.subject} />}
+            {scheduleLines.length === 0 && <InfoItem label={t.groupDetail.schedule} value={course.schedule} />}
+            <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
+            <InfoItem label={t.common.office} value={course.officeName ?? null} />
+            <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.schedules.noEnd}` : null} />
+          </div>
+        )}
 
         {scheduleLines.length > 0 && (
           <div className="mt-5">
@@ -316,12 +332,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         </div>
         </div>
       </div>
-      <AttendanceCalendar
-        courseId={course.id}
-        onManage={() => setManager({ kind: 'list' })}
-        onAdd={() => setManager({ kind: 'add' })}
-        onMoveLesson={(lesson) => setManager({ kind: 'move', lesson })}
-      />
+      {!isSchool && (
+        <AttendanceCalendar
+          courseId={course.id}
+          onManage={() => setManager({ kind: 'list' })}
+          onAdd={() => setManager({ kind: 'add' })}
+          onMoveLesson={(lesson) => setManager({ kind: 'move', lesson })}
+        />
+      )}
       </div>
 
       {manager && <ScheduleManager course={course} intent={manager} onClose={() => setManager(null)} />}

@@ -1,26 +1,45 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 import type { CameraTestResultDto, CameraLiveDto, LiveRoomDto, RoomOccupancyDto, Weekday } from '@edu/contracts';
 import { currentTime, currentWeekday } from '@edu/core';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Room } from '../../database/entities';
+import { CourseSession, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { LessonCalendarService, type Occurrence } from '../schedules/lesson-calendar.service';
+import { hhmm } from '../schedules/lesson-dates';
 import { CameraGatewayService } from './camera-gateway.service';
 import { RoomsService } from './rooms.service';
+
+/** Who is in a room, and when. */
+type RoomUse = Pick<Occurrence, 'courseId' | 'courseName' | 'teacherName' | 'startTime' | 'endTime' | 'roomId'>;
+
+function weeklyUse(s: CourseSession): RoomUse {
+  const teacher = s.course?.teacher;
+  return {
+    courseId: s.courseId,
+    courseName: s.course?.name ?? '',
+    teacherName: teacher ? `${teacher.firstName} ${teacher.lastName}`.trim() : null,
+    startTime: hhmm(s.startTime),
+    endTime: hhmm(s.endTime),
+    roomId: s.roomId,
+  };
+}
 
 /**
  * What is happening in each room, and the picture from it.
  *
  * Nothing here is stored. "Which lesson is live" is a question about the
  * current minute, and the answer would be stale before it finished being
- * written — so it is derived on every request from today's real lessons, using
- * the organization's own clock rather than the viewer's. A lesson moved to
- * another date, hour or room shows there.
+ * written — so it is derived on every request, using the organization's own
+ * clock rather than the viewer's. At a course centre that means today's real
+ * lessons, so a lesson moved to another date, hour or room shows there. At a
+ * private school it means the weekly lists on its groups, which have no dates.
  */
 @Injectable()
 export class CamerasService {
   private readonly rooms: TenantRepository<Room>;
+  private readonly sessions: TenantRepository<CourseSession>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -30,6 +49,7 @@ export class CamerasService {
     private readonly calendar: LessonCalendarService,
   ) {
     this.rooms = repos.forEntity(Room);
+    this.sessions = repos.forEntity(CourseSession);
   }
 
   async live(): Promise<CameraLiveDto> {
@@ -37,12 +57,17 @@ export class CamerasService {
     const weekday = currentWeekday(this.clock.timeZone) as Weekday;
 
     const date = this.clock.today();
-    const [rooms, { lessons: today }] = await Promise.all([
+    const [rooms, { lessons }, weekly] = await Promise.all([
       this.rooms.find({ where: { isActive: true }, relations: { office: true }, order: { name: 'ASC' } }),
       this.calendar.between(date, date),
+      this.sessions.find({
+        where: { dayOfWeek: weekday, scheduleId: IsNull() },
+        relations: { course: { teacher: true } },
+      }),
     ]);
+    const today: RoomUse[] = [...lessons, ...weekly.map(weeklyUse)].sort((a, b) => a.startTime.localeCompare(b.startTime));
 
-    const byRoom = new Map<string, Occurrence[]>();
+    const byRoom = new Map<string, RoomUse[]>();
     for (const s of today) {
       if (!s.roomId) continue;
       byRoom.set(s.roomId, [...(byRoom.get(s.roomId) ?? []), s]);
@@ -67,7 +92,7 @@ export class CamerasService {
     return { time, weekday, gatewayConfigured: this.gateway.configured, rooms: list };
   }
 
-  private occupancy(s: Occurrence): RoomOccupancyDto {
+  private occupancy(s: RoomUse): RoomOccupancyDto {
     return {
       courseId: s.courseId,
       courseName: s.courseName,

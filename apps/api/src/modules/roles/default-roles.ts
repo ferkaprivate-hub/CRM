@@ -1,4 +1,4 @@
-import { ALL_ORG_PERMISSIONS, SCHOOL_MENUS, type OrgType } from '@edu/contracts';
+import { ALL_ORG_PERMISSIONS, CENTRE_ONLY_PERMISSIONS, SCHOOL_MENUS, type OrgType } from '@edu/contracts';
 
 /**
  * The roles a new organization starts with, matching what the Roles migration
@@ -13,7 +13,7 @@ const TASK_BOSS = ['tasks.create', 'tasks.update', 'tasks.delete', 'tasks.viewAl
 const CENTRE_TEACHER = ['myLessons.view', 'myLessons.attendance'];
 
 const SCHOOL_TEACHER = [
-  ...CENTRE_TEACHER,
+  'myLessons.view',
   'journal.view', 'journal.update',
   'grades.view', 'grades.create', 'grades.update', 'grades.delete', 'grades.finals',
 ];
@@ -24,7 +24,8 @@ export function defaultRoles(type: OrgType): { name: string; code: string; permi
   const full: string[] = ALL_ORG_PERMISSIONS.filter((p) => {
     const menu = p.split('.')[0];
     if (menu === 'myLessons') return false;
-    return isSchool || !(SCHOOL_MENUS as readonly string[]).includes(menu);
+    if (isSchool) return !(CENTRE_ONLY_PERMISSIONS as readonly string[]).includes(p);
+    return !(SCHOOL_MENUS as readonly string[]).includes(menu);
   });
   return [
     { name: 'Full access', code: 'full_access', permissions: full },

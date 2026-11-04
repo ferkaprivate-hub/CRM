@@ -3,11 +3,10 @@ import type { DateOnly, ScheduleConflictDto } from '@edu/contracts';
 import { msg } from '../../common/i18n';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
-import { AcademicYear, Course, Lesson, Room, Teacher } from '../../database/entities';
-import { addDays, isoWeekday } from '../school/school.dates';
-import { className } from '../school/school.serializers';
+import { Course, Room, Teacher } from '../../database/entities';
+import { addDays } from '../school/school.dates';
 import { LessonCalendarService, type Occurrence } from './lesson-calendar.service';
-import { OPEN_ENDED_DAYS, dottedDate, effectiveRange, hhmm, slotDates, timesOverlap } from './lesson-dates';
+import { OPEN_ENDED_DAYS, dottedDate, effectiveRange, slotDates, timesOverlap } from './lesson-dates';
 
 /** A lesson somebody wants to create or put somewhere. */
 export interface Candidate {
@@ -33,8 +32,7 @@ const MAX_CONFLICTS = 5;
  * Whether a lesson can go where somebody wants to put it.
  *
  * A teacher or a room is never in two groups at once, and a group never has two
- * lessons at once. In a private school a teacher's class timetable counts too,
- * since they cannot be in 7-A and in a group at the same hour.
+ * lessons at once.
  *
  * There is one check for every path that writes a lesson — add, edit, move and
  * change — and it runs under `lock()`, so two people saving at the same moment
@@ -45,8 +43,6 @@ const MAX_CONFLICTS = 5;
 export class ScheduleClashService {
   private readonly rooms: TenantRepository<Room>;
   private readonly teachers: TenantRepository<Teacher>;
-  private readonly timetable: TenantRepository<Lesson>;
-  private readonly years: TenantRepository<AcademicYear>;
   private readonly courses: TenantRepository<Course>;
 
   constructor(
@@ -56,8 +52,6 @@ export class ScheduleClashService {
   ) {
     this.rooms = repos.forEntity(Room);
     this.teachers = repos.forEntity(Teacher);
-    this.timetable = repos.forEntity(Lesson);
-    this.years = repos.forEntity(AcademicYear);
     this.courses = repos.forEntity(Course);
   }
 
@@ -165,68 +159,7 @@ export class ScheduleClashService {
       }
     }
 
-    await this.addTimetableClashes(candidates, teacherIds, teacherName, report);
     return found.sort((a, b) => a.date.localeCompare(b.date));
-  }
-
-  /** A school teacher's class timetable, which repeats weekly inside its academic year. */
-  private async addTimetableClashes(
-    candidates: Candidate[],
-    teacherIds: string[],
-    teacherName: Map<string, string>,
-    report: (conflict: ScheduleConflictDto) => void,
-  ): Promise<void> {
-    if (teacherIds.length === 0 || this.tenant.orgType !== 'private_school') return;
-
-    const entries = await this.timetable.find({
-      where: teacherIds.map((teacherId) => ({ teacherId })),
-      relations: { timeSlot: true, schoolClass: true },
-    });
-    if (entries.length === 0) return;
-    const years = new Map((await this.years.find()).map((y) => [y.id, y]));
-
-    for (const candidate of candidates) {
-      const weekday = isoWeekday(candidate.date);
-      for (const entry of entries) {
-        if (entry.teacherId !== candidate.teacherId || entry.dayOfWeek !== weekday) continue;
-        const year = years.get(entry.academicYearId);
-        if (!year || candidate.date < year.startDate || candidate.date > year.endDate) continue;
-        const slot = { startTime: hhmm(entry.timeSlot.startTime), endTime: hhmm(entry.timeSlot.endTime) };
-        if (!timesOverlap(candidate, slot)) continue;
-        report({
-          kind: 'class',
-          date: candidate.date,
-          startTime: candidate.startTime,
-          endTime: candidate.endTime,
-          otherName: className(entry.schoolClass),
-          teacherName: entry.teacherId ? (teacherName.get(entry.teacherId) ?? null) : null,
-          roomName: null,
-        });
-      }
-    }
-  }
-
-  /**
-   * The other direction: a class timetable cell must not land on a teacher's
-   * group lesson. Checked from today on, since the timetable only says what
-   * happens from now.
-   */
-  async refuseIfTeacherBusy(
-    teacherId: string,
-    dayOfWeek: number,
-    time: { startTime: string; endTime: string },
-    from: DateOnly,
-    to: DateOnly,
-  ): Promise<void> {
-    const candidates = slotDates(dayOfWeek, from, to).map((date) => ({
-      date,
-      startTime: hhmm(time.startTime),
-      endTime: hhmm(time.endTime),
-      teacherId,
-      roomId: null,
-    }));
-    const found = await this.conflicts('', candidates, () => false);
-    this.refuse(found.filter((conflict) => conflict.kind === 'teacher'));
   }
 
   /** Refuse with the first clash, in the caller's language. */
