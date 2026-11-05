@@ -365,6 +365,16 @@ school a group's `course_sessions` have `schedule_id` null, are saved whole with
 check or attendance; a teacher's timetable never considers them. Lessons and attendance
 belong to the timetable and journal above.
 
+**A week of lessons on a group's page and a student's** (`SchoolWeekService`). A group is
+what parents pay through and a timetable belongs to a class, so `classes.course_id` says
+which group a class is in; it is chosen in the timetable screen, and one group can hold
+several classes (7-A and 7-B). The week comes from the journal's own `lessonsBetween`, so
+it cannot disagree with the journal, and it stores nothing. On a group's page a lesson opens
+its journal page where `canOpen` says so, which is the server asking the same rules the
+lesson page will. On a student's it carries their marks, and each spell in a class counts
+only for its own dates. A mark added from the Grades screen names no lesson, so it sits on
+that subject's lesson that day, or under the table if there is none: it is never dropped.
+
 Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
 created from the Teachers page, in both kinds of organization. They never appear on Staff. `overallResult()` is the Uzbek
 convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and

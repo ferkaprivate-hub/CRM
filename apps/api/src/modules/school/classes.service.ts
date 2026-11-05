@@ -9,6 +9,7 @@ import { msg } from '../../common/i18n';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import {
   ClassSubjectAssignment,
+  Course,
   CurriculumItem,
   Lesson,
   SchoolClass,
@@ -52,6 +53,7 @@ export class ClassesService {
   private readonly assignments: TenantRepository<ClassSubjectAssignment>;
   private readonly curriculum: TenantRepository<CurriculumItem>;
   private readonly lessons: TenantRepository<Lesson>;
+  private readonly courses: TenantRepository<Course>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -64,12 +66,13 @@ export class ClassesService {
     this.assignments = repos.forEntity(ClassSubjectAssignment);
     this.curriculum = repos.forEntity(CurriculumItem);
     this.lessons = repos.forEntity(Lesson);
+    this.courses = repos.forEntity(Course);
   }
 
   async requireClass(id: string): Promise<SchoolClass> {
     const found = await this.classes.findOne({
       where: { id },
-      relations: { academicYear: true, classTeacher: true },
+      relations: { academicYear: true, classTeacher: true, course: true },
     });
     if (!found) throw new NotFoundException(msg('notFound.schoolClass'));
     return found;
@@ -98,6 +101,8 @@ export class ClassesService {
       name: className(c),
       classTeacherId: c.classTeacherId,
       classTeacherName: teacherName(c.classTeacher),
+      courseId: c.courseId,
+      courseName: c.course?.name ?? null,
       studentCount,
       createdAt: c.createdAt instanceof Date ? c.createdAt.toISOString() : String(c.createdAt),
     };
@@ -109,7 +114,7 @@ export class ClassesService {
         ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}),
         ...(query.gradeLevel ? { gradeLevel: query.gradeLevel } : {}),
       },
-      relations: { academicYear: true, classTeacher: true },
+      relations: { academicYear: true, classTeacher: true, course: true },
       order: { gradeLevel: 'ASC', section: 'ASC' },
     });
     const term = query.search?.trim().toLowerCase();
@@ -122,6 +127,16 @@ export class ClassesService {
       : rows;
     const counts = await this.openCounts(filtered.map((c) => c.id));
     return filtered.map((c) => this.toDto(c, counts.get(c.id) ?? 0));
+  }
+
+  /** Say which group a class belongs to, or none. */
+  async setGroup(id: string, courseId: string | null): Promise<SchoolClassDto> {
+    await this.requireClass(id);
+    if (courseId && !(await this.courses.findOneById(courseId))) {
+      throw new NotFoundException(msg('notFound.group'));
+    }
+    await this.classes.update(id, { courseId });
+    return this.findOne(id);
   }
 
   async findOne(id: string): Promise<SchoolClassDto> {

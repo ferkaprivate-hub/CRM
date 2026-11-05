@@ -152,6 +152,10 @@ export const qk = {
     gradeReport: (filters: Record<string, unknown>) => ['school', 'gradeReport', filters] as const,
     studentAttendance: (studentId: string, filters: Record<string, unknown>) =>
       ['school', 'studentAttendance', studentId, filters] as const,
+    groupWeek: (courseId: string, filters: Record<string, unknown>) =>
+      ['school', 'groupWeek', courseId, filters] as const,
+    studentWeek: (studentId: string, filters: Record<string, unknown>) =>
+      ['school', 'studentWeek', studentId, filters] as const,
     transcripts: (studentId: string) => ['school', 'transcripts', studentId] as const,
     transcript: (id: string) => ['school', 'transcript', id] as const,
   },

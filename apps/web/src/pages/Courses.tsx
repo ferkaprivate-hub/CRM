@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import type { CourseSessionInput } from '@edu/contracts';
 import { coursesApi } from '@/api/resources';
 import { useCourses, useEnrollments, useOffices, useRefresh, useRooms, useSettings, useTeachers } from '@/queries/hooks';
@@ -67,6 +68,12 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [officeFilter, setOfficeFilter] = useState<string>('all');
+  const navigate = useNavigate();
+  const { id: routeId } = useParams<{ id: string }>();
+
+  useEffect(() => {
+    if (routeId) setDetailId(routeId);
+  }, [routeId]);
 
   useEffect(() => {
     if (initialDetailId) {
@@ -246,7 +253,11 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       <>
         <CourseDetail
           courseId={detailId}
-          onBack={() => { setDetailId(null); void refresh(); }}
+          onBack={() => {
+            setDetailId(null);
+            if (routeId) navigate('/groups');
+            void refresh();
+          }}
           onEdit={(c) => openEdit(c)}
         />
         {editModal}

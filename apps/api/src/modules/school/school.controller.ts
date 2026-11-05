@@ -58,6 +58,7 @@ import {
   UpdateSubjectDto,
   UpdateTimeSlotDto,
   YearJournalQueryDto,
+  SetClassGroupDto,
 } from './dto/school.dto';
 import { GradesService } from './grades.service';
 import { LessonSessionsService } from './lesson-sessions.service';
@@ -253,6 +254,13 @@ export class SchoolClassesController {
   @Permission('classes.update')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSchoolClassDto) {
     return this.classes.update(id, dto);
+  }
+
+  // In the timetable screen, so the timetable's editors can do it too.
+  @Put('classes/:id/group')
+  @Permission('schedule.update', 'classes.update')
+  setGroup(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetClassGroupDto) {
+    return this.classes.setGroup(id, dto.courseId ?? null);
   }
 
   @Delete('classes/:id')

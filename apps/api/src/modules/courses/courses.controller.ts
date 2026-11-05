@@ -18,7 +18,7 @@ export class CoursesController {
   constructor(private readonly service: CoursesService) {}
 
   @Get()
-  @Permission('groups.view', 'students.view', 'payments.view', 'debtors.view', 'cameras.view')
+  @Permission('groups.view', 'students.view', 'payments.view', 'debtors.view', 'cameras.view', 'schedule.view')
   async list(@Query() query: PaginationQueryDto) {
     return mapPage(await this.service.list(query), toCourseDto);
   }

@@ -177,8 +177,31 @@ export class LessonSessionsService {
 
     // A teacher sees their own lessons whatever they ask for.
     const self = await this.access.currentTeacher();
-    const teacherId = self ? self.id : q.teacherId;
+    const rows = await this.lessonsBetween({ ...q, teacherId: self ? self.id : q.teacherId });
 
+    const today = this.today();
+    const filtered = rows.filter((r) => {
+      if (q.state === 'pending') return r.date <= today && r.status !== 'cancelled' && !r.attendanceDone;
+      if (q.state === 'done') return r.attendanceDone;
+      return true;
+    });
+    return filtered.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (a.lessonNumber ?? 99) - (b.lessonNumber ?? 99) ||
+        a.className.localeCompare(b.className),
+    );
+  }
+
+  /** What the journal lists, with no limit to who is asking and in no special order. */
+  async lessonsBetween(q: {
+    from: string;
+    to: string;
+    classId?: string;
+    subjectId?: string;
+    teacherId?: string;
+  }): Promise<LessonSessionDto[]> {
+    const { teacherId } = q;
     const [lessons, saved, years, periods] = await Promise.all([
       this.lessons.find({
         where: {
@@ -238,18 +261,7 @@ export class LessonSessionsService {
         rows.push(this.toDto(s, counts, members, today));
       }
     }
-
-    const filtered = rows.filter((r) => {
-      if (q.state === 'pending') return r.date <= today && r.status !== 'cancelled' && !r.attendanceDone;
-      if (q.state === 'done') return r.attendanceDone;
-      return true;
-    });
-    return filtered.sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        (a.lessonNumber ?? 99) - (b.lessonNumber ?? 99) ||
-        a.className.localeCompare(b.className),
-    );
+    return rows;
   }
 
   /** Attendance tallies and mark counts for a set of sessions, in two queries. */

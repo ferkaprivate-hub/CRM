@@ -90,6 +90,21 @@ export const useStudentAcademic = (studentId: string | undefined, enabled = true
     enabled: enabled && Boolean(studentId),
   });
 
+/** Stepping through the weeks keeps the last one on screen until the next arrives. */
+export const useGroupWeek = (courseId: string, params: { date: string | null; classId: string | null }) =>
+  useQuery({
+    queryKey: qk.school.groupWeek(courseId, params),
+    queryFn: () => schoolApi.groupWeek(courseId, { date: params.date ?? undefined, classId: params.classId ?? undefined }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useStudentWeek = (studentId: string, params: { date: string | null }) =>
+  useQuery({
+    queryKey: qk.school.studentWeek(studentId, params),
+    queryFn: () => schoolApi.studentWeek(studentId, { date: params.date ?? undefined }),
+    placeholderData: keepPreviousData,
+  });
+
 export const useTranscripts = (studentId: string | undefined, enabled = true) =>
   useQuery({
     queryKey: qk.school.transcripts(studentId ?? ''),

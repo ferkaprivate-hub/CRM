@@ -1,4 +1,6 @@
 import type {
+  GroupWeekDto,
+  StudentWeekDto,
   AcademicYearDto,
   AddClassStudentsDto,
   AttendanceReportDto,
@@ -92,6 +94,12 @@ export const schoolApi = {
   createClass: (body: CreateSchoolClassDto) => http.post<SchoolClassDto>('/school/classes', body),
   updateClass: (id: string, body: UpdateSchoolClassDto) => http.patch<SchoolClassDto>(`/school/classes/${id}`, body),
   removeClass: (id: string) => http.delete<SchoolClassDto>(`/school/classes/${id}`),
+  setClassGroup: (id: string, courseId: string | null) =>
+    http.put<SchoolClassDto>(`/school/classes/${id}/group`, { courseId }),
+  groupWeek: (courseId: string, params: { date?: string; classId?: string }) =>
+    http.get<GroupWeekDto>(`/school/groups/${courseId}/week${qs(params)}`),
+  studentWeek: (studentId: string, params: { date?: string }) =>
+    http.get<StudentWeekDto>(`/school/students/${studentId}/week${qs(params)}`),
   members: (classId: string) => http.get<ClassMemberDto[]>(`/school/classes/${classId}/students`),
   addStudents: (classId: string, body: AddClassStudentsDto) =>
     http.post<ClassMemberDto[]>(`/school/classes/${classId}/students`, body),

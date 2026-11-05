@@ -148,8 +148,15 @@ export interface SchoolClassDto {
   name: string;
   classTeacherId: string | null;
   classTeacherName: string | null;
+  /** The group this class belongs to, chosen in the timetable screen. */
+  courseId: string | null;
+  courseName: string | null;
   studentCount: number;
   createdAt: Timestamp;
+}
+
+export interface SetClassGroupDto {
+  courseId: string | null;
 }
 
 export interface CreateSchoolClassDto {
@@ -767,4 +774,66 @@ export interface SchoolMonitoringDto {
   teachers: MonitoringRowDto[];
   /** Lessons whose time has passed with no register taken. */
   missing: LessonSessionDto[];
+}
+
+// ── A dated week of lessons ─────────────────────────────────────────────────
+
+/** One mark on a student's week. */
+export interface WeekMarkDto extends LessonTypeRef {
+  id: string;
+  value: number;
+  date: DateOnly;
+  comment: string | null;
+  teacherName: string | null;
+  subjectName: string;
+}
+
+export interface WeekLessonDto extends LessonTypeRef {
+  /** Null until somebody opens the lesson; the timetable already says it exists. */
+  sessionId: string | null;
+  lessonId: string | null;
+  date: DateOnly;
+  classId: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  teacherName: string | null;
+  timeSlotId: string | null;
+  lessonNumber: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  room: string | null;
+  topic: string | null;
+  status: LessonSessionDto['status'];
+  /** Whether this person may go into the lesson from a group's page. */
+  canOpen: boolean;
+  /** This student's marks from it, on a student's week. */
+  marks: WeekMarkDto[];
+}
+
+export interface SchoolWeekDto {
+  today: DateOnly;
+  /** The Monday and Sunday of the week. */
+  from: DateOnly;
+  to: DateOnly;
+  /** How far the arrows go. Null when there is nothing to show at all. */
+  minDate: DateOnly | null;
+  maxDate: DateOnly | null;
+  /** The chorak the week falls in; null during a holiday. */
+  periodName: string | null;
+  days: { date: DateOnly; weekday: Weekday }[];
+  slots: TimeSlotDto[];
+  lessons: WeekLessonDto[];
+}
+
+export interface GroupWeekDto extends SchoolWeekDto {
+  /** The classes connected to this group. */
+  classes: { id: string; name: string }[];
+  /** Which of them this week shows. */
+  classId: string | null;
+}
+
+export interface StudentWeekDto extends SchoolWeekDto {
+  /** Marks from a day with no lesson of that subject, so they have no square. */
+  otherMarks: WeekMarkDto[];
 }

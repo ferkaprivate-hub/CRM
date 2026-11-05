@@ -9,6 +9,7 @@ import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, 
 import { CameraView } from '@/components/CameraView';
 import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
 import { ScheduleManager, type ManagerIntent } from '@/components/schedule/ScheduleManager';
+import { GroupWeek } from '@/components/school/GroupWeek';
 import { useAuth } from '@/lib/auth';
 import { dotClass, roomsOf, scheduleTitle } from '@/lib/schedule';
 import { scheduleSummary } from '@/lib/sessions';
@@ -341,6 +342,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         />
       )}
       </div>
+
+      {isSchool && <GroupWeek courseId={course.id} />}
 
       {manager && <ScheduleManager course={course} intent={manager} onClose={() => setManager(null)} />}
 

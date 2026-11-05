@@ -6,13 +6,14 @@ import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useAuth } from '@/lib/auth';
 import { useStudentAcademic } from '@/queries/school';
+import { StudentCalendarTab } from '@/components/school/StudentWeek';
 import { studentNumber } from '@/lib/school';
 import {
   AcademicHistoryTab,
@@ -52,7 +53,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const refresh = useRefresh(FINANCE_KEYS);
 
   const [tab, setTab] = useState<
-    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'contracts' | 'history' | 'schoolGrades' | 'attendance'
+    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'contracts' | 'history' | 'schoolGrades' | 'attendance' | 'calendar'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -244,6 +245,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             count: academic?.years.length ?? 0,
           },
           {
+            key: 'calendar' as const,
+            label: t.school.week.tab,
+            icon: <CalendarDays size={16} />,
+          },
+          {
             key: 'attendance' as const,
             label: t.school.attendance.tab,
             icon: <UserCheck size={16} />,
@@ -340,24 +346,27 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       </div>
 
       {/* Tabs */}
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
               tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             {item.icon}
             {item.label}
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.count}</span>
+            {item.count !== undefined && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.count}</span>
+            )}
           </button>
         ))}
       </div>
 
       {tab === 'history' && <AcademicHistoryTab studentId={studentId} />}
       {tab === 'schoolGrades' && <SchoolGradesTab studentId={studentId} />}
+      {tab === 'calendar' && <StudentCalendarTab studentId={studentId} />}
       {tab === 'attendance' && <StudentAttendanceTab studentId={studentId} />}
 
       {/* Groups tab */}
