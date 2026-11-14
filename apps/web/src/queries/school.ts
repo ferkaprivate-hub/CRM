@@ -90,6 +90,18 @@ export const useStudentAcademic = (studentId: string | undefined, enabled = true
     enabled: enabled && Boolean(studentId),
   });
 
+/**
+ * What a group's classes are doing now. The server owns the clock, so the page
+ * asks again every minute rather than counting down on the viewer's laptop.
+ */
+export const useGroupNow = (courseId: string, enabled = true) =>
+  useQuery({
+    queryKey: qk.school.groupNow(courseId),
+    queryFn: () => schoolApi.groupNow(courseId),
+    refetchInterval: 60_000,
+    enabled,
+  });
+
 /** Stepping through the weeks keeps the last one on screen until the next arrives. */
 export const useGroupWeek = (courseId: string, params: { date: string | null; classId: string | null }) =>
   useQuery({

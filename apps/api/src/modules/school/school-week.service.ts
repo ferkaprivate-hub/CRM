@@ -2,6 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Between, In, IsNull } from 'typeorm';
 import {
   can,
+  type ClassNowDto,
+  type GroupNowDto,
   type GroupWeekDto,
   type LessonSessionDto,
   type SchoolWeekDto,
@@ -9,6 +11,7 @@ import {
   type WeekLessonDto,
   type WeekMarkDto,
 } from '@edu/contracts';
+import { currentTime } from '@edu/core';
 import { msg } from '../../common/i18n';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
@@ -24,12 +27,18 @@ import {
 } from '../../database/entities';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { LessonSessionsService } from './lesson-sessions.service';
-import { eachDate, isoWeekday, weekOf } from './school.dates';
+import { addDays, eachDate, isoWeekday, weekOf } from './school.dates';
 import { SchoolAccessService } from './school-access.service';
 import { SchoolConfigService } from './school-config.service';
 import { className, lessonTypeRef, teacherName } from './school.serializers';
 
 const clamp = (date: string, min: string, max: string): string => (date < min ? min : date > max ? max : date);
+
+/**
+ * How far ahead "next" looks: past a weekend and a short holiday, not across the
+ * summer, where "no lessons soon" is the true answer.
+ */
+const NEXT_LESSON_DAYS = 21;
 
 function toLesson(row: LessonSessionDto, canOpen: boolean): WeekLessonDto {
   return {
@@ -115,18 +124,10 @@ export class SchoolWeekService {
 
     const year = selected.academicYear;
     const { from, to } = weekOf(clamp(wanted, year.startDate, year.endDate));
-    const [rows, taught] = await Promise.all([
+    const [rows, canOpen] = await Promise.all([
       this.sessions.lessonsBetween({ from, to, classId: selected.id }),
-      this.access.subjectsTaught(selected.id),
+      this.openRule(selected.id, today, who),
     ]);
-
-    // The same rules the lesson page and `open` apply, asked ahead of the click:
-    // nobody opens a lesson that has not happened, opening a new one is a write,
-    // and a teacher account reaches only the subjects it teaches.
-    const canOpen = (row: LessonSessionDto): boolean =>
-      row.date <= today &&
-      (row.id ? can(who.grants, 'journal.view', 'myLessons.view') : can(who.grants, 'journal.update')) &&
-      (taught === null || taught.has(row.subjectId));
 
     const week = await this.build(
       { from, to },
@@ -137,6 +138,71 @@ export class SchoolWeekService {
       rows.map((row) => toLesson(row, canOpen(row))),
     );
     return { ...week, classes, classId: selected.id };
+  }
+
+  /**
+   * What each of the group's classes is doing now, for the line the page shows
+   * while its table is collapsed. Asked separately from the week, because it is
+   * about today whatever week the table shows, and it is asked every minute.
+   */
+  async nowForGroup(courseId: string, who: AuthenticatedPrincipal): Promise<GroupNowDto> {
+    if (!(await this.courses.findOneById(courseId))) throw new NotFoundException(msg('notFound.group'));
+    const today = this.clock.today();
+    const time = currentTime(this.clock.timeZone);
+    const linked = await this.classes.find({
+      where: { courseId },
+      relations: { academicYear: true },
+      order: { gradeLevel: 'ASC', section: 'ASC' },
+    });
+
+    const classes = await Promise.all(
+      SchoolWeekService.classesOn(linked, today).map(async (c): Promise<ClassNowDto> => {
+        const [rows, canOpen] = await Promise.all([
+          this.sessions.lessonsBetween({ from: today, to: addDays(today, NEXT_LESSON_DAYS), classId: c.id }),
+          this.openRule(c.id, today, who),
+        ]);
+        const lessons = rows
+          .filter((row) => row.status !== 'cancelled' && row.startTime && row.endTime)
+          .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime as string).localeCompare(b.startTime as string));
+        const todays = lessons.filter((row) => row.date === today);
+        const current = todays.find((row) => (row.startTime as string) <= time && time < (row.endTime as string));
+        const next = lessons.find((row) => row.date > today || (row.startTime as string) > time);
+        const over = todays.filter((row) => (row.endTime as string) <= time).length;
+
+        let state: ClassNowDto['state'];
+        if (current) state = 'lesson';
+        else if (todays.length === 0) state = 'dayOff';
+        else if (over === 0) state = 'beforeLessons';
+        else if (over === todays.length) state = 'finished';
+        else state = 'break';
+
+        return {
+          classId: c.id,
+          className: className(c),
+          state,
+          current: current ? toLesson(current, canOpen(current)) : null,
+          next: next ? toLesson(next, canOpen(next)) : null,
+        };
+      }),
+    );
+    return { today, time, classes };
+  }
+
+  /**
+   * The same rules the lesson page and `open` apply, asked ahead of the click:
+   * nobody opens a lesson that has not happened, opening a new one is a write,
+   * and a teacher account reaches only the subjects it teaches.
+   */
+  private async openRule(
+    classId: string,
+    today: string,
+    who: AuthenticatedPrincipal,
+  ): Promise<(row: LessonSessionDto) => boolean> {
+    const taught = await this.access.subjectsTaught(classId);
+    return (row) =>
+      row.date <= today &&
+      (row.id ? can(who.grants, 'journal.view', 'myLessons.view') : can(who.grants, 'journal.update')) &&
+      (taught === null || taught.has(row.subjectId));
   }
 
   /** The classes of the year a date falls in; between years, of the newest it has. */

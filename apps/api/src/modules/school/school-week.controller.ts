@@ -14,6 +14,12 @@ import { SchoolWeekService } from './school-week.service';
 export class SchoolWeekController {
   constructor(private readonly weeks: SchoolWeekService) {}
 
+  @Get('groups/:courseId/now')
+  @Permission('groups.view')
+  groupNow(@Param('courseId', ParseUUIDPipe) courseId: string, @CurrentUser() who: AuthenticatedPrincipal) {
+    return this.weeks.nowForGroup(courseId, who);
+  }
+
   @Get('groups/:courseId/week')
   @Permission('groups.view')
   group(

@@ -1,4 +1,5 @@
 import type {
+  GroupNowDto,
   GroupWeekDto,
   StudentWeekDto,
   AcademicYearDto,
@@ -96,6 +97,7 @@ export const schoolApi = {
   removeClass: (id: string) => http.delete<SchoolClassDto>(`/school/classes/${id}`),
   setClassGroup: (id: string, courseId: string | null) =>
     http.put<SchoolClassDto>(`/school/classes/${id}/group`, { courseId }),
+  groupNow: (courseId: string) => http.get<GroupNowDto>(`/school/groups/${courseId}/now`),
   groupWeek: (courseId: string, params: { date?: string; classId?: string }) =>
     http.get<GroupWeekDto>(`/school/groups/${courseId}/week${qs(params)}`),
   studentWeek: (studentId: string, params: { date?: string }) =>

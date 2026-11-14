@@ -380,6 +380,9 @@ its journal page where `canOpen` says so, which is the server asking the same ru
 lesson page will. On a student's it carries their marks, and each spell in a class counts
 only for its own dates. A mark added from the Grades screen names no lesson, so it sits on
 that subject's lesson that day, or under the table if there is none: it is never dropped.
+On a group's page the table starts collapsed (the browser remembers it open) and shows each
+class's lesson now and the next one, from `GET /school/groups/:id/now`: the organization's
+clock, about today whatever week the table shows, and asked again every minute.
 
 Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
 created from the Teachers page, in both kinds of organization. They never appear on Staff. `overallResult()` is the Uzbek

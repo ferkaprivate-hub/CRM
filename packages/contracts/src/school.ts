@@ -833,6 +833,35 @@ export interface GroupWeekDto extends SchoolWeekDto {
   classId: string | null;
 }
 
+/**
+ * Where one class is in its day. A cancelled lesson does not count.
+ * `lesson`: one is running now. `break`: some of today's are over and some are
+ * still to come. `beforeLessons`: today's have not started. `finished`: today's
+ * are over. `dayOff`: none today (a weekend or a holiday).
+ */
+export type ClassNowState = 'lesson' | 'break' | 'beforeLessons' | 'finished' | 'dayOff';
+
+export interface ClassNowDto {
+  classId: string;
+  className: string;
+  state: ClassNowState;
+  current: WeekLessonDto | null;
+  /** The next lesson after now, today or on a later day; null when none is near. */
+  next: WeekLessonDto | null;
+}
+
+/**
+ * What a school group's classes are doing at this minute, by the organization's
+ * clock rather than the viewer's. It is about today whatever week the table
+ * beside it shows, and the page asks again every minute.
+ */
+export interface GroupNowDto {
+  today: DateOnly;
+  /** `HH:MM`. */
+  time: string;
+  classes: ClassNowDto[];
+}
+
 export interface StudentWeekDto extends SchoolWeekDto {
   /** Marks from a day with no lesson of that subject, so they have no square. */
   otherMarks: WeekMarkDto[];
