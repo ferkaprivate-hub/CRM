@@ -71,6 +71,7 @@ export interface RecordPaymentDto {
   notes?: string | null;
 }
 
+/** One unpaid month of one student in one group. */
 export interface DebtorRowDto {
   studentId: string;
   studentName: string;
@@ -78,8 +79,6 @@ export interface DebtorRowDto {
   guardianPhone: string | null;
   courseId: string;
   courseName: string;
-  officeId: string | null;
-  officeName: string | null;
   monthKey: MonthKey;
   status: MonthStatus;
   amount: number;
@@ -88,6 +87,39 @@ export interface DebtorRowDto {
   dueDate: DateOnly | null;
   /** Null when no `payments` row backs this month yet. */
   paymentId: string | null;
+}
+
+/**
+ * How the Debtors page counts.
+ *
+ * `month` (Oylik): what is unpaid for one billing month, the current one
+ * included before its due date. `total` (Jami): every month whose due date has
+ * already passed, added up per student.
+ */
+export type DebtorsMode = 'month' | 'total';
+
+/** A student and their unpaid months: the unit the Debtors page lists and pages by. */
+export interface DebtorStudentDto {
+  studentId: string;
+  studentName: string;
+  studentPhone: string | null;
+  guardianPhone: string | null;
+  /** The sum of `rows[].owed`. */
+  owed: number;
+  /** Oldest month first. */
+  rows: DebtorRowDto[];
+}
+
+export interface DebtorsResponseDto {
+  summary: { students: number; entries: number; totalOwed: number };
+  items: DebtorStudentDto[];
+  page: number;
+  pageSize: number;
+  /** Students, not months. */
+  total: number;
+  totalPages: number;
+  /** True when the expansion hit its cap and the list is incomplete. */
+  truncated: boolean;
 }
 
 export interface DebtorsSummaryDto {

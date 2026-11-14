@@ -1,37 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
-import type { MonthEntry, MonthKey } from '@edu/contracts';
+import type {
+  DebtorRowDto,
+  DebtorStudentDto,
+  DebtorsMode,
+  DebtorsResponseDto,
+  MonthEntry,
+  MonthKey,
+} from '@edu/contracts';
+import { lastDayOfMonth } from '@edu/core';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Student } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
-
-export interface DebtorRow {
-  studentId: string;
-  studentName: string;
-  studentPhone: string | null;
-  guardianPhone: string | null;
-  courseId: string;
-  courseName: string;
-  monthKey: MonthKey;
-  owed: number;
-  amount: number;
-  amountPaid: number;
-  status: MonthEntry['status'];
-  paymentId: string | null;
-  dueDate: string | null;
-}
-
-export interface DebtorsResult {
-  summary: { students: number; entries: number; totalOwed: number };
-  items: DebtorRow[];
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-  /** True when the expansion hit its cap and the list is incomplete. */
-  truncated: boolean;
-}
 
 /** Hard ceiling on expanded rows, so one request cannot blow up the heap. */
 const MAX_EXPANDED_ROWS = 5000;
@@ -49,39 +30,52 @@ export class DebtorsService {
   }
 
   /**
-   * Who owes what.
+   * Who owes what, one student at a time.
    *
    * Unpaid months mostly do not exist as rows — they are computed — so this
    * cannot be a plain paginated SQL query. The mitigation is scope, not
-   * cleverness: by default only the current month is expanded, which is the
-   * view the UI actually shows. `all=true` walks the whole history and is
-   * capped, reporting `truncated` rather than silently returning a short list.
+   * cleverness: `month` expands one billing month, `total` walks the whole
+   * history and is capped, reporting `truncated` rather than silently
+   * returning a short list.
+   *
+   * Pages are students, not months, so one person's months never split across
+   * two pages and the total on their line is the whole of it.
    */
   async find(options: {
+    mode?: DebtorsMode;
     month?: MonthKey;
-    all?: boolean;
+    courseId?: string;
     search?: string;
     page?: number;
     pageSize?: number;
-  }): Promise<DebtorsResult> {
+  }): Promise<DebtorsResponseDto> {
     const page = options.page ?? 1;
     const pageSize = options.pageSize ?? 25;
-    const targetMonth = options.month ?? this.clock.currentMonthKey();
+    const total = options.mode === 'total';
+    const today = this.clock.today();
+    // Oylik bills the chosen month as if it were now, so a month ahead shows
+    // what will be owed then. Jami looks back from the real today.
+    const targetMonth = total
+      ? this.clock.currentMonthKey()
+      : (options.month ?? this.clock.currentMonthKey());
 
-    const timelines = await this.timelines.build({}, targetMonth);
+    const counts = total
+      ? (e: MonthEntry) => (e.dueDate ?? lastDayOfMonth(e.monthKey)) < today
+      : (e: MonthEntry) => e.monthKey === targetMonth;
 
-    const rows: DebtorRow[] = [];
+    const timelines = await this.timelines.build(
+      options.courseId ? { courseId: options.courseId } : {},
+      targetMonth,
+    );
+
+    const rows: DebtorRowDto[] = [];
     let truncated = false;
 
     outer: for (const timeline of timelines) {
-      const entries = options.all
-        ? timeline.entries
-        : timeline.entries.filter((e) => e.monthKey === targetMonth);
-
-      for (const entry of entries) {
+      for (const entry of timeline.entries) {
         // Only genuine arrears: a fully paid month owes nothing, and a future
         // month is not yet due.
-        if (entry.owed <= 0 || entry.status === 'upcoming') continue;
+        if (entry.owed <= 0 || entry.status === 'upcoming' || !counts(entry)) continue;
         if (rows.length >= MAX_EXPANDED_ROWS) {
           truncated = true;
           break outer;
@@ -127,26 +121,45 @@ export class DebtorsService {
         (r) =>
           r.studentName.toLowerCase().includes(term) ||
           r.courseName.toLowerCase().includes(term) ||
-          (r.studentPhone ?? '').includes(term),
+          (r.studentPhone ?? '').includes(term) ||
+          (r.guardianPhone ?? '').includes(term),
       );
     }
 
-    enriched.sort((a, b) => b.owed - a.owed || a.studentName.localeCompare(b.studentName));
-
-    const total = enriched.length;
-    const items = enriched.slice((page - 1) * pageSize, page * pageSize);
+    const byStudent = new Map<string, DebtorStudentDto>();
+    for (const r of enriched) {
+      let s = byStudent.get(r.studentId);
+      if (!s) {
+        s = {
+          studentId: r.studentId,
+          studentName: r.studentName,
+          studentPhone: r.studentPhone,
+          guardianPhone: r.guardianPhone,
+          owed: 0,
+          rows: [],
+        };
+        byStudent.set(r.studentId, s);
+      }
+      s.owed += r.owed;
+      s.rows.push(r);
+    }
+    const list = [...byStudent.values()];
+    for (const s of list) {
+      s.rows.sort((a, b) => a.monthKey.localeCompare(b.monthKey) || a.courseName.localeCompare(b.courseName));
+    }
+    list.sort((a, b) => b.owed - a.owed || a.studentName.localeCompare(b.studentName));
 
     return {
       summary: {
-        students: new Set(enriched.map((r) => r.studentId)).size,
-        entries: total,
+        students: list.length,
+        entries: enriched.length,
         totalOwed: enriched.reduce((sum, r) => sum + r.owed, 0),
       },
-      items,
+      items: list.slice((page - 1) * pageSize, page * pageSize),
       page,
       pageSize,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      total: list.length,
+      totalPages: Math.max(1, Math.ceil(list.length / pageSize)),
       truncated,
     };
   }

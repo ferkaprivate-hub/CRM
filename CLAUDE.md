@@ -118,6 +118,10 @@ which rolls back a day east of UTC — every due date was one day early.
   concurrent calls silently discard each other's money while returning 201.
 - `payment_method` is validated against the org's `settings.paymentMethods`, not a DB
   CHECK — the vocabulary is per-organization data.
+- Debtors counts two ways (the owner's decision): **Oylik** is one billing month, the
+  current one included before it is due; **Jami** is only months whose due date has
+  passed, summed per student. `GET /debtors` pages by student, never by month, so a
+  person's total is never split across pages.
 
 ## Seeds and verification
 

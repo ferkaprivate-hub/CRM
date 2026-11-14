@@ -5,7 +5,8 @@ import type {
   ContractOptionDto,
   ContractTemplateDto,
   CourseDto,
-  DebtorRowDto,
+  DebtorsMode,
+  DebtorsResponseDto,
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
@@ -246,16 +247,6 @@ export interface AdminOrganizationRow extends OrganizationDto {
   courseCount: number;
 }
 
-export interface DebtorsResponse {
-  summary: { students: number; entries: number; totalOwed: number };
-  items: DebtorRowDto[];
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-  truncated: boolean;
-}
-
 export const financeApi = {
   /**
    * The endpoint that replaced the client's insert-vs-update branching. The
@@ -279,12 +270,13 @@ export const financeApi = {
     http.get<EnrollmentTimelineDto[]>(`/payments/timeline${qs(params)}`),
 
   debtors: (params: {
+    mode?: DebtorsMode;
     month?: string;
-    all?: boolean;
+    courseId?: string;
     search?: string;
     page?: number;
     pageSize?: number;
-  } = {}) => http.get<DebtorsResponse>(`/debtors${qs(params)}`),
+  } = {}) => http.get<DebtorsResponseDto>(`/debtors${qs(params)}`),
 
   dashboard: (officeId?: string) =>
     http.get<DashboardSummary>(`/dashboard/summary${qs({ officeId })}`),

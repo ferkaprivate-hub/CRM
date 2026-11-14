@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Calendar,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
@@ -10,7 +9,7 @@ import {
   TrendingDown,
   Wallet,
 } from 'lucide-react';
-import type { DebtorRowDto } from '@edu/contracts';
+import type { DebtorRowDto, DebtorStudentDto, DebtorsMode } from '@edu/contracts';
 import { addMonths, currentMonthKey } from '@edu/core';
 import { formatCurrency, formatDate, formatMonth } from '@/lib/format';
 import {
@@ -24,7 +23,13 @@ import {
   Select,
 } from '@/components/ui';
 import { ApiError } from '@/api/http';
-import { useDebouncedValue, useDebtors, useRecordPayment, useSettings } from '@/queries/hooks';
+import {
+  useCourses,
+  useDebouncedValue,
+  useDebtors,
+  useRecordPayment,
+  useSettings,
+} from '@/queries/hooks';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { useCan } from '@/lib/permissions';
@@ -41,14 +46,20 @@ import { useCan } from '@/lib/permissions';
  * `POST /payments/record` decides insert-vs-update itself — which also means a
  * discounted month materialises at the discounted figure rather than whatever
  * the client happened to compute.
+ *
+ * Two ways to count, both worked out by the server: Oylik is one billing month
+ * (the current one included before it is due), Jami is every month already
+ * past its due date, one line per student that opens to show the months.
  */
 export function Debtors() {
   const can = useCan();
   const { t } = useI18n();
+  const [mode, setMode] = useState<DebtorsMode>('month');
   const [monthKey, setMonthKey] = useState(() => currentMonthKey('Asia/Tashkent'));
-  const [showAllMonths, setShowAllMonths] = useState(false);
+  const [courseId, setCourseId] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(() => new Set());
   const debouncedSearch = useDebouncedValue(search, 300);
 
   const [payTarget, setPayTarget] = useState<DebtorRowDto | null>(null);
@@ -57,22 +68,44 @@ export function Debtors() {
   const [payError, setPayError] = useState<string | null>(null);
 
   const { data: settings } = useSettings();
+  const { data: courseData } = useCourses({ pageSize: 100 });
   const { data, isLoading } = useDebtors({
-    month: monthKey,
-    all: showAllMonths,
+    mode,
+    month: mode === 'month' ? monthKey : undefined,
+    courseId: courseId || undefined,
     search: debouncedSearch || undefined,
     page,
     pageSize: 50,
   });
   const recordPayment = useRecordPayment();
 
-  const rows = data?.items ?? [];
+  // Ended groups stay in the list: their students can still owe for them.
+  const groups = useMemo(
+    () => [...(courseData?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [courseData],
+  );
+
+  const students = data?.items ?? [];
   const summary = data?.summary ?? { students: 0, entries: 0, totalOwed: 0 };
+  const canPay = can('payments.create');
 
   const shiftMonth = (delta: number) => {
     setMonthKey((key) => addMonths(key, delta));
     setPage(1);
   };
+
+  const changeMode = (next: DebtorsMode) => {
+    setMode(next);
+    setPage(1);
+  };
+
+  const toggleOpen = (studentId: string) =>
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(studentId)) next.delete(studentId);
+      else next.add(studentId);
+      return next;
+    });
 
   const openPay = (row: DebtorRowDto) => {
     setPayTarget(row);
@@ -99,13 +132,17 @@ export function Debtors() {
     }
   };
 
-  // Group by student so one person's several unpaid months read as one block.
-  const byStudent = new Map<string, DebtorRowDto[]>();
-  for (const row of rows) {
-    const list = byStudent.get(row.studentId);
-    if (list) list.push(row);
-    else byStudent.set(row.studentId, [row]);
-  }
+  const monthRow = (row: DebtorRowDto, className = '') => (
+    <MonthRow
+      key={`${row.courseId}:${row.monthKey}`}
+      row={row}
+      className={className}
+      canPay={canPay}
+      busy={recordPayment.isPending}
+      onRecord={() => openPay(row)}
+      onMarkPaid={() => void submitPayment(row, row.owed, payMethod || 'cash')}
+    />
+  );
 
   return (
     <div>
@@ -136,43 +173,6 @@ export function Debtors() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white">
-          <button
-            onClick={() => shiftMonth(-1)}
-            disabled={showAllMonths}
-            className="p-2 text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
-            aria-label={t.debtors.previousMonth}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <span className="min-w-[9rem] text-center text-sm font-medium text-slate-900">
-            {showAllMonths ? t.debtors.allMonths : formatMonth(monthKey)}
-          </span>
-          <button
-            onClick={() => shiftMonth(1)}
-            disabled={showAllMonths}
-            className="p-2 text-slate-500 transition hover:text-slate-900 disabled:opacity-40"
-            aria-label={t.debtors.nextMonth}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-
-        <button
-          onClick={() => {
-            setShowAllMonths((v) => !v);
-            setPage(1);
-          }}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
-            showAllMonths
-              ? 'border-sky-300 bg-sky-50 text-sky-700'
-              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          <Calendar size={16} />
-          {showAllMonths ? t.debtors.showingEvery : t.debtors.showEvery}
-        </button>
-
         <div className="relative min-w-[14rem] flex-1">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -185,7 +185,68 @@ export function Debtors() {
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
+
+        <select
+          value={courseId}
+          onChange={(e) => {
+            setCourseId(e.target.value);
+            setPage(1);
+          }}
+          aria-label={t.common.group}
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 sm:w-56"
+        >
+          <option value="">{t.debtors.allGroups}</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+
+        <div
+          role="group"
+          aria-label={t.debtors.countBy}
+          className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-white p-0.5"
+        >
+          {(['month', 'total'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => changeMode(m)}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                mode === m ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {m === 'month' ? t.debtors.modeMonth : t.debtors.modeTotal}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'month' && (
+          <div className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white">
+            <button
+              onClick={() => shiftMonth(-1)}
+              className="p-2 text-slate-500 transition hover:text-slate-900"
+              aria-label={t.debtors.previousMonth}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <span className="min-w-[9rem] text-center text-sm font-medium text-slate-900">
+              {formatMonth(monthKey)}
+            </span>
+            <button
+              onClick={() => shiftMonth(1)}
+              className="p-2 text-slate-500 transition hover:text-slate-900"
+              aria-label={t.debtors.nextMonth}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
       </div>
+
+      {mode === 'total' && <p className="-mt-1 mb-4 text-sm text-slate-500">{t.debtors.totalHint}</p>}
 
       {/* The server caps how far it will expand rather than silently returning
           a short list, so say so when it happens. */}
@@ -197,84 +258,75 @@ export function Debtors() {
 
       {isLoading ? (
         <Spinner />
-      ) : rows.length === 0 ? (
+      ) : students.length === 0 ? (
         <EmptyState
           icon={<CheckCircle size={40} />}
           title={t.debtors.emptyTitle}
           description={
-            showAllMonths
-              ? t.debtors.emptyAll
+            mode === 'total'
+              ? t.debtors.emptyTotal
               : t.debtors.emptyMonth(formatMonth(monthKey))
           }
         />
-      ) : (
-        <div className="space-y-4">
-          {[...byStudent.entries()].map(([studentId, studentRows]) => {
-            const first = studentRows[0];
-            const owed = studentRows.reduce((sum, r) => sum + r.owed, 0);
+      ) : mode === 'total' ? (
+        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {students.map((s) => {
+            const open = openIds.has(s.studentId);
             return (
-              <div
-                key={studentId}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{first.studentName}</p>
-                    <p className="text-xs text-slate-500">
-                      {first.studentPhone ?? first.guardianPhone ?? t.debtors.noPhone}
-                    </p>
+              <div key={s.studentId}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => toggleOpen(s.studentId)}
+                  className="flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-slate-50"
+                >
+                  <ChevronRight
+                    size={16}
+                    className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}
+                  />
+                  <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+                    <p className="truncate text-sm font-semibold text-slate-900">{s.studentName}</p>
+                    <p className="text-xs text-slate-500">{phoneOf(s) ?? t.debtors.noPhone}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-semibold text-rose-600">{formatCurrency(owed)}</p>
-                    <p className="text-xs text-slate-500">
-                      {t.debtors.unpaidMonthCount(studentRows.length)}
+                  <div className="shrink-0 text-right sm:flex sm:items-baseline sm:gap-4">
+                    <p className="text-xs text-slate-500 sm:order-first">
+                      {t.debtors.unpaidMonthCount(s.rows.length)}
                     </p>
+                    <p className="text-sm font-semibold text-rose-600">{formatCurrency(s.owed)}</p>
                   </div>
-                </div>
-
-                <div className="divide-y divide-slate-100">
-                  {studentRows.map((row) => (
-                    <div
-                      key={`${row.courseId}:${row.monthKey}`}
-                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm text-slate-800">{row.courseName}</p>
-                        <p className="text-xs text-slate-500">
-                          {formatMonth(row.monthKey)}
-                          {row.dueDate ? t.debtors.due(formatDate(row.dueDate)) : ''}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <p className="text-sm font-medium text-slate-900">
-                            {formatCurrency(row.owed)}
-                          </p>
-                          {row.amountPaid > 0 && (
-                            <p className="text-xs text-slate-500">
-                              {t.debtors.partlyPaid(formatCurrency(row.amountPaid), formatCurrency(row.amount))}
-                            </p>
-                          )}
-                        </div>
-                        <Badge status={row.status} />
-                        {can('payments.create') && (
-                          <Button variant="secondary" onClick={() => openPay(row)}>
-                            <Wallet size={16} /> {t.debtors.record}
-                          </Button>
-                        )}
-                        <Button
-                          onClick={() => void submitPayment(row, row.owed, payMethod || 'cash')}
-                          disabled={recordPayment.isPending}
-                        >
-                          <CheckCircle size={16} /> {t.debtors.markPaid}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                </button>
+                {open && (
+                  <div className="divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/60">
+                    {s.rows.map((row) => monthRow(row, 'sm:pl-12'))}
+                  </div>
+                )}
               </div>
             );
           })}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {students.map((s) => (
+            <div
+              key={s.studentId}
+              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{s.studentName}</p>
+                  <p className="text-xs text-slate-500">{phoneOf(s) ?? t.debtors.noPhone}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-semibold text-rose-600">{formatCurrency(s.owed)}</p>
+                  <p className="text-xs text-slate-500">
+                    {t.debtors.unpaidMonthCount(s.rows.length)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-100">{s.rows.map((row) => monthRow(row))}</div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -357,6 +409,59 @@ export function Debtors() {
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+const phoneOf = (s: DebtorStudentDto): string | null => s.studentPhone ?? s.guardianPhone;
+
+/** One unpaid month of one group, with the buttons that settle it. */
+function MonthRow({
+  row,
+  className,
+  canPay,
+  busy,
+  onRecord,
+  onMarkPaid,
+}: {
+  row: DebtorRowDto;
+  className: string;
+  canPay: boolean;
+  busy: boolean;
+  onRecord: () => void;
+  onMarkPaid: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3 ${className}`}>
+      <div className="min-w-0">
+        <p className="truncate text-sm text-slate-800">{row.courseName}</p>
+        <p className="text-xs text-slate-500">
+          {formatMonth(row.monthKey)}
+          {row.dueDate ? t.debtors.due(formatDate(row.dueDate)) : ''}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="text-right">
+          <p className="text-sm font-medium text-slate-900">{formatCurrency(row.owed)}</p>
+          {row.amountPaid > 0 && (
+            <p className="text-xs text-slate-500">
+              {t.debtors.partlyPaid(formatCurrency(row.amountPaid), formatCurrency(row.amount))}
+            </p>
+          )}
+        </div>
+        <Badge status={row.status} />
+        {canPay && (
+          <>
+            <Button variant="secondary" onClick={onRecord}>
+              <Wallet size={16} /> {t.debtors.record}
+            </Button>
+            <Button onClick={onMarkPaid} disabled={busy}>
+              <CheckCircle size={16} /> {t.debtors.markPaid}
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
