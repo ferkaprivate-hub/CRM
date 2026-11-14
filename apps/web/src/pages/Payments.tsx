@@ -154,7 +154,9 @@ export function Payments() {
     await markPaid.mutateAsync({ id: p.id, paymentMethod: p.paymentMethod ?? undefined });
   };
 
-  const availableCourses = courses.filter((c) => c.isActive);
+  // A school's group takes payments before it starts, and none once it has
+  // ended; a centre's while it is switched on.
+  const availableCourses = courses.filter((c) => (c.phase ? c.phase !== 'ended' : c.isActive));
 
   return (
     <div>

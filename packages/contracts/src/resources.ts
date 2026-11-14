@@ -1,5 +1,5 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
-import type { CourseSessionDto, CourseSessionInput } from './rooms';
+import type { CourseSessionDto } from './rooms';
 import type {
   ActorType,
   DiscountApplyTo,
@@ -242,10 +242,9 @@ export interface CourseDto {
    */
   schedule: string | null;
   /**
-   * The group's week. At a private school, its weekly list. At a course centre,
-   * the lessons running now, or those of the next schedule if none is running
-   * yet: a summary for cards and pickers, as the schedules themselves come from
-   * `/courses/:id/schedules`.
+   * The weekly lessons running now, or those of the next schedule if none is
+   * running yet. A summary for cards and pickers; the schedules themselves come
+   * from `/courses/:id/schedules`.
    */
   sessions: CourseSessionDto[];
   /** Everyone teaching this group now: its own teacher and its schedules'. */
@@ -253,13 +252,28 @@ export interface CourseDto {
   capacity: number | null;
   monthlyFee: number;
   startDate: DateOnly | null;
+  /**
+   * At a private school this is not typed: it is the last day of the school
+   * year of the classes connected to the group (see `GroupPhase`).
+   */
   endDate: DateOnly | null;
+  /** A course centre switches a group on and off by hand. A school's follows `phase`. */
   isActive: boolean;
+  /** A private school's group, by its dates and today's. Null at a course centre. */
+  phase: GroupPhase | null;
   officeId: string | null;
   officeName: string | null;
   enrolledCount: number;
   createdAt: Timestamp;
 }
+
+/**
+ * Where a private school's group is in its life, worked out from its dates on
+ * every read, so it changes on the day itself with nothing having to happen.
+ * A group that has not started still takes students and payments in advance;
+ * one that has ended takes no new payments.
+ */
+export type GroupPhase = 'notStarted' | 'active' | 'ended';
 
 export interface CreateCourseDto {
   name: string;
@@ -268,12 +282,12 @@ export interface CreateCourseDto {
   subject?: string | null;
   teacherId?: string | null;
   schedule?: string | null;
-  /** A private school's weekly list, replaced whole when present. A centre uses schedules. */
-  sessions?: CourseSessionInput[];
   capacity?: number | null;
   monthlyFee: number;
   startDate?: DateOnly | null;
+  /** Ignored at a private school, where the server sets it from the school year. */
   endDate?: DateOnly | null;
+  /** Ignored at a private school, whose group follows its dates. */
   isActive?: boolean;
   officeId?: string | null;
 }

@@ -358,12 +358,18 @@ A Tabel stores a `snapshot` of exactly what it printed plus `TR-<year>-<6 digits
 per school, so the document can be shown again even after grades move. It prints from the
 browser (`/school/tabel/:id`, `data-print-hide` on the chrome); there is no server-side PDF.
 
-**A school's groups keep a plain weekly list.** Group schedules and the attendance calendar
-are a course centre's (see **Group schedules and attendance**; the owner's decision). At a
-school a group's `course_sessions` have `schedule_id` null, are saved whole with the group
-(`sessions` on `POST`/`PATCH /courses`, refused at a centre), and have no dates, clash
-check or attendance; a teacher's timetable never considers them. Lessons and attendance
-belong to the timetable and journal above.
+**A school's group has no week, switch or end date of its own** (the owner's decisions).
+Group schedules and the attendance calendar are a course centre's (see **Group schedules and
+attendance**), and a school's group has no `course_sessions` at all: its lessons are the
+timetable's, through its classes (below). Its end date is the last day of the latest school
+year among its connected classes, written by `SchoolGroupDatesService` whenever a class is
+connected or deleted or a year's end moves; it is stored, not derived on read, because
+billing reads `courses.end_date` everywhere. A group with no class keeps the end date it
+has, since clearing it would bill a finished group's students for every month since.
+`CourseDto.phase` (not started, active, ended) is worked out from its dates and the
+organization's today on every read, and replaces `is_active` at a school: the dashboard
+counts by dates, and Payments offers any group that has not ended, so a group can be paid
+for before it starts. The API drops `endDate` and `isActive` from a school's group form.
 
 **A week of lessons on a group's page and a student's** (`SchoolWeekService`). A group is
 what parents pay through and a timetable belongs to a class, so `classes.course_id` says
@@ -407,8 +413,7 @@ The migration converted every schedule it could read with confidence — a day
 group form now shows as a note to be cleared. **The room is on the session, not
 the course**, because a group genuinely moves between rooms during the week and
 the camera has to follow the lesson. Sessions are saved as one whole list with
-their schedule (see **Group schedules and attendance**), or at a school with
-their group. Overlapping sessions on
+their schedule (see **Group schedules and attendance**). Overlapping sessions on
 one day are refused — both would be "live now", and the camera button would have
 to guess.
 
@@ -439,8 +444,8 @@ not a secret. Absent, the API reports `gatewayConfigured: false` and the screen
 says video is not set up rather than failing.
 
 `GET /cameras/live` derives everything on each request from today's real lessons
-(`LessonCalendarService`, so a moved lesson shows at its new time and room), a
-school's weekly lists, and the organization's own clock (`currentTime`/`currentWeekday` in `@edu/core`, from
+(`LessonCalendarService`, so a moved lesson shows at its new time and room) and the
+organization's own clock (`currentTime`/`currentWeekday` in `@edu/core`, from
 `APP_TIMEZONE`). The browser never decides what "now" is: a laptop with the wrong time would put
 the camera button on the wrong room. The group detail page finds its own live
 room in that same response, so no second endpoint exists to disagree with it.

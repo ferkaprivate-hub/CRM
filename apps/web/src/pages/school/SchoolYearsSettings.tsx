@@ -9,7 +9,7 @@ import { formatDate } from '@/lib/format';
 import { periodLabel } from '@/lib/school';
 import { useAcademicYears } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
-import { SCHOOL_KEYS } from '@/queries/keys';
+import { SCHOOL_GROUP_KEYS } from '@/queries/keys';
 
 const emptyForm = { name: '', startDate: '', endDate: '', periodType: 'quarter' as PeriodType, status: 'planned' as const };
 
@@ -23,7 +23,8 @@ const emptyForm = { name: '', startDate: '', endDate: '', periodType: 'quarter' 
 export function SchoolYearsSettings() {
   const { t } = useI18n();
   const { data: years, isLoading } = useAcademicYears();
-  const refresh = useRefresh(SCHOOL_KEYS);
+  // A year's end is where its groups' billing stops.
+  const refresh = useRefresh(SCHOOL_GROUP_KEYS);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AcademicYearDto | null>(null);

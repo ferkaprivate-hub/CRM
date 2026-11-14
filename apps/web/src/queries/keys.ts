@@ -217,3 +217,10 @@ export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all];
 export const TASK_KEYS = [qk.tasks.all, qk.notifications.all, qk.students.all];
 
 export const SCHOOL_KEYS = [qk.school.all, qk.students.all, qk.teachers.all];
+
+/**
+ * A school's group ends with the school year of its classes, and its end date
+ * is where billing stops. Connecting a class, deleting one or moving a year's
+ * end therefore moves bills, debtors and the group's status as well.
+ */
+export const SCHOOL_GROUP_KEYS = [...SCHOOL_KEYS, ...FINANCE_KEYS];

@@ -17,7 +17,7 @@ import {
   useTimeSlots,
 } from '@/queries/school';
 import { useCourses, useRefresh, useTeachers } from '@/queries/hooks';
-import { SCHOOL_KEYS } from '@/queries/keys';
+import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
 
 /**
@@ -54,6 +54,7 @@ export function SchoolSchedule() {
   const { data: teacherData } = useTeachers({ pageSize: 200 });
   const teachers = teacherData?.items ?? [];
   const refresh = useRefresh(SCHOOL_KEYS);
+  const refreshGroups = useRefresh(SCHOOL_GROUP_KEYS);
   const { data: groupData } = useCourses({ pageSize: 100 });
   const groups = groupData?.items ?? [];
   const selectedClass = (classes ?? []).find((c) => c.id === classId) ?? null;
@@ -66,7 +67,7 @@ export function SchoolSchedule() {
     setLinkError(null);
     try {
       await schoolApi.setClassGroup(classId, courseId);
-      await refresh();
+      await refreshGroups();
     } catch (err) {
       setLinkError(err instanceof ApiError ? err.message : t.school.week.saveGroupFailed);
     } finally {

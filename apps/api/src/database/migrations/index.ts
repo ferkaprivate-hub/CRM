@@ -24,6 +24,7 @@ import { LeadOrganization1790300000000 } from './1790300000000-LeadOrganization'
 import { CourseSchedules1790400000000 } from './1790400000000-CourseSchedules';
 import { SchoolWeeklyLists1790500000000 } from './1790500000000-SchoolWeeklyLists';
 import { ClassGroupLink1790600000000 } from './1790600000000-ClassGroupLink';
+import { SchoolGroupsFollowYear1790700000000 } from './1790700000000-SchoolGroupsFollowYear';
 
 export const migrations = [
   Extensions1787900000000,
@@ -46,4 +47,5 @@ export const migrations = [
   CourseSchedules1790400000000,
   SchoolWeeklyLists1790500000000,
   ClassGroupLink1790600000000,
+  SchoolGroupsFollowYear1790700000000,
 ];

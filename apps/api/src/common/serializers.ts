@@ -1,5 +1,6 @@
 import type {
   CourseDto,
+  GroupPhase,
   CourseSessionDto,
   EnrollmentDto,
   ExpenseDto,
@@ -89,7 +90,7 @@ export function toTeacherDto(t: Teacher): TeacherDto {
   };
 }
 
-export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
+export function toCourseDto(c: Course, phase: GroupPhase | null = null, enrolledCount = 0): CourseDto {
   const scheduled = (c.sessions ?? []).flatMap((s) => (s.schedule ? [s.schedule] : []));
   const teacher = c.teacher ?? scheduled.find((s) => s.teacher)?.teacher ?? null;
   return {
@@ -118,6 +119,7 @@ export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
     startDate: c.startDate,
     endDate: c.endDate,
     isActive: c.isActive,
+    phase,
     officeId: c.officeId,
     officeName: c.office?.name ?? null,
     enrolledCount,

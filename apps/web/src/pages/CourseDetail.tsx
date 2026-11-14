@@ -12,7 +12,7 @@ import { ScheduleManager, type ManagerIntent } from '@/components/schedule/Sched
 import { GroupWeek } from '@/components/school/GroupWeek';
 import { useAuth } from '@/lib/auth';
 import { dotClass, roomsOf, scheduleTitle } from '@/lib/schedule';
-import { scheduleSummary } from '@/lib/sessions';
+import { GroupStateBadge } from '@/components/GroupStateBadge';
 import { useSchedules } from '@/queries/schedules';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { buildPaymentTimeline } from '@/lib/paymentTimeline';
@@ -228,7 +228,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold text-slate-900">{course.name}</h1>
               {course.subject && <Badge status="active" label={course.subject} />}
-              {!course.isActive && <Badge status="inactive" />}
+              <GroupStateBadge course={course} />
             </div>
             {course.description && <p className="mt-2 max-w-2xl text-sm text-slate-500">{course.description}</p>}
           </div>
@@ -265,10 +265,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
             <InfoItem label={t.common.teacher} value={course.teacherName} />
             <InfoItem label={t.common.subject} value={course.subject} />
-            <InfoItem label={t.groupDetail.schedule} value={scheduleSummary(t, course.sessions ?? []).join(' · ') || course.schedule} />
             <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
-            <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
             <InfoItem label={t.common.office} value={course.officeName ?? null} />
+            <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.groups.noEndYet}` : null} />
+            {course.schedule && <InfoItem label={t.groupDetail.schedule} value={course.schedule} />}
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">

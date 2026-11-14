@@ -95,6 +95,8 @@ export const uz: Dictionary = {
     beginner: 'Boshlang‘ich',
     intermediate: 'O‘rta',
     advanced: 'Yuqori',
+    notStarted: 'Boshlanmagan',
+    ended: 'Tugagan',
   },
   gender: { male: 'Erkak', female: 'Ayol', other: 'Boshqa' },
   paymentMethods: { cash: 'Naqd', card: 'Karta', transfer: 'O‘tkazma', bank: 'Bank' },
@@ -484,6 +486,9 @@ export const uz: Dictionary = {
     capacity: 'Sig‘imi',
     monthlyFeeCurrency: 'Oylik to‘lov (so‘m)',
     isActive: 'Guruh faol',
+    schoolEndHint: 'Guruh boshlanish sanasidan faol bo‘ladi va Dars jadvalida unga ulangan sinflarning o‘quv yili bilan tugaydi.',
+    schoolEndsOn: (date: string) => `${date} kuni tugaydi — sinflarining o‘quv yili bilan.`,
+    noEndYet: 'sinf ulanganda belgilanadi',
     startDate: 'Boshlanish sanasi',
     endDate: 'Tugash sanasi',
     sessions: 'Haftalik jadval',
@@ -498,6 +503,7 @@ export const uz: Dictionary = {
     noRoom: 'Xonasiz',
     oldSchedule: 'Eski jadval izohi',
     oldScheduleHint: 'Jadval kun va vaqtga aylanishidan oldin yozilgan. Guruh sahifasida jadval qo‘shib, buni tozalang.',
+    oldScheduleHintSchool: 'Eski izoh. Maktab guruhining darslari Dars jadvalidan olinadi, shuning uchun buni tozalash mumkin.',
   },
 
   groupDetail: {

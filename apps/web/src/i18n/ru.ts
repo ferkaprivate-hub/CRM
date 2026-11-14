@@ -92,6 +92,8 @@ export const ru: Dictionary = {
     beginner: 'Начальный',
     intermediate: 'Средний',
     advanced: 'Продвинутый',
+    notStarted: 'Не начата',
+    ended: 'Завершена',
   },
   gender: { male: 'Мужской', female: 'Женский', other: 'Другой' },
   paymentMethods: { cash: 'Наличные', card: 'Карта', transfer: 'Перевод', bank: 'Банк' },
@@ -481,6 +483,9 @@ export const ru: Dictionary = {
     capacity: 'Вместимость',
     monthlyFeeCurrency: 'Ежемесячная оплата (сум)',
     isActive: 'Группа активна',
+    schoolEndHint: 'Группа активна с даты начала и завершается вместе с учебным годом классов, привязанных к ней в разделе «Расписание».',
+    schoolEndsOn: (date: string) => `Завершается ${date} — вместе с учебным годом её классов.`,
+    noEndYet: 'задаётся при привязке класса',
     startDate: 'Дата начала',
     endDate: 'Дата окончания',
     sessions: 'Расписание на неделю',
@@ -495,6 +500,7 @@ export const ru: Dictionary = {
     noRoom: 'Без кабинета',
     oldSchedule: 'Старая заметка о расписании',
     oldScheduleHint: 'Записано до того, как расписание стало днями и временем. Добавьте расписание на странице группы и очистите это поле.',
+    oldScheduleHintSchool: 'Старая заметка. Уроки группы школы берутся из «Расписания», поэтому её можно очистить.',
   },
 
   groupDetail: {

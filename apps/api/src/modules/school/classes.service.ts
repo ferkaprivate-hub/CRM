@@ -26,6 +26,7 @@ import type {
   UpdateSchoolClassDto,
 } from './dto/school.dto';
 import { SchoolAccessService } from './school-access.service';
+import { SchoolGroupDatesService } from './school-group-dates.service';
 import { className, lessonTypeRef, teacherName } from './school.serializers';
 
 const fullName = (s: Pick<Student, 'firstName' | 'lastName'>) => `${s.firstName} ${s.lastName}`.trim();
@@ -58,6 +59,7 @@ export class ClassesService {
   constructor(
     repos: TenantRepositoryFactory,
     private readonly access: SchoolAccessService,
+    private readonly groupDates: SchoolGroupDatesService,
   ) {
     this.classes = repos.forEntity(SchoolClass);
     this.history = repos.forEntity(StudentClassHistory);
@@ -129,13 +131,17 @@ export class ClassesService {
     return filtered.map((c) => this.toDto(c, counts.get(c.id) ?? 0));
   }
 
-  /** Say which group a class belongs to, or none. */
+  /**
+   * Say which group a class belongs to, or none. Both groups' end dates follow,
+   * since a group ends with the school year of its classes.
+   */
   async setGroup(id: string, courseId: string | null): Promise<SchoolClassDto> {
-    await this.requireClass(id);
+    const before = await this.requireClass(id);
     if (courseId && !(await this.courses.findOneById(courseId))) {
       throw new NotFoundException(msg('notFound.group'));
     }
     await this.classes.update(id, { courseId });
+    await this.groupDates.sync([before.courseId, courseId]);
     return this.findOne(id);
   }
 
@@ -172,6 +178,7 @@ export class ClassesService {
   async remove(id: string): Promise<SchoolClassDto> {
     const current = await this.findOne(id);
     await this.classes.delete(id);
+    await this.groupDates.sync([current.courseId]);
     return current;
   }
 

@@ -30,6 +30,23 @@ export class DashboardService {
   }
 
   /**
+   * A course centre switches a group on and off by hand. A private school's group
+   * is running between its start date and the end of its classes' school year.
+   */
+  private activeCourseCount(officeId?: string): Promise<number> {
+    if (this.tenant.orgType !== 'private_school') {
+      return this.courses.count({ where: officeId ? { officeId, isActive: true } : { isActive: true } });
+    }
+    const today = this.clock.today();
+    const query = this.courses
+      .createQueryBuilder('course')
+      .andWhere('(course.start_date IS NULL OR course.start_date <= :today)', { today })
+      .andWhere('(course.end_date IS NULL OR course.end_date >= :today)', { today });
+    if (officeId) query.andWhere('course.office_id = :officeId', { officeId });
+    return query.getCount();
+  }
+
+  /**
    * Counts and sums computed in the database.
    *
    * The old dashboard fetched six whole tables into the browser and reduced
@@ -62,7 +79,7 @@ export class DashboardService {
       this.students.count({ where: officeId ? { officeId, status: 'active' } : { status: 'active' } }),
       this.teachers.count({ where: { status: 'active' } }),
       this.courses.count({ where: officeId ? { officeId } : {} }),
-      this.courses.count({ where: officeId ? { officeId, isActive: true } : { isActive: true } }),
+      this.activeCourseCount(officeId),
       this.payments
         .createQueryBuilder('payment')
         .select('COALESCE(SUM(payment.amount_paid), 0)', 'total')

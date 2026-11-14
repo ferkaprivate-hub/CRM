@@ -102,6 +102,8 @@ export const en = {
     beginner: 'Beginner',
     intermediate: 'Intermediate',
     advanced: 'Advanced',
+    notStarted: 'Not started',
+    ended: 'Ended',
   },
   gender: { male: 'Male', female: 'Female', other: 'Other' },
   /** The defaults a new organization starts with; custom ones show as typed. */
@@ -500,6 +502,9 @@ export const en = {
     capacity: 'Capacity',
     monthlyFeeCurrency: 'Monthly Fee (so’m)',
     isActive: 'Group is active',
+    schoolEndHint: 'The group is active from its start date and ends with the school year of the classes connected to it in Schedule.',
+    schoolEndsOn: (date: string) => `Ends on ${date}, with the school year of its classes.`,
+    noEndYet: 'set when a class is connected',
     startDate: 'Start Date',
     endDate: 'End Date',
     sessions: 'Weekly schedule',
@@ -514,6 +519,7 @@ export const en = {
     noRoom: 'No room',
     oldSchedule: 'Old schedule note',
     oldScheduleHint: 'Typed before the schedule became days and times. Add a schedule on the group’s page, then clear this.',
+    oldScheduleHintSchool: 'An old note. A school group’s lessons come from Schedule, so this can be cleared.',
   },
 
   groupDetail: {

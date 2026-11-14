@@ -855,11 +855,6 @@ export const MESSAGES = {
     uz: 'Kamera manzili rtsp://, rtsps://, http:// yoki https:// bilan boshlanishi kerak.',
     ru: 'Адрес камеры должен начинаться с rtsp://, rtsps://, http:// или https://.',
   },
-  'session.schoolOnly': {
-    en: 'A course centre plans lessons in a schedule, not on the group.',
-    uz: 'O‘quv markazida darslar guruhda emas, jadvalda belgilanadi.',
-    ru: 'В учебном центре занятия задаются в расписании, а не в группе.',
-  },
   'session.overlap': {
     en: 'Two of this group’s lessons overlap on the same day.',
     uz: 'Bu guruhning ikki darsi bir kunda ustma-ust tushyapti.',

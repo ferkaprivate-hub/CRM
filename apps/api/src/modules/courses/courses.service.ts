@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions } from 'typeorm';
 import { In } from 'typeorm';
-import type { Paginated } from '@edu/contracts';
+import type { GroupPhase, Paginated } from '@edu/contracts';
 import { CrudService } from '../../common/services/crud.service';
 import { ClockService } from '../../common/services/clock.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
@@ -11,7 +11,8 @@ import { Course, CourseSession, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { GroupAccessService } from './group-access.service';
-import type { CourseSessionInputDto, CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+import { groupPhase } from './group-phase';
+import type { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
 
 /** "Courses" in the database; the UI calls them Groups. */
 @Injectable()
@@ -56,130 +57,43 @@ export class CoursesService extends CrudService<Course> {
     return this.keepCurrentSessions(await super.findOne(id));
   }
 
+  /** A private school's group follows its dates; a centre's is switched by hand. */
+  phaseOf(course: Course): GroupPhase | null {
+    if (!this.isSchool) return null;
+    return groupPhase(course.startDate, course.endDate, this.clock.today());
+  }
+
+  private get isSchool(): boolean {
+    return this.tenant.orgType === 'private_school';
+  }
+
   /**
-   * Create a group together with its weekly list, at a private school.
-   *
-   * Named rather than overriding `create`: the inherited one takes a
-   * `DeepPartial<Course>`, and narrowing a parameter in an override is the
-   * kind of thing that typechecks nowhere and surprises everywhere. The
-   * controller asks for this by name.
+   * At a private school the end date and the on/off switch are not the form's.
+   * The end date comes from the school year of the group's classes
+   * (`SchoolGroupDatesService`), and the group is running between its dates.
+   * Dropped rather than refused, so a page loaded before this changed can still
+   * save the rest of its form.
    */
-  async createWithSessions(dto: CreateCourseDto): Promise<Course> {
-    const { sessions, ...rest } = dto;
-    this.assertWeeklyListAllowed(sessions);
-    const course = await this.create(rest);
-    if (sessions) await this.replaceSessions(course.id, sessions);
-    return this.findOne(course.id);
+  private formFields<T extends UpdateCourseDto>(dto: T): T {
+    if (!this.isSchool) return dto;
+    const { endDate: _endDate, isActive: _isActive, ...rest } = dto;
+    return rest as T;
   }
 
-  async updateWithSessions(id: string, dto: UpdateCourseDto): Promise<Course> {
-    const { sessions, ...rest } = dto;
-    this.assertWeeklyListAllowed(sessions);
-    await this.update(id, rest);
-    // Absent means "leave the schedule alone"; an empty array means "clear
-    // it". `??` would conflate the two and silently wipe a timetable on any
-    // edit that did not happen to include one.
-    if (sessions !== undefined) await this.replaceSessions(id, sessions);
-    return this.findOne(id);
-  }
-
-  /** A course centre's lessons live in schedules, which is what gives them dates. */
-  private assertWeeklyListAllowed(sessions: CourseSessionInputDto[] | undefined): void {
-    if (sessions !== undefined && this.tenant.orgType !== 'private_school') {
-      throw new BadRequestException(msg('session.schoolOnly'));
-    }
+  override async create(dto: CreateCourseDto): Promise<Course> {
+    return super.create(this.formFields(dto));
   }
 
   /**
-   * Swap the group's whole weekly list.
-   *
-   * Replacing rather than diffing: the editor hands over the list it has on
-   * screen, and a slot here carries nothing that outlives it — no attendance, no
-   * marks — so there is nothing a stable row id would protect.
-   */
-  private async replaceSessions(courseId: string, input: CourseSessionInputDto[]): Promise<void> {
-    this.assertNoOverlap(input);
-    await this.assertRoomsInOffice(courseId, input);
-    const existing = await this.sessions.find({ where: { courseId } });
-    for (const row of existing) await this.sessions.delete(row.id);
-
-    if (input.length === 0) return;
-    await this.sessions.save(
-      input.map((s) =>
-        this.sessions.create({
-          courseId,
-          scheduleId: null,
-          dayOfWeek: s.dayOfWeek as CourseSession['dayOfWeek'],
-          startTime: s.startTime,
-          endTime: s.endTime,
-          roomId: s.roomId ?? null,
-        }),
-      ),
-    );
-  }
-
-  /**
-   * A group's lessons stay in its own branch.
-   *
-   * The editor only offers rooms from the right branch, but that is a
-   * convenience, not a rule: without this a stale form or a direct call could
-   * put Monday's lesson in a room on the other side of the city, and the
-   * camera button would then offer a picture of somewhere nobody is.
-   *
-   * A group with no branch is left alone — it has no branch to disagree with.
-   */
-  private async assertRoomsInOffice(courseId: string, input: CourseSessionInputDto[]): Promise<void> {
-    const roomIds = [...new Set(input.map((s) => s.roomId).filter((id): id is string => Boolean(id)))];
-    if (roomIds.length === 0) return;
-
-    const course = await this.findOne(courseId);
-    if (!course.officeId) return;
-
-    const rooms = await this.rooms.find({ where: roomIds.map((id) => ({ id })) });
-    for (const room of rooms) {
-      if (room.officeId !== course.officeId) {
-        throw new BadRequestException(msg('session.roomNotInOffice', { room: room.name }));
-      }
-    }
-  }
-
-  /**
-   * A group cannot be in two places at once.
-   *
-   * The database already refuses two slots that start at the same minute on the
-   * same day, but 15:00–16:30 and 16:00–17:30 are a different kind of wrong: both
-   * would count as "live now", and the camera button would have to pick one at
-   * random.
-   */
-  private assertNoOverlap(input: CourseSessionInputDto[]): void {
-    for (const s of input) {
-      if (s.endTime <= s.startTime) throw new BadRequestException(msg('session.times'));
-    }
-    const byDay = new Map<number, CourseSessionInputDto[]>();
-    for (const s of input) byDay.set(s.dayOfWeek, [...(byDay.get(s.dayOfWeek) ?? []), s]);
-
-    for (const slots of byDay.values()) {
-      const sorted = [...slots].sort((a, b) => a.startTime.localeCompare(b.startTime));
-      for (let i = 1; i < sorted.length; i++) {
-        if (sorted[i].startTime < sorted[i - 1].endTime) {
-          throw new BadRequestException(msg('session.overlap'));
-        }
-      }
-    }
-  }
-
-  /**
-   * What cards and pickers mean by "this group's week". A slot with no schedule
-   * is a private school's weekly list, which has no dates and is always current.
-   * Otherwise it is the slots running now, or those of the next schedule if none
-   * has started; slots of ended schedules are history and belong to the schedules
-   * screen.
+   * What cards and pickers mean by "this group's week": the slots running now,
+   * or those of the next schedule if none has started. Slots of ended schedules
+   * are history and belong to the schedules screen.
    */
   private keepCurrentSessions(course: Course): Course {
     const today = this.clock.today();
     const withStatus = (course.sessions ?? []).map((session) => ({
       session,
-      status: session.schedule ? scheduleStatus(session.schedule, course, today) : 'running',
+      status: scheduleStatus(session.schedule, course, today),
     }));
     const running = withStatus.filter((s) => s.status === 'running');
     const shown = running.length ? running : withStatus.filter((s) => s.status === 'upcoming');
@@ -192,12 +106,11 @@ export class CoursesService extends CrudService<Course> {
    *
    * The rooms already chosen are in the old building, so they are cleared on
    * every schedule still in use; the days and times are the part worth keeping.
-   * Ended schedules and lessons already held stay as they were. A private school's
-   * form clears its own list, and `assertRoomsInOffice` checks what it sends.
+   * Ended schedules and lessons already held stay as they were.
    */
-  override async update(id: string, dto: Omit<UpdateCourseDto, 'sessions'>): Promise<Course> {
+  override async update(id: string, dto: UpdateCourseDto): Promise<Course> {
     const before = await this.findOne(id);
-    const updated = await super.update(id, dto);
+    const updated = await super.update(id, this.formFields(dto));
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
     return this.findOne(id);
   }
@@ -205,7 +118,7 @@ export class CoursesService extends CrudService<Course> {
   private async clearRoomsOutside(course: Course, officeId: string): Promise<void> {
     const today = this.clock.today();
     const sessions = await this.sessions.find({ where: { courseId: course.id }, relations: { schedule: true } });
-    const live = sessions.filter((s) => s.roomId && s.schedule && scheduleStatus(s.schedule, course, today) !== 'ended');
+    const live = sessions.filter((s) => s.roomId && scheduleStatus(s.schedule, course, today) !== 'ended');
     if (live.length === 0) return;
     const kept = new Set((await this.rooms.find({ where: { officeId }, select: { id: true } })).map((r) => r.id));
     for (const session of live) {

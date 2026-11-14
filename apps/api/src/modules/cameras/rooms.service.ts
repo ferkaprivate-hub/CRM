@@ -58,9 +58,9 @@ export class RoomsService extends CrudService<Room> {
   override async remove(id: string): Promise<Room> {
     const used = await this.sessions
       .createQueryBuilder('s')
-      .leftJoin('s.schedule', 'sc')
+      .innerJoin('s.schedule', 'sc')
       .andWhere('s.room_id = :id', { id })
-      .andWhere('(sc.id IS NULL OR sc.end_date IS NULL OR sc.end_date >= :today)', { today: this.clock.today() })
+      .andWhere('(sc.end_date IS NULL OR sc.end_date >= :today)', { today: this.clock.today() })
       .getCount();
     // The foreign key would quietly set those lessons' room to null. Refusing
     // is the kinder half of the same truth: a room still in a timetable is

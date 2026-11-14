@@ -8,6 +8,7 @@ import type {
   UpdateAcademicYearDto,
   UpdateGradingPeriodDto,
 } from './dto/school.dto';
+import { SchoolGroupDatesService } from './school-group-dates.service';
 import { toAcademicYearDto, toPeriodDto } from './school.serializers';
 
 const DAY = 86_400_000;
@@ -40,7 +41,10 @@ export class AcademicYearsService {
   private readonly years: TenantRepository<AcademicYear>;
   private readonly periods: TenantRepository<GradingPeriod>;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly groupDates: SchoolGroupDatesService,
+  ) {
     this.years = repos.forEntity(AcademicYear);
     this.periods = repos.forEntity(GradingPeriod);
   }
@@ -96,6 +100,8 @@ export class AcademicYearsService {
       ...(dto.endDate !== undefined ? { endDate } : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
     } as Partial<AcademicYear>);
+    // A school's groups end with the year of their classes.
+    if (endDate !== current.endDate) await this.groupDates.syncYear(id);
     return this.findOne(id);
   }
 

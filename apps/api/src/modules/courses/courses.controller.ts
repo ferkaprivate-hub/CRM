@@ -17,36 +17,39 @@ const describe = (verb: string) => (c: Course) => ({
 export class CoursesController {
   constructor(private readonly service: CoursesService) {}
 
+  /** A school's group carries its phase, which needs today's date. */
+  private readonly toDto = (c: Course) => toCourseDto(c, this.service.phaseOf(c));
+
   @Get()
   @Permission('groups.view', 'students.view', 'payments.view', 'debtors.view', 'cameras.view', 'schedule.view')
   async list(@Query() query: PaginationQueryDto) {
-    return mapPage(await this.service.list(query), toCourseDto);
+    return mapPage(await this.service.list(query), this.toDto);
   }
 
   @Get(':id')
   @Permission('groups.view', 'students.view', 'payments.view', 'debtors.view', 'cameras.view')
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return toCourseDto(await this.service.findOne(id));
+    return this.toDto(await this.service.findOne(id));
   }
 
   @Post()
   @Permission('groups.create')
   @AuditLog({ entityType: 'course', action: 'create', describe: describe('Created') })
   async create(@Body() dto: CreateCourseDto) {
-    return toCourseDto(await this.service.createWithSessions(dto));
+    return this.toDto(await this.service.create(dto));
   }
 
   @Patch(':id')
   @Permission('groups.update')
   @AuditLog({ entityType: 'course', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCourseDto) {
-    return toCourseDto(await this.service.updateWithSessions(id, dto));
+    return this.toDto(await this.service.update(id, dto));
   }
 
   @Delete(':id')
   @Permission('groups.delete')
   @AuditLog({ entityType: 'course', action: 'delete', describe: describe('Deleted') })
   async remove(@Param('id', ParseUUIDPipe) id: string) {
-    return toCourseDto(await this.service.remove(id));
+    return this.toDto(await this.service.remove(id));
   }
 }

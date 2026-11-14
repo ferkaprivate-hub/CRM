@@ -6,11 +6,7 @@ import type { CourseSchedule } from './course-schedule.entity';
 import type { Room } from './room.entity';
 
 /**
- * One weekly slot of a group: "Monday 15:00–16:30 in room 3".
- *
- * At a course centre it belongs to a schedule, which gives it dates and a
- * teacher. At a private school `schedule_id` is null: the group's weekly list
- * has no dates, and its teacher is the group's.
+ * One weekly slot of a schedule: "Monday 15:00–16:30 in room 3".
  *
  * This replaces the free-text `courses.schedule`, which no program could read.
  * The room lives here rather than on the course because a group genuinely
@@ -29,12 +25,12 @@ export class CourseSession extends TimestampedOrgOwnedEntity {
   @JoinColumn({ name: 'course_id' })
   course: Course;
 
-  @Column({ type: 'uuid', nullable: true })
-  scheduleId: string | null;
+  @Column({ type: 'uuid' })
+  scheduleId: string;
 
-  @ManyToOne('CourseSchedule', (schedule: CourseSchedule) => schedule.sessions, { onDelete: 'CASCADE', nullable: true })
+  @ManyToOne('CourseSchedule', (schedule: CourseSchedule) => schedule.sessions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'schedule_id' })
-  schedule: CourseSchedule | null;
+  schedule: CourseSchedule;
 
   /** ISO weekday: 1 = Monday … 7 = Sunday. */
   @Column({ type: 'smallint' })

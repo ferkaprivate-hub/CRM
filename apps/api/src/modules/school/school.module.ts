@@ -23,6 +23,7 @@ import { StudentRecordsService } from './student-records.service';
 import { TeacherHomeService } from './teacher-home.service';
 import { SchoolWeekController } from './school-week.controller';
 import { SchoolWeekService } from './school-week.service';
+import { SchoolGroupDatesService } from './school-group-dates.service';
 import { TranscriptsService } from './transcripts.service';
 
 /** Private-school academic records. Every route is `@SchoolOnly()`. */
@@ -53,6 +54,7 @@ import { TranscriptsService } from './transcripts.service';
     TranscriptsService,
     TeacherHomeService,
     SchoolWeekService,
+    SchoolGroupDatesService,
   ],
 })
 export class SchoolModule {}
