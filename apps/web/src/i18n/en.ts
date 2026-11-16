@@ -667,6 +667,13 @@ export const en = {
     failed: 'Could not record the payment. Please try again.',
   },
 
+  monthPicker: {
+    choose: 'Choose a month',
+    previousYear: 'Previous year',
+    nextYear: 'Next year',
+    thisMonth: 'This month',
+  },
+
   expenses: {
     title: 'Expenses',
     subtitle: 'Track center expenses to monitor your financial health.',

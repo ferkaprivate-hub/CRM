@@ -10,7 +10,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { DebtorRowDto, DebtorStudentDto, DebtorsMode } from '@edu/contracts';
-import { addMonths, currentMonthKey } from '@edu/core';
+import { currentMonthKey } from '@edu/core';
+import { MonthPicker } from '@/components/MonthPicker';
 import { formatCurrency, formatDate, formatMonth } from '@/lib/format';
 import {
   PageHeader,
@@ -55,7 +56,8 @@ export function Debtors() {
   const can = useCan();
   const { t } = useI18n();
   const [mode, setMode] = useState<DebtorsMode>('month');
-  const [monthKey, setMonthKey] = useState(() => currentMonthKey('Asia/Tashkent'));
+  const [thisMonth] = useState(() => currentMonthKey('Asia/Tashkent'));
+  const [monthKey, setMonthKey] = useState(thisMonth);
   const [courseId, setCourseId] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -89,8 +91,8 @@ export function Debtors() {
   const summary = data?.summary ?? { students: 0, entries: 0, totalOwed: 0 };
   const canPay = can('payments.create');
 
-  const shiftMonth = (delta: number) => {
-    setMonthKey((key) => addMonths(key, delta));
+  const changeMonth = (key: string) => {
+    setMonthKey(key);
     setPage(1);
   };
 
@@ -207,25 +209,13 @@ export function Debtors() {
 
         <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
           {mode === 'month' && (
-            <div className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white">
-              <button
-                onClick={() => shiftMonth(-1)}
-                className="p-2 text-slate-500 transition hover:text-slate-900"
-                aria-label={t.debtors.previousMonth}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <span className="min-w-[9rem] text-center text-sm font-medium text-slate-900">
-                {formatMonth(monthKey)}
-              </span>
-              <button
-                onClick={() => shiftMonth(1)}
-                className="p-2 text-slate-500 transition hover:text-slate-900"
-                aria-label={t.debtors.nextMonth}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
+            <MonthPicker
+              value={monthKey}
+              onChange={changeMonth}
+              current={thisMonth}
+              previousLabel={t.debtors.previousMonth}
+              nextLabel={t.debtors.nextMonth}
+            />
           )}
 
           <div

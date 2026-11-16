@@ -648,6 +648,13 @@ export const ru: Dictionary = {
     failed: 'Не удалось внести оплату. Попробуйте снова.',
   },
 
+  monthPicker: {
+    choose: 'Выбрать месяц',
+    previousYear: 'Предыдущий год',
+    nextYear: 'Следующий год',
+    thisMonth: 'Этот месяц',
+  },
+
   expenses: {
     title: 'Расходы',
     subtitle: 'Учёт расходов центра для контроля финансов.',

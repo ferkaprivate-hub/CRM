@@ -88,6 +88,12 @@ export function formatMonth(monthKey: string): string {
   return getMonthLabel(new Date(`${monthKey.slice(0, 7)}-01T00:00:00`));
 }
 
+/** A month (0 = January) → `Sen` / `Сент.` / `Sep`, for a month picker. */
+export function formatMonthShortName(month: number): string {
+  if (isUz()) return capitalize(UZ_MONTHS_SHORT[month]);
+  return capitalize(new Date(2000, month, 1).toLocaleDateString(currentLocale(), { month: 'short' }));
+}
+
 /** A month key (`2026-09`) → `sen 26` / `сент. 26` / `Sep 26`. */
 export function formatShortMonth(monthKey: string): string {
   const d = new Date(`${monthKey.slice(0, 7)}-01T00:00:00`);

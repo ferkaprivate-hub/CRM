@@ -651,6 +651,13 @@ export const uz: Dictionary = {
     failed: 'To‘lovni kiritib bo‘lmadi. Qayta urinib ko‘ring.',
   },
 
+  monthPicker: {
+    choose: 'Oyni tanlash',
+    previousYear: 'Oldingi yil',
+    nextYear: 'Keyingi yil',
+    thisMonth: 'Bu oy',
+  },
+
   expenses: {
     title: 'Xarajatlar',
     subtitle: 'Moliyaviy holatni kuzatish uchun markaz xarajatlarini yuriting.',
