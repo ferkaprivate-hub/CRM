@@ -172,8 +172,10 @@ export function Debtors() {
         />
       </div>
 
+      {/* Search and group on the left; month and Oylik/Jami pushed to the right
+          end, the switch last so it stays put when Jami hides the month. */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[14rem] flex-1">
+        <div className="relative w-full sm:w-80 lg:w-96">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={search}
@@ -203,47 +205,49 @@ export function Debtors() {
           ))}
         </select>
 
-        <div
-          role="group"
-          aria-label={t.debtors.countBy}
-          className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-white p-0.5"
-        >
-          {(['month', 'total'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => changeMode(m)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                mode === m ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {m === 'month' ? t.debtors.modeMonth : t.debtors.modeTotal}
-            </button>
-          ))}
-        </div>
+        <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+          {mode === 'month' && (
+            <div className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white">
+              <button
+                onClick={() => shiftMonth(-1)}
+                className="p-2 text-slate-500 transition hover:text-slate-900"
+                aria-label={t.debtors.previousMonth}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <span className="min-w-[9rem] text-center text-sm font-medium text-slate-900">
+                {formatMonth(monthKey)}
+              </span>
+              <button
+                onClick={() => shiftMonth(1)}
+                className="p-2 text-slate-500 transition hover:text-slate-900"
+                aria-label={t.debtors.nextMonth}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
 
-        {mode === 'month' && (
-          <div className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white">
-            <button
-              onClick={() => shiftMonth(-1)}
-              className="p-2 text-slate-500 transition hover:text-slate-900"
-              aria-label={t.debtors.previousMonth}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <span className="min-w-[9rem] text-center text-sm font-medium text-slate-900">
-              {formatMonth(monthKey)}
-            </span>
-            <button
-              onClick={() => shiftMonth(1)}
-              className="p-2 text-slate-500 transition hover:text-slate-900"
-              aria-label={t.debtors.nextMonth}
-            >
-              <ChevronRight size={18} />
-            </button>
+          <div
+            role="group"
+            aria-label={t.debtors.countBy}
+            className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-white p-0.5"
+          >
+            {(['month', 'total'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => changeMode(m)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                  mode === m ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {m === 'month' ? t.debtors.modeMonth : t.debtors.modeTotal}
+              </button>
+            ))}
           </div>
-        )}
+        </div>
       </div>
 
       {mode === 'total' && <p className="-mt-1 mb-4 text-sm text-slate-500">{t.debtors.totalHint}</p>}
