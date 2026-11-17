@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions } from 'typeorm';
 import { In } from 'typeorm';
 import type { GroupPhase, Paginated } from '@edu/contracts';
@@ -10,6 +10,7 @@ import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/t
 import { Course, CourseSession, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
+import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import { GroupAccessService } from './group-access.service';
 import { groupPhase } from './group-phase';
 import type { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
@@ -25,6 +26,7 @@ export class CoursesService extends CrudService<Course> {
     private readonly clock: ClockService,
     private readonly access: GroupAccessService,
     private readonly tenant: TenantContext,
+    private readonly timelines: PaymentTimelineService,
   ) {
     super(repos, Course, 'notFound.group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
       column: 'name',
@@ -75,13 +77,38 @@ export class CoursesService extends CrudService<Course> {
    * save the rest of its form.
    */
   private formFields<T extends UpdateCourseDto>(dto: T): T {
-    if (!this.isSchool) return dto;
-    const { endDate: _endDate, isActive: _isActive, ...rest } = dto;
-    return rest as T;
+    if (this.isSchool) {
+      const {
+        endDate: _endDate,
+        isActive: _isActive,
+        billingType: _billingType,
+        billingWeekdays: _billingWeekdays,
+        telegramChatId: _telegramChatId,
+        ...rest
+      } = dto;
+      return rest as T;
+    }
+    const out = { ...dto };
+    if (out.billingWeekdays) out.billingWeekdays = [...new Set(out.billingWeekdays)].sort((a, b) => a - b);
+    if (out.telegramChatId !== undefined) out.telegramChatId = out.telegramChatId?.trim() || null;
+    return out;
+  }
+
+  /**
+   * A Kunlik group counts its lessons by its weekdays, so it cannot be without
+   * them; an Oylik group keeps none, since nothing reads them.
+   */
+  private billingOf(dto: UpdateCourseDto, before?: Course): UpdateCourseDto {
+    if (this.isSchool) return dto;
+    const type = dto.billingType ?? before?.billingType ?? 'monthly';
+    if (type === 'monthly') return dto.billingType || dto.billingWeekdays ? { ...dto, billingWeekdays: [] } : dto;
+    const weekdays = dto.billingWeekdays ?? before?.billingWeekdays ?? [];
+    if (weekdays.length === 0) throw new BadRequestException(msg('billing.dailyWeekdays'));
+    return dto;
   }
 
   override async create(dto: CreateCourseDto): Promise<Course> {
-    return super.create(this.formFields(dto));
+    return super.create(this.billingOf(this.formFields(dto)) as CreateCourseDto);
   }
 
   /**
@@ -110,9 +137,27 @@ export class CoursesService extends CrudService<Course> {
    */
   override async update(id: string, dto: UpdateCourseDto): Promise<Course> {
     const before = await this.findOne(id);
-    const updated = await super.update(id, this.formFields(dto));
+    const fields = this.billingOf(this.formFields(dto), before);
+    const updated = await super.update(id, fields);
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
+    if (this.billingMoved(before, updated)) {
+      // A Kunlik month already recorded is worked out again from this month on,
+      // so its difference against what was paid shows (the owner's decision).
+      await this.timelines.recalculate({ courseId: id }, { fromMonth: this.clock.currentMonthKey() });
+    }
     return this.findOne(id);
+  }
+
+  /** Whether anything a Kunlik month is worked out from changed. */
+  private billingMoved(before: Course, after: Course): boolean {
+    if (!PaymentTimelineService.isDaily(after)) return false;
+    return (
+      !PaymentTimelineService.isDaily(before) ||
+      Number(before.monthlyFee) !== Number(after.monthlyFee) ||
+      before.billingWeekdays.join(',') !== after.billingWeekdays.join(',') ||
+      before.startDate !== after.startDate ||
+      before.endDate !== after.endDate
+    );
   }
 
   private async clearRoomsOutside(course: Course, officeId: string): Promise<void> {

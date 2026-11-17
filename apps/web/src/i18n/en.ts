@@ -328,6 +328,7 @@ export const en = {
     tabs: {
       groups: 'Groups',
       months: 'Payment Months',
+      lessons: 'Attendance',
       payments: 'Payment History',
       logs: 'Activity Logs',
     },
@@ -479,6 +480,8 @@ export const en = {
     noEndDate:
       'No end date set — showing current and previous months only. Future months will appear once the group gets an end date.',
     tooltip: (month: string, status: string, owed: string) => `${month}: ${status} — ${owed} owed`,
+    overpaid: (amount: string) => `Overpaid ${amount}`,
+    lessons: (charged: number, total: number) => `${charged} of ${total} lessons`,
   },
 
   groups: {
@@ -520,6 +523,16 @@ export const en = {
     oldSchedule: 'Old schedule note',
     oldScheduleHint: 'Typed before the schedule became days and times. Add a schedule on the group’s page, then clear this.',
     oldScheduleHintSchool: 'An old note. A school group’s lessons come from Schedule, so this can be cleared.',
+    billingType: 'Payment type',
+    billingMonthly: 'Monthly',
+    billingDaily: 'Daily',
+    billingMonthlyHint: 'The whole month, whatever day a student starts.',
+    billingDailyHint: 'The month’s fee divided by its lessons: a student pays for the lessons from the day they start to the day they leave.',
+    billingWeekdays: 'Lesson days',
+    billingWeekdaysHint: 'A month’s lessons are counted on these days, for payments only.',
+    billingWeekdaysRequired: 'Choose at least one lesson day.',
+    telegramChatId: 'Telegram group ID',
+    telegramChatIdHint: 'Overdue-payment warnings will go to this Telegram group (coming soon).',
   },
 
   groupDetail: {
@@ -573,6 +586,12 @@ export const en = {
     selectDiscount: 'Select a discount…',
     applyTo: 'Apply To',
     everyMonth: 'Every Month',
+    discountOptional: 'Discount (optional)',
+    noDiscount: 'No discount',
+    discountThisMonth: 'Apply the discount to the month they join too',
+    discountThisMonthHint: 'Untick it to start the discount next month.',
+    discountFrom: (month: string) => `from ${month}`,
+    billing: 'Payment type',
     specificMonth: 'Specific Month',
     targetMonth: 'Target Month',
     selectDiscountError: 'Please select a discount.',
@@ -646,6 +665,7 @@ export const en = {
     modeMonth: 'Monthly',
     modeTotal: 'Total',
     totalHint: 'Every month past its due date, added up per student. Click a student to see the months.',
+    totalHintCentre: 'Every unpaid month up to this one, counted from the 1st; after the 5th a month is overdue. Click a student to see the months.',
     allGroups: 'All groups',
     searchPlaceholder: 'Search by student, group or phone',
     truncated:
@@ -665,6 +685,13 @@ export const en = {
     outstandingLine: (amount: string) => `Outstanding: ${amount}`,
     recordPayment: 'Record payment',
     failed: 'Could not record the payment. Please try again.',
+  },
+
+  studentLessons: {
+    empty: 'No lessons this month.',
+    notMarked: 'Not marked',
+    upcoming: 'Upcoming',
+    came: (came: number, total: number) => `Came to ${came} of ${total}`,
   },
 
   monthPicker: {
@@ -1335,6 +1362,13 @@ export const en = {
       added: (n: number) => `${n} new lessons are added`,
       addedOpen: 'New lessons continue with no end date',
       movedKept: (n: number, dates: string) => `${n} moved lessons stay in place (${dates})`,
+    },
+    charge: {
+      label: 'Payment for this missed lesson',
+      charged: 'Paid',
+      uncharged: 'Unpaid',
+      chargedHint: 'Still counts toward the month’s payment.',
+      unchargedHint: 'Taken off the month’s payment.',
     },
     window: {
       cameOf: (came: number, total: number) => `${came} of ${total} came`,

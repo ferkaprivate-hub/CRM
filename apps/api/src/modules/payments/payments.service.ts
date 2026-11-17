@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions, FindOptionsWhere } from 'typeorm';
-import { firstDayOfMonth, lastDayOfMonth, monthKeyOf } from '@edu/core';
+import { firstDayOfMonth, monthKeyOf } from '@edu/core';
 import type { MonthKey } from '@edu/contracts';
 import { CrudService } from '../../common/services/crud.service';
 import { ClockService } from '../../common/services/clock.service';
@@ -148,9 +148,17 @@ export class PaymentsService extends CrudService<Payment> {
     // discount that was only ever visible in the UI is applied to the bill.
     let amount = dto.amount;
     if (paymentType === 'monthly') {
-      const enrollment = await this.enrollments.findOne({
-        where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
-      });
+      // A student who left a Kunlik group still owes for the lessons up to the
+      // day they left, so that month (and those before it) can still be paid.
+      const enrollment =
+        (await this.enrollments.findOne({
+          where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
+        })) ??
+        (PaymentTimelineService.isDaily(course)
+          ? (await this.enrollments.find({ where: { studentId: dto.studentId, courseId: dto.courseId } })).find(
+              (e) => e.endedOn !== null && monthKeyOf(e.endedOn) >= monthKey,
+            )
+          : undefined);
       if (!enrollment) {
         throw new BadRequestException(msg('payment.notEnrolled'));
       }
@@ -171,7 +179,7 @@ export class PaymentsService extends CrudService<Payment> {
         amount,
         amountPaid,
         billingMonth,
-        dueDate: lastDayOfMonth(monthKey),
+        dueDate: this.timelines.dueDateFor(monthKey),
         paymentType,
         paymentMethod: dto.paymentMethod ?? null,
         status: this.deriveStatus(amount, amountPaid, monthKey, currentMonth),
@@ -220,7 +228,7 @@ export class PaymentsService extends CrudService<Payment> {
           amount: entry.amount,
           amountPaid: 0,
           billingMonth: firstDayOfMonth(monthKey),
-          dueDate: entry.dueDate ?? lastDayOfMonth(monthKey),
+          dueDate: entry.dueDate ?? this.timelines.dueDateFor(monthKey),
           paymentType: 'monthly',
           status: monthKey < this.clock.currentMonthKey() ? 'overdue' : 'pending',
         }),

@@ -119,9 +119,37 @@ which rolls back a day east of UTC — every due date was one day early.
 - `payment_method` is validated against the org's `settings.paymentMethods`, not a DB
   CHECK — the vocabulary is per-organization data.
 - Debtors counts two ways (the owner's decision): **Oylik** is one billing month, the
-  current one included before it is due; **Jami** is only months whose due date has
-  passed, summed per student. `GET /debtors` pages by student, never by month, so a
+  current one included before it is due; **Jami** sums every month per student — at a
+  school only months past their due date, at a course centre every month up to this
+  one, counted from its 1st. `GET /debtors` pages by student, never by month, so a
   person's total is never split across pages.
+
+**Course centres bill a group Oylik or Kunlik** (`courses.billing_type`; a school's is
+always `monthly`, and the API drops these fields from a school's form). Oylik is the
+whole month whatever day a student starts. Kunlik (`chargeForMonth` in `@edu/finance`)
+is the fee ÷ the month's lessons × the lessons the student is there for: from their
+start to the day they leave, less each missed lesson marked *to'lanmaydi*. "The month's
+lessons" are counted on `billing_weekdays`, boxes on the group form used **only for
+money** — deliberately not the group's schedules (the owner's decision, knowing the two
+can disagree). A percent discount is taken of that share; a fixed sum comes off in full.
+A student who left a Kunlik group is still billed up to the day they left, so the loader
+includes that enrolment; a monthly group's leavers are not billed, as before.
+
+- A centre's fee falls due on the **5th** (`CENTRE_DUE_DAY`) and a month still unpaid
+  after it is `overdue`; a school's falls due on the last day and is never marked so.
+  The engine takes `dueDay`/`today` as options and stays pure.
+- **A recorded Kunlik month follows its inputs.** A *to'lanmaydi* mark, a student leaving
+  or returning, or a fee/weekday change rewrites the payment row's `amount`
+  (`PaymentTimelineService.recalculate`) and keeps `amount_paid`, so the difference
+  shows: still owed, or *ortiqcha to'langan* (`MonthEntry.overpaid`), which staff settle
+  by hand. That is why `ck_payments_amounts` no longer requires paid ≤ amount;
+  recording a payment still refuses more than is owed.
+- When a student joins a centre group, a discount can be given in the same step;
+  "apply it to the month they join" is ticked by default, and unticked sets
+  `student_discounts.from_month` to the next month.
+- `GET /debtors/warnings` is who a centre will warn (owed after the due date, per group,
+  with `courses.telegram_chat_id`). Nothing sends it yet: the Telegram delivery is
+  the owner's next step.
 
 ## Seeds and verification
 
@@ -502,7 +530,12 @@ would keep its teacher and room forever on a schedule nobody is looking at. The 
 `preview` while typing and show the clash in the reader's language from a code; the
 refusal on save is a keyed message, for whoever loses a race.
 
-**Attendance belongs to one lesson and never touches money.** The marks are the school
+**Attendance belongs to one lesson, and touches money only in a Kunlik group.** There a
+missed lesson is *to'lanadi* or *to'lanmaydi* (`course_attendance.charged`): Kelmadi
+defaults to the first, Sababli to the second, and only staff with `groups.attendance`
+may switch it — a teacher account marks the lesson and the default stands (the owner's
+decision). It is switched in the register, on its summary (`PUT …/charge`), or on the
+student's own Davomat tab (`GET /students/:id/lessons`). The marks are the school
 journal's (came, absent, late, excused). The register is who was in the group that day:
 `enrollment_date` and `enrollments.ended_on`, which is set when someone leaves, plus
 anyone already marked. The month's percentage is came (late included) over everyone

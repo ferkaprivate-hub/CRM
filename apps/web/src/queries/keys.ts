@@ -15,6 +15,8 @@ export const qk = {
     all: ['students'] as const,
     list: (filters: Record<string, unknown>) => ['students', 'list', filters] as const,
     detail: (id: string) => ['students', 'detail', id] as const,
+    /** A centre student's lessons in a month: inside the family, so money writes refresh it. */
+    lessons: (id: string, filters: Record<string, unknown>) => ['students', 'lessons', id, filters] as const,
   },
   teachers: {
     all: ['teachers'] as const,
@@ -214,6 +216,12 @@ export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
  * week, and cameras and rooms say who is in each room.
  */
 export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all];
+
+/**
+ * Taking a register. In a Kunlik group a missed lesson can lower the month's
+ * bill, so money and the roster refresh with the calendar.
+ */
+export const ATTENDANCE_KEYS = [...SCHEDULE_KEYS, ...FINANCE_KEYS];
 
 export const TASK_KEYS = [qk.tasks.all, qk.notifications.all, qk.students.all];
 

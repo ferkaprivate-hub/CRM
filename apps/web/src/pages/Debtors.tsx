@@ -34,6 +34,7 @@ import {
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { useCan } from '@/lib/permissions';
+import { useAuth } from '@/lib/auth';
 
 /**
  * Who owes what.
@@ -54,6 +55,9 @@ import { useCan } from '@/lib/permissions';
  */
 export function Debtors() {
   const can = useCan();
+  // A course centre's month counts from its 1st and is overdue after the 5th; a school's is due at its end.
+  const { organization } = useAuth();
+  const isCentre = organization?.type === 'course_center';
   const { t } = useI18n();
   const [mode, setMode] = useState<DebtorsMode>('month');
   const [thisMonth] = useState(() => currentMonthKey('Asia/Tashkent'));
@@ -240,7 +244,9 @@ export function Debtors() {
         </div>
       </div>
 
-      {mode === 'total' && <p className="-mt-1 mb-4 text-sm text-slate-500">{t.debtors.totalHint}</p>}
+      {mode === 'total' && (
+        <p className="-mt-1 mb-4 text-sm text-slate-500">{isCentre ? t.debtors.totalHintCentre : t.debtors.totalHint}</p>
+      )}
 
       {/* The server caps how far it will expand rather than silently returning
           a short list, so say so when it happens. */}

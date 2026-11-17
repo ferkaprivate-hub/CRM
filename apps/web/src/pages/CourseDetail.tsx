@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
-import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
+import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents, useTimeline } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
@@ -12,10 +12,10 @@ import { ScheduleManager, type ManagerIntent } from '@/components/schedule/Sched
 import { GroupWeek } from '@/components/school/GroupWeek';
 import { useAuth } from '@/lib/auth';
 import { dotClass, roomsOf, scheduleTitle } from '@/lib/schedule';
+import { shortDay } from '@/lib/sessions';
 import { GroupStateBadge } from '@/components/GroupStateBadge';
 import { useSchedules } from '@/queries/schedules';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
@@ -60,6 +60,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState('');
+  // A course centre may give a discount as the student joins; whether it covers
+  // the month they join is ticked by default (the owner's decision).
+  const [enrollDiscountId, setEnrollDiscountId] = useState('');
+  const [discountThisMonth, setDiscountThisMonth] = useState(true);
+  const [enrollError, setEnrollError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Action menu
@@ -80,8 +85,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [discountError, setDiscountError] = useState<string | null>(null);
 
-  // Timeline modal
+  // Timeline modal. The months come from the server, which knows a Kunlik
+  // group's lessons, its missed lessons and the due day; the browser does not.
   const [timelineEnrollment, setTimelineEnrollment] = useState<Enrollment | null>(null);
+  const { data: timelineData, isLoading: timelineLoading } = useTimeline(
+    { studentId: timelineEnrollment?.studentId, courseId },
+    Boolean(timelineEnrollment) && can('payments.view'),
+  );
 
   const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
   const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
@@ -92,22 +102,37 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // into a 0 so'm fee on screen.
   const feeOf = (e: Enrollment) => Number(e.individualMonthlyFee ?? course?.monthlyFee ?? 0);
 
+  const offerDiscount = !isSchool && can('students.update');
+
+  const openAddStudent = () => {
+    setSelectedStudent('');
+    setEnrollDiscountId('');
+    setDiscountThisMonth(true);
+    setEnrollError(null);
+    setAddStudentOpen(true);
+  };
+
   const handleEnroll = async () => {
     if (!selectedStudent || !course) return;
     setSaving(true);
-    const _student = allStudents.find((s) => s.id === selectedStudent);
-    // Auto-set individualMonthlyFee from course fee
-    await enrollmentsApi.create({
-      studentId: selectedStudent,
-      courseId,
-      enrollmentDate: new Date().toISOString().slice(0, 10),
-      status: 'active',
-      individualMonthlyFee: null,
-    });
-    setSaving(false);
-    setSelectedStudent('');
-    setAddStudentOpen(false);
-    void refresh();
+    setEnrollError(null);
+    try {
+      await enrollmentsApi.create({
+        studentId: selectedStudent,
+        courseId,
+        enrollmentDate: new Date().toISOString().slice(0, 10),
+        status: 'active',
+        individualMonthlyFee: null,
+        ...(offerDiscount && enrollDiscountId ? { discountId: enrollDiscountId, discountThisMonth } : {}),
+      });
+      setSelectedStudent('');
+      setAddStudentOpen(false);
+      void refresh();
+    } catch (err) {
+      setEnrollError(err instanceof ApiError ? err.message : t.groupDetail.saveFailed);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleRemove = async (enrollment: Enrollment) => {
@@ -278,6 +303,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
             <InfoItem label={t.common.office} value={course.officeName ?? null} />
             <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.schedules.noEnd}` : null} />
+            <InfoItem
+              label={t.groupDetail.billing}
+              value={
+                course.billingType === 'daily'
+                  ? `${t.groups.billingDaily} · ${course.billingWeekdays.map((d) => shortDay(t, d)).join(', ')}`
+                  : t.groups.billingMonthly
+              }
+            />
           </div>
         )}
 
@@ -384,7 +417,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               <span className="text-sm text-rose-500">{t.groupDetail.groupFull}</span>
             )}
             {can('groups.enroll') && (
-              <Button size="sm" onClick={() => setAddStudentOpen(true)} disabled={isFull || availableStudents.length === 0}>
+              <Button size="sm" onClick={openAddStudent} disabled={isFull || availableStudents.length === 0}>
                 <UserPlus size={16} /> {t.groupDetail.addStudent}
               </Button>
             )}
@@ -435,6 +468,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                   <Gift size={10} />
                                   {sd.discountName}
                                   {sd.applyTo === 'specific_month' && sd.targetMonth && ` (${sd.targetMonth.slice(0, 7)})`}
+                                  {sd.applyTo === 'all_months' && sd.fromMonth && ` (${t.groupDetail.discountFrom(formatMonth(sd.fromMonth.slice(0, 7)))})`}
                                   {can('students.update') && <button onClick={() => handleRemoveDiscount(sd)} className="ml-0.5 text-amber-400 hover:text-rose-500"><X size={10} /></button>}
                                 </span>
                               ))}
@@ -575,9 +609,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {/* Payment timeline modal */}
       <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title={t.timeline.title} size="xl">
         {timelineEnrollment && course && (() => {
-          const studentPayments = payments.filter((p) => p.studentId === timelineEnrollment.studentId);
-          const sDiscounts = studentDiscounts.filter((sd) => sd.studentId === timelineEnrollment.studentId && sd.courseId === courseId);
-          const entries = buildPaymentTimeline(timelineEnrollment, course, studentPayments, currentMonthKey, sDiscounts);
+          const entries = (timelineData ?? []).find((tl) => tl.studentId === timelineEnrollment.studentId)?.entries ?? [];
           const hasEndDate = !!course.endDate;
           return (
             <div className="space-y-4">
@@ -590,7 +622,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                   <p className="text-sm text-slate-500">{course.name} — {formatCurrency(feeOf(timelineEnrollment))}{t.common.perMonth}</p>
                 </div>
               </div>
-              <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
+              {timelineLoading ? (
+                <Spinner />
+              ) : (
+                <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
+              )}
             </div>
           );
         })()}
@@ -610,6 +646,31 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               {t.groupDetail.defaultFeeNote(formatCurrency(Number(course.monthlyFee)))}
             </div>
           )}
+          {offerDiscount && activeDiscounts.length > 0 && (
+            <div className="space-y-2">
+              <Select label={t.groupDetail.discountOptional} value={enrollDiscountId} onChange={(e) => setEnrollDiscountId(e.target.value)}>
+                <option value="">{t.groupDetail.noDiscount}</option>
+                {activeDiscounts.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name} — {d.type === 'percent' ? `${d.value}%` : formatCurrency(d.value)}</option>
+                ))}
+              </Select>
+              {enrollDiscountId && (
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={discountThisMonth}
+                    onChange={(e) => setDiscountThisMonth(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>
+                    {t.groupDetail.discountThisMonth}
+                    <span className="block text-xs text-slate-500">{t.groupDetail.discountThisMonthHint}</span>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+          {enrollError && <p className="text-sm text-rose-600">{enrollError}</p>}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setAddStudentOpen(false)}>{t.common.cancel}</Button>
             <Button onClick={handleEnroll} disabled={saving || !selectedStudent}>{saving ? t.groupDetail.adding : t.groupDetail.addToGroup}</Button>

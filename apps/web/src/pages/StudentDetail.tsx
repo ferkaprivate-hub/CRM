@@ -5,6 +5,7 @@ import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
+import { StudentLessonsTab } from '@/components/schedule/StudentLessonsTab';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
@@ -53,7 +54,17 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const refresh = useRefresh(FINANCE_KEYS);
 
   const [tab, setTab] = useState<
-    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'contracts' | 'history' | 'schoolGrades' | 'attendance' | 'calendar'
+    | 'groups'
+    | 'payments'
+    | 'months'
+    | 'logs'
+    | 'tasks'
+    | 'contracts'
+    | 'history'
+    | 'schoolGrades'
+    | 'attendance'
+    | 'calendar'
+    | 'lessons'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -257,6 +268,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         ]
       : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
+    // A course centre student's lessons and marks; a school has its own attendance tab.
+    ...(isSchool ? [] : [{ key: 'lessons' as const, label: t.studentDetail.tabs.lessons, icon: <UserCheck size={16} /> }]),
     // Money is the Payments menu's to show; a role without it never sees these tabs.
     ...(can('payments.view')
       ? [
@@ -368,6 +381,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {tab === 'schoolGrades' && <SchoolGradesTab studentId={studentId} />}
       {tab === 'calendar' && <StudentCalendarTab studentId={studentId} />}
       {tab === 'attendance' && <StudentAttendanceTab studentId={studentId} />}
+      {tab === 'lessons' && <StudentLessonsTab studentId={studentId} />}
 
       {/* Groups tab */}
       {tab === 'groups' && (

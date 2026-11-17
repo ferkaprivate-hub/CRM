@@ -315,6 +315,7 @@ export const ru: Dictionary = {
     tabs: {
       groups: 'Группы',
       months: 'Оплата по месяцам',
+      lessons: 'Посещаемость',
       payments: 'История платежей',
       logs: 'История действий',
     },
@@ -459,6 +460,8 @@ export const ru: Dictionary = {
     noEndDate:
       'Дата окончания не задана — показаны только текущий и прошедшие месяцы. Будущие месяцы появятся, когда у группы будет дата окончания.',
     tooltip: (month: string, status: string, owed: string) => `${month}: ${status} — долг ${owed}`,
+    overpaid: (amount: string) => `Переплата: ${amount}`,
+    lessons: (charged: number, total: number) => `${charged} из ${total} занятий`,
   },
 
   groups: {
@@ -501,6 +504,16 @@ export const ru: Dictionary = {
     oldSchedule: 'Старая заметка о расписании',
     oldScheduleHint: 'Записано до того, как расписание стало днями и временем. Добавьте расписание на странице группы и очистите это поле.',
     oldScheduleHintSchool: 'Старая заметка. Уроки группы школы берутся из «Расписания», поэтому её можно очистить.',
+    billingType: 'Тип оплаты',
+    billingMonthly: 'Помесячно',
+    billingDaily: 'По дням',
+    billingMonthlyHint: 'Весь месяц, с какого бы дня ученик ни начал.',
+    billingDailyHint: 'Плата за месяц делится на число занятий: ученик платит за занятия со дня начала до дня ухода.',
+    billingWeekdays: 'Дни занятий',
+    billingWeekdaysHint: 'По этим дням считается число занятий в месяце (только для оплаты).',
+    billingWeekdaysRequired: 'Выберите хотя бы один день занятий.',
+    telegramChatId: 'ID группы Telegram',
+    telegramChatIdHint: 'Сюда будут приходить предупреждения о просроченной оплате (скоро).',
   },
 
   groupDetail: {
@@ -553,6 +566,12 @@ export const ru: Dictionary = {
     selectDiscount: 'Выберите скидку…',
     applyTo: 'Применить к',
     everyMonth: 'Каждый месяц',
+    discountOptional: 'Скидка (необязательно)',
+    noDiscount: 'Без скидки',
+    discountThisMonth: 'Применить скидку и к месяцу поступления',
+    discountThisMonthHint: 'Снимите галочку, чтобы скидка началась со следующего месяца.',
+    discountFrom: (month: string) => `с ${month}`,
+    billing: 'Тип оплаты',
     specificMonth: 'Определённый месяц',
     targetMonth: 'Месяц',
     selectDiscountError: 'Выберите скидку.',
@@ -626,6 +645,7 @@ export const ru: Dictionary = {
     modeMonth: 'За месяц',
     modeTotal: 'Всего',
     totalHint: 'Все месяцы с истёкшим сроком оплаты, сложенные по каждому ученику. Нажмите на ученика, чтобы увидеть месяцы.',
+    totalHintCentre: 'Все неоплаченные месяцы до текущего включительно, считая с 1-го числа; после 5-го месяц просрочен. Нажмите на ученика, чтобы увидеть месяцы.',
     allGroups: 'Все группы',
     searchPlaceholder: 'Поиск по ученику, группе или телефону',
     truncated:
@@ -646,6 +666,13 @@ export const ru: Dictionary = {
     outstandingLine: (amount: string) => `Задолженность: ${amount}`,
     recordPayment: 'Внести оплату',
     failed: 'Не удалось внести оплату. Попробуйте снова.',
+  },
+
+  studentLessons: {
+    empty: 'В этом месяце занятий нет.',
+    notMarked: 'Не отмечено',
+    upcoming: 'Впереди',
+    came: (came: number, total: number) => `Пришёл на ${came} из ${total}`,
   },
 
   monthPicker: {
@@ -1323,6 +1350,13 @@ export const ru: Dictionary = {
       added: (n: number) => `Новых занятий будет добавлено: ${n}`,
       addedOpen: 'Новые занятия продолжатся без даты окончания',
       movedKept: (_n: number, dates: string) => `Перенесённые занятия (${dates}) останутся на месте`,
+    },
+    charge: {
+      label: 'Оплата пропущенного занятия',
+      charged: 'Оплачивается',
+      uncharged: 'Не оплачивается',
+      chargedHint: 'Входит в оплату за месяц.',
+      unchargedHint: 'Вычитается из оплаты за месяц.',
     },
     window: {
       cameOf: (came: number, total: number) => `Пришли ${came} из ${total}`,

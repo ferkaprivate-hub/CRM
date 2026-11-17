@@ -1,5 +1,5 @@
-import type { DateOnly, Timestamp } from './common';
-import type { AttendanceStatus } from './enums';
+import type { DateOnly, MonthKey, Timestamp } from './common';
+import type { AttendanceStatus, BillingType } from './enums';
 import type { AttendanceChangeDto } from './school';
 import type { CourseSessionDto, CourseSessionInput } from './rooms';
 
@@ -211,6 +211,11 @@ export interface LessonStudentDto {
   /** Null until attendance is saved. */
   status: AttendanceStatus | null;
   reason: string | null;
+  /**
+   * A missed lesson in a Kunlik group: true "to'lanadi", false "to'lanmaydi"
+   * (its price comes off the month). Null for anyone who came.
+   */
+  charged: boolean | null;
 }
 
 export interface LessonDetailDto {
@@ -222,10 +227,53 @@ export interface LessonDetailDto {
   students: LessonStudentDto[];
   recordedAt: Timestamp | null;
   recordedByName: string | null;
+  /** Kunlik groups show To'lanadi / To'lanmaydi on a missed lesson. */
+  billingType: BillingType;
+  /** Whether this person may switch it: staff with `groups.attendance`, never a teacher account. */
+  canCharge: boolean;
 }
 
 export interface LessonAttendanceInput {
-  entries: { studentId: string; status: AttendanceStatus; reason?: string | null }[];
+  /**
+   * `charged` is read only from someone who may switch it, and only on a
+   * missed lesson in a Kunlik group; otherwise the default applies (Kelmadi
+   * to'lanadi, Sababli to'lanmaydi).
+   */
+  entries: { studentId: string; status: AttendanceStatus; reason?: string | null; charged?: boolean | null }[];
+}
+
+/** Switch one missed lesson between to'lanadi and to'lanmaydi, without retaking the register. */
+export interface LessonChargeInput {
+  studentId: string;
+  charged: boolean;
+}
+
+/** One lesson on a course centre student's own calendar. */
+export interface StudentLessonDto {
+  sessionId: string;
+  originalDate: DateOnly;
+  date: DateOnly;
+  startTime: string;
+  endTime: string;
+  color: number;
+  /** Their mark, or null when the register has not been taken (or the lesson is still to come). */
+  status: AttendanceStatus | null;
+  reason: string | null;
+  charged: boolean | null;
+}
+
+/** A course centre student's lessons in one month, group by group, while they were in it. */
+export interface StudentLessonsDto {
+  month: MonthKey;
+  today: DateOnly;
+  /** Whether the reader may switch a missed lesson between to'lanadi and to'lanmaydi. */
+  canCharge: boolean;
+  groups: {
+    courseId: string;
+    courseName: string;
+    billingType: BillingType;
+    lessons: StudentLessonDto[];
+  }[];
 }
 
 export interface SaveLessonAttendanceResultDto {

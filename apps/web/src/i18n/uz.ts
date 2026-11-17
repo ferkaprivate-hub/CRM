@@ -319,6 +319,7 @@ export const uz: Dictionary = {
     tabs: {
       groups: 'Guruhlar',
       months: 'Oylar bo‘yicha to‘lov',
+      lessons: 'Davomat',
       payments: 'To‘lovlar tarixi',
       logs: 'Faoliyat tarixi',
     },
@@ -463,6 +464,8 @@ export const uz: Dictionary = {
     noEndDate:
       'Tugash sanasi belgilanmagan — faqat joriy va o‘tgan oylar ko‘rsatiladi. Guruhga tugash sanasi qo‘yilgach, kelgusi oylar ham chiqadi.',
     tooltip: (month: string, status: string, owed: string) => `${month}: ${status} — qarz ${owed}`,
+    overpaid: (amount: string) => `Ortiqcha to‘langan: ${amount}`,
+    lessons: (charged: number, total: number) => `${total} darsdan ${charged} tasi`,
   },
 
   groups: {
@@ -504,6 +507,16 @@ export const uz: Dictionary = {
     oldSchedule: 'Eski jadval izohi',
     oldScheduleHint: 'Jadval kun va vaqtga aylanishidan oldin yozilgan. Guruh sahifasida jadval qo‘shib, buni tozalang.',
     oldScheduleHintSchool: 'Eski izoh. Maktab guruhining darslari Dars jadvalidan olinadi, shuning uchun buni tozalash mumkin.',
+    billingType: 'To‘lov turi',
+    billingMonthly: 'Oylik',
+    billingDaily: 'Kunlik',
+    billingMonthlyHint: 'O‘quvchi qaysi kuni boshlasa ham, butun oy hisoblanadi.',
+    billingDailyHint: 'Oylik to‘lov darslar soniga bo‘linadi: o‘quvchi boshlagan kunidan ketgan kunigacha bo‘lgan darslar uchun to‘laydi.',
+    billingWeekdays: 'Dars kunlari',
+    billingWeekdaysHint: 'Oydagi darslar soni shu kunlar bo‘yicha sanaladi (faqat to‘lov uchun).',
+    billingWeekdaysRequired: 'Kamida bitta dars kunini tanlang.',
+    telegramChatId: 'Telegram guruh ID',
+    telegramChatIdHint: 'Muddati o‘tgan to‘lov haqidagi ogohlantirishlar shu Telegram guruhga yuboriladi (tez orada).',
   },
 
   groupDetail: {
@@ -557,6 +570,12 @@ export const uz: Dictionary = {
     selectDiscount: 'Chegirma tanlang…',
     applyTo: 'Qo‘llanadi',
     everyMonth: 'Har oy',
+    discountOptional: 'Chegirma (ixtiyoriy)',
+    noDiscount: 'Chegirmasiz',
+    discountThisMonth: 'Chegirma joriy oyga ham qo‘llansin',
+    discountThisMonthHint: 'Belgini olib tashlasangiz, chegirma keyingi oydan boshlanadi.',
+    discountFrom: (month: string) => `${month} dan`,
+    billing: 'To‘lov turi',
     specificMonth: 'Ma’lum bir oy',
     targetMonth: 'Oy',
     selectDiscountError: 'Iltimos, chegirmani tanlang.',
@@ -630,6 +649,7 @@ export const uz: Dictionary = {
     modeMonth: 'Oylik',
     modeTotal: 'Jami',
     totalHint: 'To‘lov muddati o‘tgan barcha oylar, har bir o‘quvchi bo‘yicha jamlangan. Oylarni ko‘rish uchun o‘quvchini bosing.',
+    totalHintCentre: 'Joriy oygacha bo‘lgan barcha to‘lanmagan oylar, joriy oy 1-sanadan hisoblanadi; 5-sanadan keyin muddati o‘tgan bo‘ladi. Oylarni ko‘rish uchun o‘quvchini bosing.',
     allGroups: 'Barcha guruhlar',
     searchPlaceholder: 'O‘quvchi, guruh yoki telefon bo‘yicha qidirish',
     truncated:
@@ -649,6 +669,13 @@ export const uz: Dictionary = {
     outstandingLine: (amount: string) => `Qarz: ${amount}`,
     recordPayment: 'To‘lovni kiritish',
     failed: 'To‘lovni kiritib bo‘lmadi. Qayta urinib ko‘ring.',
+  },
+
+  studentLessons: {
+    empty: 'Bu oyda dars yo‘q.',
+    notMarked: 'Belgilanmagan',
+    upcoming: 'Hali bo‘lmagan',
+    came: (came: number, total: number) => `${total} darsdan ${came} tasiga keldi`,
   },
 
   monthPicker: {
@@ -1324,6 +1351,13 @@ export const uz: Dictionary = {
       added: (n: number) => `${n} ta yangi dars qo‘shiladi`,
       addedOpen: 'Yangi darslar muddatsiz davom etadi',
       movedKept: (n: number, dates: string) => `${n} ta ko‘chirilgan dars (${dates}) joyida qoladi`,
+    },
+    charge: {
+      label: 'Qoldirilgan dars uchun to‘lov',
+      charged: 'To‘lanadi',
+      uncharged: 'To‘lanmaydi',
+      chargedHint: 'Oylik to‘lovda hisoblanadi.',
+      unchargedHint: 'Oylik to‘lovdan ayiriladi.',
     },
     window: {
       cameOf: (came: number, total: number) => `${came} / ${total} keldi`,

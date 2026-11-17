@@ -9,7 +9,8 @@ import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, 
 import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
 import { GroupStateBadge } from '@/components/GroupStateBadge';
-import { scheduleSummary } from '@/lib/sessions';
+import { scheduleSummary, shortDay } from '@/lib/sessions';
+import { weekdayLabel } from '@/lib/school';
 import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
@@ -28,7 +29,12 @@ const emptyForm: CourseInsert = {
   endDate: '',
   isActive: true,
   officeId: null,
+  billingType: 'monthly',
+  billingWeekdays: [],
+  telegramChatId: '',
 };
+
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
 interface CoursesProps {
   initialDetailId?: string | null;
@@ -105,23 +111,49 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       endDate: c.endDate ?? '',
       isActive: c.isActive,
       officeId: c.officeId,
+      billingType: c.billingType,
+      billingWeekdays: c.billingWeekdays,
+      telegramChatId: c.telegramChatId ?? '',
     });
     setFee(String(Number(c.monthlyFee)));
     setError(null);
     setModalOpen(true);
   };
 
+  const daily = !isSchool && form.billingType === 'daily';
+
+  const toggleWeekday = (day: number) => {
+    const days = form.billingWeekdays ?? [];
+    setForm({
+      ...form,
+      billingWeekdays: days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b),
+    });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    // A Kunlik group's month is counted in lessons on its days; without them there is nothing to count.
+    if (daily && (form.billingWeekdays ?? []).length === 0) {
+      setError(t.groups.billingWeekdaysRequired);
+      return;
+    }
     setSaving(true);
     setError(null);
 
     // At a school the server sets the end date and the group follows its dates,
-    // so neither is sent.
-    const { endDate, isActive, ...rest } = form;
+    // so neither is sent; nor is how a centre bills.
+    const { endDate, isActive, billingType, billingWeekdays, telegramChatId, ...rest } = form;
     const payload = {
       ...rest,
-      ...(isSchool ? {} : { endDate: endDate || null, isActive }),
+      ...(isSchool
+        ? {}
+        : {
+            endDate: endDate || null,
+            isActive,
+            billingType,
+            billingWeekdays: billingType === 'daily' ? billingWeekdays : [],
+            telegramChatId: telegramChatId?.trim() || null,
+          }),
       monthlyFee: Number(fee),
       startDate: form.startDate || null,
       description: form.description || null,
@@ -212,6 +244,69 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
           <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+        </div>
+      )}
+
+      {/* How a course centre bills this group. A school's groups are always monthly. */}
+      {!isSchool && (
+        <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <div>
+            <p className="mb-1.5 text-sm font-medium text-slate-700">{t.groups.billingType}</p>
+            <div role="group" aria-label={t.groups.billingType} className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+              {(['monthly', 'daily'] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={form.billingType === type}
+                  onClick={() => setForm({ ...form, billingType: type })}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                    form.billingType === type ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {type === 'monthly' ? t.groups.billingMonthly : t.groups.billingDaily}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500">{daily ? t.groups.billingDailyHint : t.groups.billingMonthlyHint}</p>
+          </div>
+
+          {daily && (
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-slate-700">{t.groups.billingWeekdays} *</p>
+              <div className="grid grid-cols-7 gap-1.5">
+                {WEEKDAYS.map((day) => {
+                  const on = (form.billingWeekdays ?? []).includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      title={weekdayLabel(t, day)}
+                      aria-label={weekdayLabel(t, day)}
+                      aria-pressed={on}
+                      onClick={() => toggleWeekday(day)}
+                      className={`rounded-lg border py-2 text-sm font-medium transition ${
+                        on ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {shortDay(t, day)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">{t.groups.billingWeekdaysHint}</p>
+            </div>
+          )}
+
+          <div>
+            <Input
+              label={t.groups.telegramChatId}
+              inputMode="numeric"
+              placeholder="-1001234567890"
+              value={form.telegramChatId ?? ''}
+              onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
+            />
+            <p className="mt-1 text-xs text-slate-500">{t.groups.telegramChatIdHint}</p>
+          </div>
         </div>
       )}
 
@@ -344,7 +439,14 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                   <div>
-                    <p className="text-lg font-bold text-slate-900">{formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">{t.common.perMonth}</span></p>
+                    <p className="text-lg font-bold text-slate-900">
+                      {formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">{t.common.perMonth}</span>
+                      {c.billingType === 'daily' && (
+                        <span className="ml-2 rounded-full bg-violet-50 px-2 py-0.5 align-middle text-xs font-medium text-violet-700">
+                          {t.groups.billingDaily}
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-slate-500">
                       {t.groups.enrolledCount(count, c.capacity)} {full && <span className="text-rose-500">— {t.common.full}</span>}
                     </p>

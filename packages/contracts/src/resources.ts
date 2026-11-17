@@ -2,6 +2,7 @@ import type { DateOnly, MonthKey, Timestamp } from './common';
 import type { CourseSessionDto } from './rooms';
 import type {
   ActorType,
+  BillingType,
   DiscountApplyTo,
   DiscountType,
   EnrollmentStatus,
@@ -261,6 +262,12 @@ export interface CourseDto {
   isActive: boolean;
   /** A private school's group, by its dates and today's. Null at a course centre. */
   phase: GroupPhase | null;
+  /** Oylik or Kunlik. Always `monthly` at a private school. */
+  billingType: BillingType;
+  /** A Kunlik group's weekdays (1 = Monday), which count its lessons for money. */
+  billingWeekdays: number[];
+  /** The group's Telegram chat for overdue warnings. Null when not set, and always at a school. */
+  telegramChatId: string | null;
   officeId: string | null;
   officeName: string | null;
   enrolledCount: number;
@@ -290,6 +297,12 @@ export interface CreateCourseDto {
   /** Ignored at a private school, whose group follows its dates. */
   isActive?: boolean;
   officeId?: string | null;
+  /** A course centre only; a school's group is always `monthly`. */
+  billingType?: BillingType;
+  /** Required (at least one) for a Kunlik group; ignored otherwise. */
+  billingWeekdays?: number[];
+  /** A course centre only: a Telegram chat id such as `-1001234567890`. */
+  telegramChatId?: string | null;
 }
 
 export type UpdateCourseDto = Partial<CreateCourseDto>;
@@ -318,9 +331,21 @@ export interface CreateEnrollmentDto {
   enrollmentDate: DateOnly;
   status?: EnrollmentStatus;
   individualMonthlyFee?: number | null;
+  /**
+   * A course centre: a discount to give the student in this group as they
+   * join, every month. Needs `students.update`, like giving one later.
+   */
+  discountId?: string | null;
+  /**
+   * Whether that discount covers the month they join too. Defaults to true;
+   * false starts it the month after.
+   */
+  discountThisMonth?: boolean;
 }
 
-export type UpdateEnrollmentDto = Partial<Omit<CreateEnrollmentDto, 'studentId' | 'courseId'>>;
+export type UpdateEnrollmentDto = Partial<
+  Omit<CreateEnrollmentDto, 'studentId' | 'courseId' | 'discountId' | 'discountThisMonth'>
+>;
 
 // ── Payment ─────────────────────────────────────────────────────────────────
 
@@ -413,6 +438,8 @@ export interface StudentDiscountDto {
   applyTo: DiscountApplyTo;
   /** Set when and only when `applyTo === 'specific_month'`. */
   targetMonth: MonthKey | null;
+  /** An every-month discount that starts with this month rather than the first one billed. */
+  fromMonth: MonthKey | null;
   createdAt: Timestamp;
 }
 

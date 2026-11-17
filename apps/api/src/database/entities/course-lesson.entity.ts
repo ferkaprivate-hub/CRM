@@ -120,6 +120,15 @@ export class CourseAttendance extends TimestampedOrgOwnedEntity {
   @Column({ type: 'varchar', length: 300, nullable: true })
   reason: string | null;
 
+  /**
+   * A missed lesson in a Kunlik group: `true` "to'lanadi" (still billed),
+   * `false` "to'lanmaydi" (its price comes off the month). Null for a student
+   * who came. Kelmadi defaults to true and Sababli to false; staff may switch
+   * it, teacher accounts get the default.
+   */
+  @Column({ type: 'boolean', nullable: true })
+  charged: boolean | null;
+
   @Column({ type: 'varchar', length: 10 })
   recordedByType: ActorType;
 

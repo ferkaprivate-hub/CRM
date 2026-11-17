@@ -49,4 +49,11 @@ export class DebtorsController {
   find(@Query() { all, mode, ...query }: DebtorsQueryDto) {
     return this.service.find({ ...query, mode: mode ?? (all ? 'total' : 'month') });
   }
+
+  /** A course centre's overdue students per group, for the Telegram warning. Empty at a school. */
+  @Get('warnings')
+  @Permission('debtors.view')
+  warnings() {
+    return this.service.warnings();
+  }
 }

@@ -1,9 +1,24 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { msg } from '../../common/i18n';
+import { can } from '@edu/contracts';
 import type {
   LessonDetailDto,
   MyLessonsDto,
   SaveLessonAttendanceResultDto,
   ScheduleDto,
+  StudentLessonsDto,
 } from '@edu/contracts';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { CentreOnly, Permission } from '../../common/decorators/access.decorator';
@@ -17,6 +32,7 @@ import {
   CalendarQueryDto,
   ChangeScheduleDto,
   CreateScheduleDto,
+  LessonChargeDto,
   MoveLessonDto,
   SaveLessonAttendanceDto,
 } from './dto/schedule.dto';
@@ -28,6 +44,14 @@ const scheduleMeta = (s: ScheduleDto) => ({
   days: [...new Set(s.slots.map((slot) => slot.dayOfWeek))].join(','),
   time: [...new Set(s.slots.map((slot) => `${slot.startTime}–${slot.endTime}`))].join(', '),
 });
+
+/**
+ * Whether this person may switch a missed lesson between to'lanadi and
+ * to'lanmaydi: staff who take a group's register, never a teacher account,
+ * whatever its role opens (the owner's decision).
+ */
+const mayCharge = (who: AuthenticatedPrincipal): boolean =>
+  who.role !== 'teacher' && can(who.grants, 'groups.attendance');
 
 const describeSchedule = (verb: string) => (s: ScheduleDto) => ({
   entityId: s.courseId,
@@ -159,7 +183,7 @@ export class SchedulesController {
     @Param('date', IsoDatePipe) date: string,
     @CurrentUser() who: AuthenticatedPrincipal,
   ) {
-    return this.lessons.detail(await this.access.requireReadable(courseId, who), sessionId, date);
+    return this.lessons.detail(await this.access.requireReadable(courseId, who), sessionId, date, mayCharge(who));
   }
 
   @Put('lessons/:sessionId/:date/attendance')
@@ -186,7 +210,35 @@ export class SchedulesController {
     @CurrentUser() who: AuthenticatedPrincipal,
   ) {
     const course = await this.access.requireReadable(courseId, who);
-    return this.lessons.saveAttendance(course, sessionId, date, dto.entries);
+    return this.lessons.saveAttendance(course, sessionId, date, dto.entries, mayCharge(who));
+  }
+
+  /** To'lanadi / to'lanmaydi on one missed lesson in a Kunlik group, without retaking the register. */
+  @Put('lessons/:sessionId/:date/charge')
+  @Permission('groups.attendance')
+  @AuditLog({
+    entityType: 'course',
+    action: 'lesson_charge',
+    describe: (r: { lesson: LessonDetailDto; studentName: string; charged: boolean }) => ({
+      entityId: r.lesson.courseId,
+      entityName: r.lesson.courseName,
+      description: `Marked ${r.studentName}'s missed lesson in group "${r.lesson.courseName}" on ${r.lesson.lesson.date} as ${
+        r.charged ? 'paid' : 'unpaid'
+      }`,
+      metadata: { date: r.lesson.lesson.date, student: r.studentName, charged: r.charged },
+    }),
+  })
+  async setCharge(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Param('date', IsoDatePipe) date: string,
+    @Body() dto: LessonChargeDto,
+    @CurrentUser() who: AuthenticatedPrincipal,
+  ) {
+    if (!mayCharge(who)) throw new ForbiddenException(msg('generic.forbidden'));
+    const course = await this.access.requireReadable(courseId, who);
+    const result = await this.lessons.setCharge(course, sessionId, date, dto.studentId, dto.charged);
+    return { ...result, charged: dto.charged };
   }
 
   @Post('lessons/:sessionId/:date/move/check')
@@ -267,5 +319,30 @@ export class MyLessonsController {
       })),
       groups: courses.map((c) => ({ id: c.id, name: c.name, studentCount: students.get(c.id) ?? 0 })),
     };
+  }
+}
+
+/**
+ * A course centre student's own lessons, for the calendar on their page:
+ * every group they were in that month, with their marks, and whether the
+ * reader may switch a missed lesson's money side.
+ */
+@CentreOnly()
+@Controller('students/:studentId/lessons')
+export class StudentLessonsController {
+  constructor(
+    private readonly lessons: CourseLessonsService,
+    private readonly clock: ClockService,
+  ) {}
+
+  @Get()
+  @Permission('students.view')
+  async list(
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+    @Query() query: CalendarQueryDto,
+    @CurrentUser() who: AuthenticatedPrincipal,
+  ): Promise<StudentLessonsDto> {
+    const month = query.month ?? this.clock.currentMonthKey();
+    return { ...(await this.lessons.studentLessons(studentId, month)), canCharge: mayCharge(who) };
   }
 }

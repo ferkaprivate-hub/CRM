@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Clock, Lock, Pencil } from 'lucide-react';
 import type { AttendanceStatus, CalendarLessonDto, LessonDetailDto } from '@edu/contracts';
 import { schedulesApi } from '@/api/schedules';
 import { ApiError } from '@/api/http';
 import { Button, Modal, Spinner } from '@/components/ui';
+import { ChargeToggle } from './ChargeToggle';
 import { useI18n } from '@/i18n';
 import { formatDateTime, formatDayMonth } from '@/lib/format';
 import { useCan } from '@/lib/permissions';
 import { dotClass, weekdayOf } from '@/lib/schedule';
 import { ATTENDANCE_VALUES, attendanceInitial, attendanceLabel, attendanceTone, weekdayLabel } from '@/lib/school';
 import { useRefresh } from '@/queries/hooks';
-import { SCHEDULE_KEYS } from '@/queries/keys';
+import { ATTENDANCE_KEYS, qk } from '@/queries/keys';
 import { useLessonDetail } from '@/queries/schedules';
 
 /** Enough to name a lesson before it has loaded, and to tell two on one date apart. */
@@ -23,11 +25,19 @@ export interface LessonRef {
   teacherName: string | null;
 }
 
-type Draft = Record<string, { status: AttendanceStatus; reason: string }>;
+type Draft = Record<string, { status: AttendanceStatus; reason: string; charged: boolean | null }>;
+
+const missed = (status: AttendanceStatus | null): boolean => status === 'absent' || status === 'excused';
+
+/** Kelmadi is still paid for, Sababli is not, until somebody says otherwise. */
+const defaultCharge = (status: AttendanceStatus): boolean | null => (missed(status) ? status === 'absent' : null);
 
 const draftOf = (detail: LessonDetailDto): Draft =>
   Object.fromEntries(
-    detail.students.map((s) => [s.studentId, { status: s.status ?? 'present', reason: s.reason ?? '' }]),
+    detail.students.map((s) => [
+      s.studentId,
+      { status: s.status ?? 'present', reason: s.reason ?? '', charged: s.charged ?? defaultCharge(s.status ?? 'present') },
+    ]),
   );
 
 function Register({
@@ -40,6 +50,7 @@ function Register({
   onChange: (next: Draft) => void;
 }) {
   const { t } = useI18n();
+  const daily = detail.billingType === 'daily';
   const set = (studentId: string, change: Partial<Draft[string]>) =>
     onChange({ ...draft, [studentId]: { ...draft[studentId], ...change } });
 
@@ -58,7 +69,7 @@ function Register({
                   type="button"
                   title={attendanceLabel(t, status)}
                   aria-pressed={row.status === status}
-                  onClick={() => set(student.studentId, { status })}
+                  onClick={() => set(student.studentId, { status, charged: defaultCharge(status) })}
                   className={`h-8 min-w-[2.25rem] flex-1 rounded-lg px-2 text-xs font-semibold ring-1 ring-inset transition sm:flex-none ${
                     row.status === status ? attendanceTone(status) : 'text-slate-400 ring-slate-200 hover:bg-slate-50'
                   }`}
@@ -68,7 +79,7 @@ function Register({
               ))}
             </div>
             {/* Everyone starts as "came"; only someone who did not has anything to explain. */}
-            <div className="sm:w-44">
+            <div className="space-y-1.5 sm:w-48">
               {row.status !== 'present' && (
                 <input
                   value={row.reason}
@@ -76,6 +87,13 @@ function Register({
                   onChange={(e) => set(student.studentId, { reason: e.target.value })}
                   placeholder={t.school.attendance.reasonPlaceholder}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                />
+              )}
+              {daily && missed(row.status) && row.charged !== null && (
+                <ChargeToggle
+                  charged={row.charged}
+                  editable={detail.canCharge}
+                  onChange={(charged) => set(student.studentId, { charged })}
                 />
               )}
             </div>
@@ -86,8 +104,17 @@ function Register({
   );
 }
 
-function Summary({ detail }: { detail: LessonDetailDto }) {
+function Summary({
+  detail,
+  onCharge,
+  charging,
+}: {
+  detail: LessonDetailDto;
+  onCharge: (studentId: string, charged: boolean) => void;
+  charging: string | null;
+}) {
   const { t } = useI18n();
+  const daily = detail.billingType === 'daily';
   const marked = detail.students.filter((s) => s.status !== null);
   const missing = marked.filter((s) => s.status !== 'present');
   const here = marked.filter((s) => s.status === 'present').length;
@@ -105,11 +132,19 @@ function Summary({ detail }: { detail: LessonDetailDto }) {
         {missing.map((student) => (
           <div key={student.studentId} className="flex items-center justify-between gap-3 py-2.5">
             <p className="min-w-0 truncate text-sm font-medium text-slate-900">{student.fullName}</p>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               {student.reason && <span className="hidden text-xs text-slate-500 sm:inline">{student.reason}</span>}
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone(student.status)}`}>
                 {attendanceLabel(t, student.status as AttendanceStatus)}
               </span>
+              {daily && missed(student.status) && (
+                <ChargeToggle
+                  charged={student.charged ?? student.status === 'absent'}
+                  editable={detail.canCharge}
+                  busy={charging === student.studentId}
+                  onChange={(charged) => onCharge(student.studentId, charged)}
+                />
+              )}
             </div>
           </div>
         ))}
@@ -142,7 +177,7 @@ interface Props {
 export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) {
   const { t } = useI18n();
   const can = useCan();
-  const refresh = useRefresh(SCHEDULE_KEYS);
+  const refresh = useRefresh(ATTENDANCE_KEYS);
   const [active, setActive] = useState(0);
   const ref = lessons[active] ?? lessons[0];
   const { data: detail, isLoading } = useLessonDetail(courseId, ref.sessionId, ref.originalDate);
@@ -150,8 +185,26 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
   const [saving, setSaving] = useState(false);
+  const [charging, setCharging] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canMark = can('groups.attendance', 'myLessons.attendance');
+
+  // Switching a missed lesson's money side on a register already taken: saved at
+  // once, shown from the save's own answer, while bills and debtors catch up.
+  const queryClient = useQueryClient();
+  const charge = async (studentId: string, charged: boolean) => {
+    setCharging(studentId);
+    setError(null);
+    try {
+      const saved = await schedulesApi.setCharge(courseId, ref.sessionId, ref.originalDate, { studentId, charged });
+      queryClient.setQueryData(qk.courses.lesson(courseId, ref.sessionId, ref.originalDate), saved.lesson);
+      void refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.schedules.saveFailed);
+    } finally {
+      setCharging(null);
+    }
+  };
 
   // A fresh register whenever a different lesson loads, or a save comes back.
   const identity = detail ? `${detail.lesson.sessionId}|${detail.lesson.originalDate}|${detail.recordedAt ?? ''}` : '';
@@ -170,7 +223,14 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
       await schedulesApi.saveAttendance(courseId, ref.sessionId, ref.originalDate, {
         entries: detail.students.flatMap((s) =>
           draft[s.studentId]
-            ? [{ studentId: s.studentId, status: draft[s.studentId].status, reason: draft[s.studentId].reason || null }]
+            ? [
+                {
+                  studentId: s.studentId,
+                  status: draft[s.studentId].status,
+                  reason: draft[s.studentId].reason || null,
+                  ...(detail.canCharge ? { charged: draft[s.studentId].charged } : {}),
+                },
+              ]
             : [],
         ),
       });
@@ -269,7 +329,11 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
                   variant="secondary"
                   size="sm"
                   onClick={() =>
-                    setDraft(Object.fromEntries(detail.students.map((s) => [s.studentId, { status: 'present' as const, reason: '' }])))
+                    setDraft(
+                      Object.fromEntries(
+                        detail.students.map((s) => [s.studentId, { status: 'present' as const, reason: '', charged: null }]),
+                      ),
+                    )
                   }
                 >
                   <CheckCircle2 size={15} /> {t.school.attendance.markAllPresent}
@@ -279,7 +343,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
             </>
           )}
 
-          {!showRegister && taken && <Summary detail={detail} />}
+          {!showRegister && taken && <Summary detail={detail} onCharge={(id, c) => void charge(id, c)} charging={charging} />}
 
           {/* Not taken, and either still to come or not this person's to mark: who is on it. */}
           {!showRegister && !taken && (

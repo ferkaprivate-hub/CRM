@@ -90,6 +90,35 @@ export function lastDayOfMonth(key: MonthKey): DateOnly {
 }
 
 /**
+ * ISO weekday of a calendar date: 1 = Monday … 7 = Sunday.
+ *
+ * Sakamoto's method, on the date's own digits: no `Date`, so no time zone can
+ * move it to the day before.
+ */
+export function isoWeekday(date: DateOnly): number {
+  const offsets = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+  let year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  if (month < 3) year -= 1;
+  const sunday0 =
+    (year + Math.floor(year / 4) - Math.floor(year / 100) + Math.floor(year / 400) + offsets[month - 1] + day) % 7;
+  return sunday0 === 0 ? 7 : sunday0;
+}
+
+/** Every date of a month that falls on one of the given ISO weekdays, in order. */
+export function datesOnWeekdays(key: MonthKey, weekdays: readonly number[]): DateOnly[] {
+  const wanted = new Set(weekdays);
+  const out: DateOnly[] = [];
+  const days = daysInMonth(key);
+  for (let d = 1; d <= days; d++) {
+    const date = `${key}-${String(d).padStart(2, '0')}`;
+    if (wanted.has(isoWeekday(date))) out.push(date);
+  }
+  return out;
+}
+
+/**
  * The current month key in a named IANA time zone.
  *
  * The zone is passed in rather than read from the environment so the server

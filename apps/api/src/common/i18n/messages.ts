@@ -317,9 +317,9 @@ export const MESSAGES = {
     ru: 'Настройки этой организации уже существуют.',
   },
   'db.paymentAmounts': {
-    en: 'The amount paid cannot be negative or exceed the amount owed.',
-    uz: 'To‘langan summa manfiy yoki qarzdan ko‘p bo‘lishi mumkin emas.',
-    ru: 'Оплаченная сумма не может быть отрицательной или превышать долг.',
+    en: 'A payment amount cannot be negative.',
+    uz: 'To‘lov summasi manfiy bo‘lishi mumkin emas.',
+    ru: 'Сумма платежа не может быть отрицательной.',
   },
   'db.billingMonthFirst': {
     en: 'A billing month must be the first day of the month.',
@@ -956,6 +956,21 @@ export const MESSAGES = {
     en: 'A lesson must stay inside the group’s dates.',
     uz: 'Dars guruh sanalari ichida bo‘lishi kerak.',
     ru: 'Занятие должно быть в пределах дат группы.',
+  },
+  'billing.dailyWeekdays': {
+    en: 'A daily-billed group needs the weekdays it meets on, to count its lessons.',
+    uz: 'Kunlik to‘lovli guruhga darslarini sanash uchun hafta kunlari kerak.',
+    ru: 'Для группы с посуточной оплатой нужны дни недели, чтобы считать занятия.',
+  },
+  'billing.notDaily': {
+    en: 'Only a daily-billed group’s missed lessons can be marked paid or unpaid.',
+    uz: 'Faqat kunlik to‘lovli guruhning qoldirilgan darsini to‘lanadi yoki to‘lanmaydi deb belgilash mumkin.',
+    ru: 'Отметить пропуск как оплачиваемый или нет можно только в группе с посуточной оплатой.',
+  },
+  'billing.notMissed': {
+    en: 'Only a missed lesson (absent or excused) can be marked paid or unpaid.',
+    uz: 'Faqat qoldirilgan darsni (kelmadi yoki sababli) to‘lanadi yoki to‘lanmaydi deb belgilash mumkin.',
+    ru: 'Оплачиваемым или нет можно отметить только пропуск (не пришёл или по уважительной причине).',
   },
   'lesson.futureAttendance': {
     en: 'This lesson has not happened yet. Attendance is taken on the day.',

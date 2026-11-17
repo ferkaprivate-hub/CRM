@@ -4,6 +4,7 @@ import type {
   ChangeScheduleDto,
   CreateScheduleDto,
   LessonAttendanceInput,
+  LessonChargeInput,
   LessonDetailDto,
   MoveCheckDto,
   MoveLessonInput,
@@ -12,6 +13,7 @@ import type {
   ScheduleDto,
   ScheduleListDto,
   SchedulePreviewDto,
+  StudentLessonsDto,
 } from '@edu/contracts';
 import { http, qs } from './http';
 
@@ -43,10 +45,17 @@ export const schedulesApi = {
     http.get<LessonDetailDto>(lesson(courseId, sessionId, date)),
   saveAttendance: (courseId: string, sessionId: string, date: string, body: LessonAttendanceInput) =>
     http.put<SaveLessonAttendanceResultDto>(`${lesson(courseId, sessionId, date)}/attendance`, body),
+  /** To'lanadi / to'lanmaydi on one missed lesson in a Kunlik group. */
+  setCharge: (courseId: string, sessionId: string, date: string, body: LessonChargeInput) =>
+    http.put<{ lesson: LessonDetailDto }>(`${lesson(courseId, sessionId, date)}/charge`, body),
   checkMove: (courseId: string, sessionId: string, date: string, body: MoveLessonInput) =>
     http.post<MoveCheckDto>(`${lesson(courseId, sessionId, date)}/move/check`, body),
   move: (courseId: string, sessionId: string, date: string, body: MoveLessonInput) =>
     http.post<LessonDetailDto>(`${lesson(courseId, sessionId, date)}/move`, body),
 
   myLessons: () => http.get<MyLessonsDto>('/my-lessons'),
+
+  /** A course centre student's lessons in one month, in every group they were in. */
+  studentLessons: (studentId: string, month?: string | null) =>
+    http.get<StudentLessonsDto>(`/students/${studentId}/lessons${qs({ month })}`),
 };

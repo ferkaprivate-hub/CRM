@@ -3,6 +3,7 @@ import { In } from 'typeorm';
 import type {
   DebtorRowDto,
   DebtorStudentDto,
+  DebtorWarningsDto,
   DebtorsMode,
   DebtorsResponseDto,
   MonthEntry,
@@ -10,8 +11,9 @@ import type {
 } from '@edu/contracts';
 import { lastDayOfMonth } from '@edu/core';
 import { ClockService } from '../../common/services/clock.service';
+import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Student } from '../../database/entities';
+import { Course, Student } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 
 /** Hard ceiling on expanded rows, so one request cannot blow up the heap. */
@@ -21,12 +23,69 @@ const MAX_EXPANDED_ROWS = 5000;
 export class DebtorsService {
   private readonly students;
 
+  private readonly courses;
+
   constructor(
     repos: TenantRepositoryFactory,
     private readonly timelines: PaymentTimelineService,
     private readonly clock: ClockService,
+    private readonly tenant: TenantContext,
   ) {
     this.students = repos.forEntity(Student);
+    this.courses = repos.forEntity(Course);
+  }
+
+  /**
+   * Who a course centre warns: every student with a month still owed after
+   * its due date, grouped by the group the money is for, with that group's
+   * Telegram chat. A school gets nothing — it has no due-on-the-5th rule.
+   */
+  async warnings(): Promise<DebtorWarningsDto> {
+    const today = this.clock.today();
+    if (this.tenant.orgType !== 'course_center') return { today, groups: [] };
+
+    const timelines = await this.timelines.build({});
+    type Group = DebtorWarningsDto['groups'][number];
+    const groups = new Map<string, Group>();
+    for (const timeline of timelines) {
+      const months = timeline.entries
+        .filter((e) => e.owed > 0 && e.status !== 'upcoming' && e.dueDate !== null && e.dueDate < today)
+        .map((e) => ({ monthKey: e.monthKey, owed: e.owed, dueDate: e.dueDate }));
+      if (months.length === 0) continue;
+      let group = groups.get(timeline.courseId);
+      if (!group) {
+        group = { courseId: timeline.courseId, courseName: timeline.courseName, telegramChatId: null, owed: 0, students: [] };
+        groups.set(timeline.courseId, group);
+      }
+      const owed = months.reduce((sum, m) => sum + m.owed, 0);
+      group.owed += owed;
+      group.students.push({ studentId: timeline.studentId, studentName: '', studentPhone: null, guardianPhone: null, owed, months });
+    }
+    if (groups.size === 0) return { today, groups: [] };
+
+    const studentIds = [...new Set([...groups.values()].flatMap((g) => g.students.map((s) => s.studentId)))];
+    const [students, courses] = await Promise.all([
+      this.students.find({ where: { id: In(studentIds) } }),
+      this.courses.find({ where: { id: In([...groups.keys()]) } }),
+    ]);
+    const studentById = new Map(students.map((s) => [s.id, s]));
+    for (const course of courses) {
+      const group = groups.get(course.id);
+      if (group) group.telegramChatId = course.telegramChatId;
+    }
+    for (const group of groups.values()) {
+      for (const s of group.students) {
+        const row = studentById.get(s.studentId);
+        s.studentName = row ? `${row.firstName} ${row.lastName}` : 'Unknown';
+        s.studentPhone = row?.phone ?? null;
+        s.guardianPhone = row?.guardianPhone ?? null;
+      }
+      group.students.sort((a, b) => b.owed - a.owed || a.studentName.localeCompare(b.studentName));
+    }
+    return {
+      today,
+      groups: [...groups.values()].sort((a, b) => a.courseName.localeCompare(b.courseName)),
+    };
   }
 
   /**
@@ -59,9 +118,15 @@ export class DebtorsService {
       ? this.clock.currentMonthKey()
       : (options.month ?? this.clock.currentMonthKey());
 
-    const counts = total
-      ? (e: MonthEntry) => (e.dueDate ?? lastDayOfMonth(e.monthKey)) < today
-      : (e: MonthEntry) => e.monthKey === targetMonth;
+    // Jami at a course centre counts this month from its 1st: a student is a
+    // debtor from the start of the month and overdue after the 5th (the
+    // owner's decision). A school counts only months past their due date.
+    const centre = this.tenant.orgType === 'course_center';
+    const counts = !total
+      ? (e: MonthEntry) => e.monthKey === targetMonth
+      : centre
+        ? (e: MonthEntry) => e.monthKey <= targetMonth
+        : (e: MonthEntry) => (e.dueDate ?? lastDayOfMonth(e.monthKey)) < today;
 
     const timelines = await this.timelines.build(
       options.courseId ? { courseId: options.courseId } : {},

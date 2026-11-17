@@ -3,12 +3,12 @@ import { CoursesModule } from '../courses/courses.module';
 import { CourseLessonsService } from './course-lessons.service';
 import { LessonCalendarService } from './lesson-calendar.service';
 import { ScheduleClashService } from './schedule-clash.service';
-import { MyLessonsController, SchedulesController } from './schedules.controller';
+import { MyLessonsController, SchedulesController, StudentLessonsController } from './schedules.controller';
 import { SchedulesService } from './schedules.service';
 
 @Module({
   imports: [CoursesModule],
-  controllers: [SchedulesController, MyLessonsController],
+  controllers: [SchedulesController, MyLessonsController, StudentLessonsController],
   providers: [LessonCalendarService, ScheduleClashService, SchedulesService, CourseLessonsService],
   exports: [LessonCalendarService, ScheduleClashService],
 })

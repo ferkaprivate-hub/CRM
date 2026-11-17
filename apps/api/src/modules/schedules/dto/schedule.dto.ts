@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -104,6 +105,18 @@ export class AttendanceEntryDto {
 
   @IsOptional() @IsString() @MaxLength(300)
   reason?: string | null;
+
+  /** To'lanadi / to'lanmaydi on a missed lesson in a Kunlik group; staff only. */
+  @IsOptional() @IsBoolean()
+  charged?: boolean | null;
+}
+
+export class LessonChargeDto {
+  @IsUUID()
+  studentId: string;
+
+  @IsBoolean()
+  charged: boolean;
 }
 
 export class SaveLessonAttendanceDto {

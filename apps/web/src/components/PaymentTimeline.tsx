@@ -127,9 +127,20 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                         <span className="text-amber-600">-{formatCurrency(entry.discountAmount)}</span>
                       ) : '—'}
                     </td>
-                    <td className="px-3 py-3 text-sm text-slate-600 whitespace-nowrap">{formatCurrency(entry.amount)}</td>
+                    <td className="px-3 py-3 text-sm text-slate-600 whitespace-nowrap">
+                      {formatCurrency(entry.amount)}
+                      {/* A Kunlik month: how many of its lessons it charges for. */}
+                      {entry.lessons && (
+                        <span className="block text-xs text-slate-400">{t.timeline.lessons(entry.lessons.charged, entry.lessons.total)}</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-sm text-emerald-600 whitespace-nowrap">{formatCurrency(entry.amountPaid)}</td>
-                    <td className={`px-3 py-3 text-sm font-medium whitespace-nowrap ${entry.owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{formatCurrency(entry.owed)}</td>
+                    <td className={`px-3 py-3 text-sm font-medium whitespace-nowrap ${entry.owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                      {formatCurrency(entry.owed)}
+                      {entry.overpaid > 0 && (
+                        <span className="block text-xs font-medium text-violet-700">{t.timeline.overpaid(formatCurrency(entry.overpaid))}</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-sm text-slate-500 whitespace-nowrap">{formatDate(entry.dueDate)}</td>
                     <td className="px-3 py-3 text-sm capitalize text-slate-500 whitespace-nowrap">{labelOf(t.paymentMethods, entry.paymentMethod)}</td>
                   </tr>

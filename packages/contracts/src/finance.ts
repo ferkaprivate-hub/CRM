@@ -15,8 +15,16 @@ export interface MonthEntry {
   /** What is billed for this month, after discounts. */
   amount: number;
   amountPaid: number;
-  /** `amount - amountPaid`. */
+  /** `amount - amountPaid`, never below zero. */
   owed: number;
+  /**
+   * What was paid beyond the month's amount. Only a Kunlik month can have it:
+   * a lesson marked "to'lanmaydi" after the month was paid lowers the amount
+   * under what was handed over. Staff settle it by hand.
+   */
+  overpaid: number;
+  /** A Kunlik month: the lessons it charges for out of the month's lessons. Null otherwise. */
+  lessons: { charged: number; total: number } | null;
   /** The undiscounted monthly fee this month was derived from. */
   baseFee: number;
   discountAmount: number;
@@ -108,6 +116,30 @@ export interface DebtorStudentDto {
   owed: number;
   /** Oldest month first. */
   rows: DebtorRowDto[];
+}
+
+/**
+ * Who a course centre's overdue warning is for: students with a month still
+ * owed after its due date (the 5th), per group, with the group's Telegram
+ * chat. Worked out now; sending it through the bot comes later.
+ */
+export interface DebtorWarningsDto {
+  today: DateOnly;
+  groups: {
+    courseId: string;
+    courseName: string;
+    /** Where the warning will go. Null: the group has not named its chat yet. */
+    telegramChatId: string | null;
+    owed: number;
+    students: {
+      studentId: string;
+      studentName: string;
+      studentPhone: string | null;
+      guardianPhone: string | null;
+      owed: number;
+      months: { monthKey: MonthKey; owed: number; dueDate: DateOnly | null }[];
+    }[];
+  }[];
 }
 
 export interface DebtorsResponseDto {

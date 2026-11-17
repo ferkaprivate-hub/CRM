@@ -42,3 +42,12 @@ export function useDebounced<T>(value: T, ms = 350): T {
   }, [value, ms]);
   return settled;
 }
+
+/** A course centre student's lessons in a month, for the calendar on their page. */
+export const useStudentLessons = (studentId: string, month: string, enabled = true) =>
+  useQuery({
+    queryKey: qk.students.lessons(studentId, { month }),
+    queryFn: () => schedulesApi.studentLessons(studentId, month),
+    enabled,
+    placeholderData: (previous, query) => (query?.queryKey[2] === studentId ? previous : undefined),
+  });

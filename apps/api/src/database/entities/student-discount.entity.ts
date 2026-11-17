@@ -40,4 +40,12 @@ export class StudentDiscount extends TimestampedOrgOwnedEntity {
    */
   @Column({ type: 'date', nullable: true })
   targetMonth: string | null;
+
+  /**
+   * An every-month discount starts with this month (its first day). Null:
+   * from the first month billed. Set when a student is added to a course
+   * centre's group with "apply to the month they join" unticked.
+   */
+  @Column({ type: 'date', nullable: true })
+  fromMonth: string | null;
 }
