@@ -17,7 +17,7 @@ const describe = (verb: string) => (c: Course) => ({
 export class CoursesController {
   constructor(private readonly service: CoursesService) {}
 
-  /** A school's group carries its phase, which needs today's date. */
+  /** Every group carries its phase, which needs today's date. */
   private readonly toDto = (c: Course) => toCourseDto(c, this.service.phaseOf(c));
 
   @Get()

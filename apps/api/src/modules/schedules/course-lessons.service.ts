@@ -115,7 +115,6 @@ export class CourseLessonsService {
     const occurrence: Occurrence = {
       courseId: course.id,
       courseName: course.name,
-      courseActive: course.isActive,
       scheduleId: schedule.id,
       scheduleCreatedAt: schedule.createdAt,
       color: schedule.color,

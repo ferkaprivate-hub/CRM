@@ -416,9 +416,12 @@ connected or deleted or a year's end moves; it is stored, not derived on read, b
 billing reads `courses.end_date` everywhere. A group with no class keeps the end date it
 has, since clearing it would bill a finished group's students for every month since.
 `CourseDto.phase` (not started, active, ended) is worked out from its dates and the
-organization's today on every read, and replaces `is_active` at a school: the dashboard
-counts by dates, and Payments offers any group that has not ended, so a group can be paid
-for before it starts. The API drops `endDate` and `isActive` from a school's group form.
+organization's today on every read, at a school and a centre alike (a centre's end is its
+last schedule's — see **Group schedules and attendance**): the dashboard counts by dates,
+and Payments offers any group that has not ended, so a group can be paid for before it
+starts. The API drops `endDate` and `isActive` from every group form; `is_active` is no
+longer read anywhere and is kept true. A school's card shows a badge only when the group
+is not running; a centre's always does, *Faol* included (the owner's decision).
 
 **A week of lessons on a group's page and a student's** (`SchoolWeekService`). A group is
 what parents pay through and a timetable belongs to a class, so `classes.course_id` says
@@ -516,10 +519,20 @@ and Saturday with another. `courses.teacher_id` stays as the group's own teacher
 the default for a new schedule.
 
 **Upcoming, running and ended are derived, never stored**, so a schedule starts on its
-own date with nothing having to happen (`scheduleStatus` in `lesson-dates.ts`). Its
-dates are cut down to the group's (`effectiveRange`), so shortening a group shortens
-its calendar with nothing else to update. A new schedule must fit inside the group's
-dates; to run longer, extend the group first.
+own date with nothing having to happen (`scheduleStatus` in `lesson-dates.ts`). A
+schedule starts no earlier than its group (`effectiveRange`) and may end whenever it
+likes.
+
+**A centre group has no switch or typed end date; it ends with its last schedule** (the
+owner's decisions of 2026-11-24). Its start date is required on the form and decides
+*Boshlanmagan*; a group made before that keeps none until someone types it, and counts as
+running. `CentreGroupDatesService` writes `courses.end_date` after every schedule add,
+edit, change and delete: the latest end among the group's schedules, and null while any
+runs on with no end or there is none. It is stored because billing reads it — once the
+group ends its students stop being billed — and in a group billed by lessons a moved end
+works the recorded months out again from this month on. The migration dropped every typed
+end date, including those of groups with no schedule (the owner's choice, knowing their
+remaining students are billed for the months since).
 
 **Lessons are worked out, not stored.** `LessonCalendarService.between` is the one place
 that answers "what lessons are there", for the calendar, the clash check, the cameras
@@ -542,8 +555,8 @@ A teacher or room is never in two groups at once, and a group never has two less
 These are refused, not warned about. It runs under one advisory lock per organization, because the
 clash is about overlapping times on computed dates, which no unique index can express;
 attendance takes the same lock so a change that reads it cannot race a register. Clashes
-already in the data at upgrade were left alone. A group switched off holds nobody, or it
-would keep its teacher and room forever on a schedule nobody is looking at. The forms ask
+already in the data at upgrade were left alone. A finished group holds nobody, because no
+lesson is worked out past its schedules' ends. The forms ask
 `preview` while typing and show the clash in the reader's language from a code; the
 refusal on save is a keyed message, for whoever loses a race.
 

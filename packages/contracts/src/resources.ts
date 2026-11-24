@@ -273,14 +273,15 @@ export interface CourseDto {
   monthlyFee: number;
   startDate: DateOnly | null;
   /**
-   * At a private school this is not typed: it is the last day of the school
-   * year of the classes connected to the group (see `GroupPhase`).
+   * Never typed. At a private school it is the last day of the school year of
+   * the classes connected to the group; at a course centre the day its last
+   * schedule ends, and null while one has no end or it has none (see `GroupPhase`).
    */
   endDate: DateOnly | null;
-  /** A course centre switches a group on and off by hand. A school's follows `phase`. */
+  /** Always true; nobody switches a group off. Read `phase`. */
   isActive: boolean;
-  /** A private school's group, by its dates and today's. Null at a course centre. */
-  phase: GroupPhase | null;
+  /** Where the group is, by its dates and today's. */
+  phase: GroupPhase;
   /**
    * A course centre group's lesson days (1 = Monday), chosen on the group form
    * and used only for money: under Kunlik they count the month's lessons. Empty
@@ -297,10 +298,10 @@ export interface CourseDto {
 }
 
 /**
- * Where a private school's group is in its life, worked out from its dates on
- * every read, so it changes on the day itself with nothing having to happen.
- * A group that has not started still takes students and payments in advance;
- * one that has ended takes no new payments.
+ * Where a group is in its life, worked out from its dates on every read, so it
+ * changes on the day itself with nothing having to happen. A group that has not
+ * started still takes students and payments in advance; one that has ended
+ * takes no new payments.
  */
 export type GroupPhase = 'notStarted' | 'active' | 'ended';
 
@@ -313,10 +314,11 @@ export interface CreateCourseDto {
   schedule?: string | null;
   capacity?: number | null;
   monthlyFee: number;
+  /** Required at a course centre, where the group's status comes from it. */
   startDate?: DateOnly | null;
-  /** Ignored at a private school, where the server sets it from the school year. */
+  /** Ignored: the server sets it, from the school year or the last schedule. */
   endDate?: DateOnly | null;
-  /** Ignored at a private school, whose group follows its dates. */
+  /** Ignored: every group follows its dates. */
   isActive?: boolean;
   officeId?: string | null;
   /** A course centre's lesson days: at least one when a group is made; ignored at a school. */

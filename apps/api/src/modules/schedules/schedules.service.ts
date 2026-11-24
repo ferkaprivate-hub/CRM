@@ -15,6 +15,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { Course, CourseLesson, CourseSchedule, CourseSession, Room, Teacher } from '../../database/entities';
 import { addDays } from '../school/school.dates';
+import { CentreGroupDatesService } from './centre-group-dates.service';
 import type { ChangeScheduleDto, CreateScheduleDto } from './dto/schedule.dto';
 import { OPEN_ENDED_DAYS, dottedDate, effectiveRange, hhmm, scheduleStatus, slotDates } from './lesson-dates';
 import { type Candidate, ScheduleClashService, type SlotInput } from './schedule-clash.service';
@@ -68,6 +69,7 @@ export class SchedulesService {
     repos: TenantRepositoryFactory,
     private readonly clock: ClockService,
     private readonly clash: ScheduleClashService,
+    private readonly groupDates: CentreGroupDatesService,
   ) {
     this.schedules = repos.forEntity(CourseSchedule);
     this.sessions = repos.forEntity(CourseSession);
@@ -166,7 +168,7 @@ export class SchedulesService {
     if (input.endDate && input.endDate < input.startDate) {
       throw new BadRequestException(msg('schedule.dateOrder'));
     }
-    this.assertInsideGroup(course, input.startDate, input.endDate);
+    this.assertInsideGroup(course, input.startDate);
     this.assertNoOverlap(input.slots);
     if (input.teacherId && !(await this.teachers.exists({ id: input.teacherId }))) {
       throw new BadRequestException(msg('notFound.teacher'));
@@ -174,17 +176,13 @@ export class SchedulesService {
     await this.assertRooms(course, input.slots);
   }
 
-  /** To run longer, a group's own dates are extended first, so the two never disagree. */
-  private assertInsideGroup(course: Course, start: DateOnly, end: DateOnly | null): void {
-    const before = course.startDate !== null && start < course.startDate;
-    const after = course.endDate !== null && end !== null && end > course.endDate;
-    if (before || after) {
-      throw new BadRequestException(
-        msg('schedule.outsideGroup', {
-          from: course.startDate ? dottedDate(course.startDate) : '—',
-          to: course.endDate ? dottedDate(course.endDate) : '—',
-        }),
-      );
+  /**
+   * A schedule starts no earlier than its group. It may end whenever it likes:
+   * the group's end is its last schedule's, so a schedule never runs past it.
+   */
+  private assertInsideGroup(course: Course, start: DateOnly): void {
+    if (course.startDate !== null && start < course.startDate) {
+      throw new BadRequestException(msg('schedule.outsideGroup', { from: dottedDate(course.startDate) }));
     }
   }
 
@@ -292,6 +290,7 @@ export class SchedulesService {
       }),
     );
     await this.writeSlots(course, schedule.id, input.slots);
+    await this.groupDates.sync(course.id);
     return this.dto(course, schedule.id);
   }
 
@@ -318,6 +317,7 @@ export class SchedulesService {
       endDate: input.endDate,
     } as Partial<CourseSchedule>);
     await this.writeSlots(course, id, input.slots);
+    await this.groupDates.sync(course.id);
     return this.dto(course, id);
   }
 
@@ -330,6 +330,7 @@ export class SchedulesService {
     const dto = await this.dto(course, id);
     if (!dto.deletable) throw new ConflictException(msg('schedule.cannotDelete'));
     await this.schedules.delete(id);
+    await this.groupDates.sync(course.id);
     return dto;
   }
 
@@ -393,6 +394,7 @@ export class SchedulesService {
     // Same teacher and lessons: only the end moved, and no new version is needed.
     if (change.endOnly) {
       await this.schedules.update(id, { endDate: dto.endDate ?? null } as Partial<CourseSchedule>);
+      await this.groupDates.sync(course.id);
       return this.dto(course, id);
     }
 
@@ -408,6 +410,7 @@ export class SchedulesService {
       }),
     );
     await this.writeSlots(course, next.id, dto.slots);
+    await this.groupDates.sync(course.id);
     return this.dto(course, next.id);
   }
 
@@ -438,7 +441,6 @@ export class SchedulesService {
         throw new BadRequestException(msg('schedule.changeBeforeAttendance', { date: dottedDate(change.lastAttendance) }));
       }
       if (endDate && endDate < addDays(schedule.startDate, -1)) throw new BadRequestException(msg('schedule.dateOrder'));
-      this.assertInsideGroup(course, schedule.startDate, endDate);
       return;
     }
 

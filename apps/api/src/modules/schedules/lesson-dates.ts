@@ -13,9 +13,9 @@ import { addDays, isoWeekday } from '../school/school.dates';
  */
 export const OPEN_ENDED_DAYS = 400;
 
+/** What of a group bounds its schedules: only where it starts. */
 export interface Dated {
   startDate: DateOnly | null;
-  endDate: DateOnly | null;
 }
 
 export interface DateRange {
@@ -26,21 +26,15 @@ export interface DateRange {
 
 export const hhmm = (time: string): string => time.slice(0, 5);
 
-export function earliest(a: DateOnly | null, b: DateOnly | null): DateOnly | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return a < b ? a : b;
-}
-
 /**
- * The dates a schedule can really have lessons on: its own, cut down to the
- * group's. Shortening a group therefore shortens its calendar with nothing
- * else to update, and the card and the calendar cannot disagree.
+ * The dates a schedule can really have lessons on: its own, from no earlier
+ * than the group's start. A course centre's group has no end of its own to cut
+ * them to: its end is its last schedule's (`CentreGroupDatesService`).
  */
 export function effectiveRange(schedule: { startDate: DateOnly; endDate: DateOnly | null }, course: Dated): DateRange {
   return {
     from: course.startDate && course.startDate > schedule.startDate ? course.startDate : schedule.startDate,
-    to: earliest(schedule.endDate, course.endDate),
+    to: schedule.endDate,
   };
 }
 

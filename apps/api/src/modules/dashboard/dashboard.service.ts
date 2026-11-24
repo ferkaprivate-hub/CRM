@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ClockService } from '../../common/services/clock.service';
-import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { toNumber } from '../../database/transformers';
 import { Course, Enrollment, Expense, Payment, Student, Teacher } from '../../database/entities';
@@ -19,7 +18,6 @@ export class DashboardService {
     repos: TenantRepositoryFactory,
     private readonly debtors: DebtorsService,
     private readonly clock: ClockService,
-    private readonly tenant: TenantContext,
   ) {
     this.students = repos.forEntity(Student);
     this.teachers = repos.forEntity(Teacher);
@@ -30,13 +28,11 @@ export class DashboardService {
   }
 
   /**
-   * A course centre switches a group on and off by hand. A private school's group
-   * is running between its start date and the end of its classes' school year.
+   * A group is running between its start date and its end: the end of its
+   * classes' school year at a private school, its last schedule's end at a
+   * course centre. Nobody switches one on or off by hand.
    */
   private activeCourseCount(officeId?: string): Promise<number> {
-    if (this.tenant.orgType !== 'private_school') {
-      return this.courses.count({ where: officeId ? { officeId, isActive: true } : { isActive: true } });
-    }
     const today = this.clock.today();
     const query = this.courses
       .createQueryBuilder('course')

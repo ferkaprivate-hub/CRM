@@ -59,9 +59,8 @@ export class CoursesService extends CrudService<Course> {
     return this.keepCurrentSessions(await super.findOne(id));
   }
 
-  /** A private school's group follows its dates; a centre's is switched by hand. */
-  phaseOf(course: Course): GroupPhase | null {
-    if (!this.isSchool) return null;
+  /** Every group follows its dates: nobody switches one on or off by hand. */
+  phaseOf(course: Course): GroupPhase {
     return groupPhase(course.startDate, course.endDate, this.clock.today());
   }
 
@@ -70,27 +69,37 @@ export class CoursesService extends CrudService<Course> {
   }
 
   /**
-   * At a private school the end date and the on/off switch are not the form's.
-   * The end date comes from the school year of the group's classes
-   * (`SchoolGroupDatesService`), and the group is running between its dates.
-   * Dropped rather than refused, so a page loaded before this changed can still
-   * save the rest of its form.
+   * The end date and the on/off switch are never the form's. A school's group
+   * ends with the school year of its classes (`SchoolGroupDatesService`), a
+   * centre's when its last schedule ends (`CentreGroupDatesService`), and both
+   * are running between their dates (the owner's decisions). Dropped rather than
+   * refused, so a page loaded before this changed can still save the rest of
+   * its form.
    */
   private formFields<T extends UpdateCourseDto>(dto: T): T {
+    const { endDate: _endDate, isActive: _isActive, ...kept } = dto;
     if (this.isSchool) {
-      const {
-        endDate: _endDate,
-        isActive: _isActive,
-        billingWeekdays: _billingWeekdays,
-        telegramChatId: _telegramChatId,
-        ...rest
-      } = dto;
+      const { billingWeekdays: _billingWeekdays, telegramChatId: _telegramChatId, ...rest } = kept;
       return rest as T;
     }
-    const out = { ...dto };
+    const out = { ...kept } as T;
     if (out.billingWeekdays) out.billingWeekdays = [...new Set(out.billingWeekdays)].sort((a, b) => a - b);
     if (out.telegramChatId !== undefined) out.telegramChatId = out.telegramChatId?.trim() || null;
     return out;
+  }
+
+  /**
+   * A centre group's status comes from its start date, so one is required (the
+   * owner's decision). A new group must have one, and an edit may leave it out
+   * of the body but cannot empty it. A group made before this keeps none until
+   * somebody types it, and counts as running meanwhile.
+   */
+  private startDateOf<T extends UpdateCourseDto>(dto: T, creating: boolean): T {
+    if (this.isSchool) return dto;
+    if ((creating || dto.startDate !== undefined) && !dto.startDate) {
+      throw new BadRequestException(msg('group.startDateRequired'));
+    }
+    return dto;
   }
 
   /**
@@ -110,7 +119,7 @@ export class CoursesService extends CrudService<Course> {
   }
 
   override async create(dto: CreateCourseDto): Promise<Course> {
-    return super.create(this.lessonDaysOf(this.formFields(dto), true));
+    return super.create(this.startDateOf(this.lessonDaysOf(this.formFields(dto), true), true));
   }
 
   /**
@@ -139,7 +148,7 @@ export class CoursesService extends CrudService<Course> {
    */
   override async update(id: string, dto: UpdateCourseDto): Promise<Course> {
     const before = await this.findOne(id);
-    const fields = this.lessonDaysOf(this.formFields(dto), false);
+    const fields = this.startDateOf(this.lessonDaysOf(this.formFields(dto), false), false);
     const updated = await super.update(id, fields);
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
     if (await this.billingMoved(before, updated)) {
@@ -152,15 +161,16 @@ export class CoursesService extends CrudService<Course> {
 
   /**
    * Whether anything a month billed by lessons is worked out from changed.
-   * Under Oylik nothing is: a recorded Oylik month is what was agreed.
+   * Under Oylik nothing is: a recorded Oylik month is what was agreed. The end
+   * date is not here: it moves with the schedules, and `CentreGroupDatesService`
+   * does the same when it does.
    */
   private async billingMoved(before: Course, after: Course): Promise<boolean> {
     if (!(await this.timelines.isDaily(after))) return false;
     return (
       Number(before.monthlyFee) !== Number(after.monthlyFee) ||
       before.billingWeekdays.join(',') !== after.billingWeekdays.join(',') ||
-      before.startDate !== after.startDate ||
-      before.endDate !== after.endDate
+      before.startDate !== after.startDate
     );
   }
 

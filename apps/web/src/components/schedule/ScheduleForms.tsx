@@ -202,7 +202,8 @@ export function ScheduleForm({
   const firstDay = course.startDate && course.startDate > today ? course.startDate : today;
   const [teacherId, setTeacherId] = useState<string | null>(editing ? editing.teacherId : course.teacherId);
   const [startDate, setStartDate] = useState(editing?.startDate ?? firstDay);
-  const [endDate, setEndDate] = useState(editing ? (editing.endDate ?? '') : (course.endDate ?? ''));
+  // A group's end is its last schedule's, so it gives a new schedule nothing to default to.
+  const [endDate, setEndDate] = useState(editing?.endDate ?? '');
   const [slots, setSlots] = useState<CourseSessionInput[]>(editing ? toSlots(editing) : []);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -292,8 +293,8 @@ export function ScheduleForm({
       )}
       <TeacherSelect teachers={teachers} value={teacherId} onChange={setTeacherId} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input label={t.groups.startDate} type="date" required value={startDate} min={course.startDate ?? undefined} max={course.endDate ?? undefined} onChange={(e) => setStartDate(e.target.value)} />
-        <Input label={t.groups.endDate} type="date" value={endDate} min={startDate} max={course.endDate ?? undefined} onChange={(e) => setEndDate(e.target.value)} />
+        <Input label={t.groups.startDate} type="date" required value={startDate} min={course.startDate ?? undefined} onChange={(e) => setStartDate(e.target.value)} />
+        <Input label={t.groups.endDate} type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} />
       </div>
       <WeeklyPlanInput value={slots} onChange={setSlots} rooms={rooms} officeId={course.officeId} />
       {saveError && <p className="text-sm text-rose-600">{saveError}</p>}
@@ -440,7 +441,7 @@ export function ChangeScheduleForm({
           min={earliest}
           onChange={(e) => setFromDate(e.target.value)}
         />
-        <Input label={t.groups.endDate} type="date" value={endDate} max={course.endDate ?? undefined} onChange={(e) => setEndDate(e.target.value)} />
+        <Input label={t.groups.endDate} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
       </div>
       {schedule.lastAttendanceDate && (
         <p className="text-xs text-slate-500">{t.schedules.change.attendanceUntil(formatDayMonth(schedule.lastAttendanceDate))}</p>

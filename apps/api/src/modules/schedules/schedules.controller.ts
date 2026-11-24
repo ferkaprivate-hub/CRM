@@ -306,7 +306,7 @@ export class MyLessonsController {
       this.calendar.between(today, today, ids),
     ]);
     // Their own lessons; one with no teacher named still needs somebody to mark it.
-    const mine = lessons.filter((l) => l.courseActive && (l.teacherId === teacher.id || l.teacherId === null));
+    const mine = lessons.filter((l) => l.teacherId === teacher.id || l.teacherId === null);
     const counts = await this.calendar.countsFor(mine.flatMap((l) => (l.lessonId ? [l.lessonId] : [])));
 
     return {

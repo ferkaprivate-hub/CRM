@@ -893,9 +893,9 @@ export const MESSAGES = {
     ru: 'Дата окончания не может быть раньше даты начала.',
   },
   'schedule.outsideGroup': {
-    en: 'A schedule must stay inside the group’s dates ({from} – {to}). Extend the group first.',
-    uz: 'Jadval guruh sanalari ichida bo‘lishi kerak ({from} – {to}). Avval guruh muddatini uzaytiring.',
-    ru: 'Расписание должно быть в пределах дат группы ({from} – {to}). Сначала продлите группу.',
+    en: 'A schedule cannot start before the group does ({from}).',
+    uz: 'Jadval guruh boshlanishidan ({from}) oldin boshlanmaydi.',
+    ru: 'Расписание не может начаться раньше группы ({from}).',
   },
   'schedule.started': {
     en: 'This schedule has already started, so it can no longer be edited freely. Change it from a date instead.',
@@ -956,6 +956,11 @@ export const MESSAGES = {
     en: 'A lesson must stay inside the group’s dates.',
     uz: 'Dars guruh sanalari ichida bo‘lishi kerak.',
     ru: 'Занятие должно быть в пределах дат группы.',
+  },
+  'group.startDateRequired': {
+    en: 'Enter the date the group starts.',
+    uz: 'Guruhning boshlanish sanasini kiriting.',
+    ru: 'Укажите дату начала группы.',
   },
   'billing.dailyWeekdays': {
     en: 'Choose at least one lesson day for the group.',

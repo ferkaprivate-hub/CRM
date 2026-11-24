@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, IsNull, MoreThanOrEqual } from 'typeorm';
 import { can } from '@edu/contracts';
 import { msg } from '../../common/i18n';
+import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { Course, CourseLesson, CourseSchedule, Teacher } from '../../database/entities';
@@ -26,6 +27,7 @@ export class GroupAccessService {
   constructor(
     repos: TenantRepositoryFactory,
     private readonly tenant: TenantContext,
+    private readonly clock: ClockService,
   ) {
     this.courses = repos.forEntity(Course);
     this.teachers = repos.forEntity(Teacher);
@@ -75,10 +77,19 @@ export class GroupAccessService {
     return course;
   }
 
-  /** The running groups out of `ids`, for a list that needs their names. */
+  /**
+   * The groups out of `ids` that have not ended, for a list that needs their
+   * names. One that has not started yet is kept: its teacher is preparing it.
+   */
   findActive(ids: string[]): Promise<Course[]> {
-    return ids.length
-      ? this.courses.find({ where: { id: In(ids), isActive: true }, order: { name: 'ASC' } })
-      : Promise.resolve([]);
+    if (!ids.length) return Promise.resolve([]);
+    const today = this.clock.today();
+    return this.courses.find({
+      where: [
+        { id: In(ids), endDate: IsNull() },
+        { id: In(ids), endDate: MoreThanOrEqual(today) },
+      ],
+      order: { name: 'ASC' },
+    });
   }
 }

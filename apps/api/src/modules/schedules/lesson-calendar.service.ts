@@ -22,7 +22,6 @@ const personName = (p: { firstName: string; lastName: string } | null | undefine
 export interface Occurrence {
   courseId: string;
   courseName: string;
-  courseActive: boolean;
   scheduleId: string;
   scheduleCreatedAt: Date;
   color: number;
@@ -116,7 +115,6 @@ export class LessonCalendarService {
           lessons.push({
             courseId: schedule.courseId,
             courseName: schedule.course.name,
-            courseActive: schedule.course.isActive,
             scheduleId: schedule.id,
             scheduleCreatedAt: schedule.createdAt,
             color: schedule.color,
@@ -143,7 +141,6 @@ export class LessonCalendarService {
         lessons.push({
           courseId: row.courseId,
           courseName: row.course.name,
-          courseActive: row.course.isActive,
           scheduleId: row.scheduleId,
           scheduleCreatedAt: row.schedule.createdAt,
           color: row.schedule.color,

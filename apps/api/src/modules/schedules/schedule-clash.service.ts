@@ -110,9 +110,9 @@ export class ScheduleClashService {
 
     const byDate = new Map<DateOnly, Occurrence[]>();
     for (const lesson of lessons) {
-      // A group someone switched off is not teaching, and would otherwise hold
-      // its teacher and room forever, on a schedule nobody is looking at.
-      if (ignore(lesson) || !lesson.courseActive) continue;
+      // A finished group has no lessons left to hold anybody: its end is its
+      // last schedule's, and no lesson is worked out past a schedule's end.
+      if (ignore(lesson)) continue;
       byDate.set(lesson.date, [...(byDate.get(lesson.date) ?? []), lesson]);
     }
 

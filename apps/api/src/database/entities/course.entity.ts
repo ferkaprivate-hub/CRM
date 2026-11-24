@@ -76,9 +76,18 @@ export class Course extends TimestampedOrgOwnedEntity {
   @Column({ type: 'date', nullable: true })
   startDate: string | null;
 
+  /**
+   * Never typed. A school's group ends with its classes' school year
+   * (`SchoolGroupDatesService`), a centre's with its last schedule
+   * (`CentreGroupDatesService`); stored because billing reads it everywhere.
+   */
   @Column({ type: 'date', nullable: true })
   endDate: string | null;
 
+  /**
+   * No longer read: a group's state comes from its dates (`groupPhase`), and
+   * the API ignores this on the form. Kept true so the column says the same.
+   */
   @Index()
   @Column({ type: 'boolean', default: true })
   isActive: boolean;

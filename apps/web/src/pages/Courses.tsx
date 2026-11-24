@@ -26,8 +26,6 @@ const emptyForm: CourseInsert = {
   capacity: null,
   monthlyFee: 0,
   startDate: '',
-  endDate: '',
-  isActive: true,
   officeId: null,
   billingWeekdays: [],
   telegramChatId: '',
@@ -43,8 +41,9 @@ interface CoursesProps {
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
   const can = useCan();
   const { t } = useI18n();
-  // A private school's group has no on/off switch or end date of its own: it
-  // runs from its start date to the end of its classes' school year.
+  // No group has an on/off switch or a typed end date. It runs from its start
+  // date to the end of its classes' school year at a school, or of its last
+  // schedule at a course centre, and its status follows from those dates.
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
@@ -107,8 +106,6 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       capacity: c.capacity,
       monthlyFee: Number(c.monthlyFee),
       startDate: c.startDate ?? '',
-      endDate: c.endDate ?? '',
-      isActive: c.isActive,
       officeId: c.officeId,
       billingWeekdays: c.billingWeekdays,
       telegramChatId: c.telegramChatId ?? '',
@@ -137,22 +134,20 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       setError(t.groups.billingWeekdaysRequired);
       return;
     }
+    // A centre group's status comes from its start date (the owner's decision).
+    if (!isSchool && !form.startDate) {
+      setError(t.groups.startDateRequired);
+      return;
+    }
     setSaving(true);
     setError(null);
 
-    // At a school the server sets the end date and the group follows its dates,
-    // so neither is sent; nor is how a centre bills.
-    const { endDate, isActive, billingWeekdays, telegramChatId, ...rest } = form;
+    // The server sets the end date and the group follows its dates, so neither
+    // is sent. Lesson days and the Telegram chat are a centre's alone.
+    const { billingWeekdays, telegramChatId, ...rest } = form;
     const payload = {
       ...rest,
-      ...(isSchool
-        ? {}
-        : {
-            endDate: endDate || null,
-            isActive,
-            billingWeekdays,
-            telegramChatId: telegramChatId?.trim() || null,
-          }),
+      ...(isSchool ? {} : { billingWeekdays, telegramChatId: telegramChatId?.trim() || null }),
       monthlyFee: Number(fee),
       startDate: form.startDate || null,
       description: form.description || null,
@@ -224,27 +219,23 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
             <option key={o.id} value={o.id}>{o.name}</option>
           ))}
         </Select>
-        {isSchool ? (
-          <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-        ) : (
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-              <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
-              {t.groups.isActive}
-            </label>
-          </div>
-        )}
+        <Input
+          label={isSchool ? t.groups.startDate : `${t.groups.startDate} *`}
+          type="date"
+          required={!isSchool}
+          value={form.startDate ?? ''}
+          onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+        />
       </div>
-      {isSchool ? (
-        <p className="text-xs text-slate-500">
-          {editing?.endDate ? t.groups.schoolEndsOn(formatDate(editing.endDate)) : t.groups.schoolEndHint}
-        </p>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-          <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-        </div>
-      )}
+      <p className="text-xs text-slate-500">
+        {isSchool
+          ? editing?.endDate
+            ? t.groups.schoolEndsOn(formatDate(editing.endDate))
+            : t.groups.schoolEndHint
+          : editing?.endDate
+            ? t.groups.centreEndsOn(formatDate(editing.endDate))
+            : t.groups.centreEndHint}
+      </p>
 
       {/* A course centre's lesson days, for money only. Oylik or Kunlik is the
           centre's, in Settings → Funksiyalar; a school's groups are always monthly. */}
