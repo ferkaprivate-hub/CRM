@@ -2,7 +2,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -14,7 +13,6 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
-import { BILLING_TYPES, type BillingType } from '@edu/contracts';
 import { validationMessage } from '../../../common/i18n';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 
@@ -55,11 +53,7 @@ export class CreateCourseDto {
   @IsOptional() @IsUUID()
   officeId?: string | null;
 
-  /** A course centre's way of billing; dropped at a school. */
-  @IsOptional() @IsIn(BILLING_TYPES)
-  billingType?: BillingType;
-
-  /** ISO weekdays (1 = Monday) for a Kunlik group. */
+  /** A course centre's lesson days, ISO weekdays (1 = Monday); required on a new group, dropped at a school. */
   @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(1, { each: true }) @Max(7, { each: true })
   billingWeekdays?: number[];
 
@@ -105,11 +99,7 @@ export class UpdateCourseDto {
   @IsOptional() @IsUUID()
   officeId?: string | null;
 
-  /** A course centre's way of billing; dropped at a school. */
-  @IsOptional() @IsIn(BILLING_TYPES)
-  billingType?: BillingType;
-
-  /** ISO weekdays (1 = Monday) for a Kunlik group. */
+  /** A course centre's lesson days, ISO weekdays (1 = Monday); required on a new group, dropped at a school. */
   @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(1, { each: true }) @Max(7, { each: true })
   billingWeekdays?: number[];
 

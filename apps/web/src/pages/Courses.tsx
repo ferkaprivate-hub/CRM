@@ -29,7 +29,6 @@ const emptyForm: CourseInsert = {
   endDate: '',
   isActive: true,
   officeId: null,
-  billingType: 'monthly',
   billingWeekdays: [],
   telegramChatId: '',
 };
@@ -111,7 +110,6 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       endDate: c.endDate ?? '',
       isActive: c.isActive,
       officeId: c.officeId,
-      billingType: c.billingType,
       billingWeekdays: c.billingWeekdays,
       telegramChatId: c.telegramChatId ?? '',
     });
@@ -120,7 +118,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     setModalOpen(true);
   };
 
-  const daily = !isSchool && form.billingType === 'daily';
+  // Under Kunlik a group with no lesson days bills the whole month; it is pointed out.
+  const centreDaily = !isSchool && settings?.billingType === 'daily';
 
   const toggleWeekday = (day: number) => {
     const days = form.billingWeekdays ?? [];
@@ -132,8 +131,9 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    // A Kunlik group's month is counted in lessons on its days; without them there is nothing to count.
-    if (daily && (form.billingWeekdays ?? []).length === 0) {
+    // A centre group's lesson days are asked for whatever the centre bills, so a
+    // switch to Kunlik later has them to count (the owner's decision).
+    if (!isSchool && (form.billingWeekdays ?? []).length === 0) {
       setError(t.groups.billingWeekdaysRequired);
       return;
     }
@@ -142,7 +142,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
 
     // At a school the server sets the end date and the group follows its dates,
     // so neither is sent; nor is how a centre bills.
-    const { endDate, isActive, billingType, billingWeekdays, telegramChatId, ...rest } = form;
+    const { endDate, isActive, billingWeekdays, telegramChatId, ...rest } = form;
     const payload = {
       ...rest,
       ...(isSchool
@@ -150,8 +150,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         : {
             endDate: endDate || null,
             isActive,
-            billingType,
-            billingWeekdays: billingType === 'daily' ? billingWeekdays : [],
+            billingWeekdays,
             telegramChatId: telegramChatId?.trim() || null,
           }),
       monthlyFee: Number(fee),
@@ -247,55 +246,34 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         </div>
       )}
 
-      {/* How a course centre bills this group. A school's groups are always monthly. */}
+      {/* A course centre's lesson days, for money only. Oylik or Kunlik is the
+          centre's, in Settings → Funksiyalar; a school's groups are always monthly. */}
       {!isSchool && (
         <div className="space-y-3 rounded-xl border border-slate-200 p-4">
           <div>
-            <p className="mb-1.5 text-sm font-medium text-slate-700">{t.groups.billingType}</p>
-            <div role="group" aria-label={t.groups.billingType} className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-              {(['monthly', 'daily'] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={form.billingType === type}
-                  onClick={() => setForm({ ...form, billingType: type })}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                    form.billingType === type ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {type === 'monthly' ? t.groups.billingMonthly : t.groups.billingDaily}
-                </button>
-              ))}
+            <p className="mb-1.5 text-sm font-medium text-slate-700">{t.groups.billingWeekdays} *</p>
+            <div role="group" aria-label={t.groups.billingWeekdays} className="grid grid-cols-7 gap-1.5">
+              {WEEKDAYS.map((day) => {
+                const on = (form.billingWeekdays ?? []).includes(day);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    title={weekdayLabel(t, day)}
+                    aria-label={weekdayLabel(t, day)}
+                    aria-pressed={on}
+                    onClick={() => toggleWeekday(day)}
+                    className={`rounded-lg border py-2 text-sm font-medium transition ${
+                      on ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {shortDay(t, day)}
+                  </button>
+                );
+              })}
             </div>
-            <p className="mt-1.5 text-xs text-slate-500">{daily ? t.groups.billingDailyHint : t.groups.billingMonthlyHint}</p>
+            <p className="mt-1.5 text-xs text-slate-500">{t.groups.billingWeekdaysHint}</p>
           </div>
-
-          {daily && (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-slate-700">{t.groups.billingWeekdays} *</p>
-              <div className="grid grid-cols-7 gap-1.5">
-                {WEEKDAYS.map((day) => {
-                  const on = (form.billingWeekdays ?? []).includes(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      title={weekdayLabel(t, day)}
-                      aria-label={weekdayLabel(t, day)}
-                      aria-pressed={on}
-                      onClick={() => toggleWeekday(day)}
-                      className={`rounded-lg border py-2 text-sm font-medium transition ${
-                        on ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {shortDay(t, day)}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-1.5 text-xs text-slate-500">{t.groups.billingWeekdaysHint}</p>
-            </div>
-          )}
 
           <div>
             <Input
@@ -441,9 +419,12 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                   <div>
                     <p className="text-lg font-bold text-slate-900">
                       {formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">{t.common.perMonth}</span>
-                      {c.billingType === 'daily' && (
-                        <span className="ml-2 rounded-full bg-violet-50 px-2 py-0.5 align-middle text-xs font-medium text-violet-700">
-                          {t.groups.billingDaily}
+                      {centreDaily && c.billingWeekdays.length === 0 && (
+                        <span
+                          title={t.groups.noLessonDaysHint}
+                          className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-xs font-medium text-amber-700"
+                        >
+                          {t.groups.noLessonDays}
                         </span>
                       )}
                     </p>

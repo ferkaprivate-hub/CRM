@@ -3,6 +3,7 @@ import { enrollmentsApi, financeApi, paymentsApi } from '@/api/resources';
 import { useCourses, useRefresh, useSettings, useStudentDetail, useTimeline } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
+import { currentDate } from '@edu/core';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { StudentLessonsTab } from '@/components/schedule/StudentLessonsTab';
@@ -68,6 +69,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
+  // A centre asks for the day the student starts in the group; billing counts from it.
+  const [enrollStart, setEnrollStart] = useState('');
+  const [enrollError, setEnrollError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Payment modal
@@ -108,21 +112,37 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
   const handleEnroll = async () => {
     if (!selectedCourse || !student) return;
+    if (!isSchool && !enrollStart) {
+      setEnrollError(t.groupDetail.startDateRequired);
+      return;
+    }
     setSaving(true);
-    const _course = allCourses.find((c) => c.id === selectedCourse);
-    await enrollmentsApi.create({
-      studentId,
-      courseId: selectedCourse,
-      enrollmentDate: new Date().toISOString().slice(0, 10),
-      status: 'active',
-      // Null means "use the group fee", so a later fee change reaches this
-      // student. Copying the fee here would silently freeze it.
-      individualMonthlyFee: null,
-    });
-    setSaving(false);
+    setEnrollError(null);
+    try {
+      await enrollmentsApi.create({
+        studentId,
+        courseId: selectedCourse,
+        enrollmentDate: isSchool ? currentDate('Asia/Tashkent') : enrollStart,
+        status: 'active',
+        // Null means "use the group fee", so a later fee change reaches this
+        // student. Copying the fee here would silently freeze it.
+        individualMonthlyFee: null,
+      });
+      setSelectedCourse('');
+      setAddGroupOpen(false);
+      void refresh();
+    } catch (err) {
+      setEnrollError(err instanceof ApiError ? err.message : t.groupDetail.saveFailed);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openAddGroup = () => {
     setSelectedCourse('');
-    setAddGroupOpen(false);
-    void refresh();
+    setEnrollStart('');
+    setEnrollError(null);
+    setAddGroupOpen(true);
   };
 
   const handleWithdraw = async (enrollment: Enrollment) => {
@@ -388,7 +408,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         <div>
           <div className="mb-3 flex justify-end">
             {can('groups.enroll') && (
-              <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
+              <Button size="sm" onClick={openAddGroup} disabled={availableCourses.length === 0}>
                 <UserPlus size={16} /> {t.studentDetail.addToGroup}
               </Button>
             )}
@@ -612,6 +632,19 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
               <option key={c.id} value={c.id}>{c.name} — {formatCurrency(Number(c.monthlyFee))}{t.common.perMonth}</option>
             ))}
           </Select>
+          {!isSchool && (
+            <div>
+              <Input
+                label={`${t.groupDetail.startDate} *`}
+                type="date"
+                required
+                value={enrollStart}
+                onChange={(e) => setEnrollStart(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
+            </div>
+          )}
+          {enrollError && <p className="text-sm text-rose-600">{enrollError}</p>}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setAddGroupOpen(false)}>{t.common.cancel}</Button>
             <Button onClick={handleEnroll} disabled={saving || !selectedCourse}>{saving ? t.studentDetail.adding : t.studentDetail.enroll}</Button>

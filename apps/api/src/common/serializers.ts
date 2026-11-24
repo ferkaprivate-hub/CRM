@@ -120,7 +120,6 @@ export function toCourseDto(c: Course, phase: GroupPhase | null = null, enrolled
     endDate: c.endDate,
     isActive: c.isActive,
     phase,
-    billingType: c.billingType ?? 'monthly',
     billingWeekdays: c.billingWeekdays ?? [],
     telegramChatId: c.telegramChatId ?? null,
     officeId: c.officeId,
@@ -275,6 +274,7 @@ export function toSettingsDto(s: Settings): SettingsDto {
     paymentMethods: s.paymentMethods ?? [],
     groupLevels: s.groupLevels ?? [],
     subjects: s.subjects ?? [],
+    billingType: s.billingType ?? 'monthly',
     updatedAt: s.updatedAt?.toISOString?.() ?? String(s.updatedAt),
   };
 }

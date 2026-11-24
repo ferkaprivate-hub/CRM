@@ -141,7 +141,26 @@ export interface SettingsDto {
   paymentMethods: string[];
   groupLevels: string[];
   subjects: string[];
+  /**
+   * How a course centre bills every group: Oylik (the whole month) or Kunlik
+   * (by lessons, counted on each group's lesson days). Always `monthly` at a
+   * private school. Changed only through `PUT /settings/billing-type`.
+   */
+  billingType: BillingType;
   updatedAt: Timestamp;
+}
+
+/** `GET /settings/billing-type/preview`: what switching would rewrite. */
+export interface BillingTypePreviewDto {
+  billingType: BillingType;
+  /** Recorded months whose amount would change. */
+  months: number;
+  /** Students those months belong to. */
+  students: number;
+}
+
+export interface UpdateBillingTypeDto {
+  billingType: BillingType;
 }
 
 /** Idempotent whole-list replacement — one call, not one per array element. */
@@ -262,9 +281,12 @@ export interface CourseDto {
   isActive: boolean;
   /** A private school's group, by its dates and today's. Null at a course centre. */
   phase: GroupPhase | null;
-  /** Oylik or Kunlik. Always `monthly` at a private school. */
-  billingType: BillingType;
-  /** A Kunlik group's weekdays (1 = Monday), which count its lessons for money. */
+  /**
+   * A course centre group's lesson days (1 = Monday), chosen on the group form
+   * and used only for money: under Kunlik they count the month's lessons. Empty
+   * on a group made before they were asked for, which bills the whole month
+   * until someone picks them. Always empty at a school.
+   */
   billingWeekdays: number[];
   /** The group's Telegram chat for overdue warnings. Null when not set, and always at a school. */
   telegramChatId: string | null;
@@ -297,9 +319,7 @@ export interface CreateCourseDto {
   /** Ignored at a private school, whose group follows its dates. */
   isActive?: boolean;
   officeId?: string | null;
-  /** A course centre only; a school's group is always `monthly`. */
-  billingType?: BillingType;
-  /** Required (at least one) for a Kunlik group; ignored otherwise. */
+  /** A course centre's lesson days: at least one when a group is made; ignored at a school. */
   billingWeekdays?: number[];
   /** A course centre only: a Telegram chat id such as `-1001234567890`. */
   telegramChatId?: string | null;

@@ -958,14 +958,14 @@ export const MESSAGES = {
     ru: 'Занятие должно быть в пределах дат группы.',
   },
   'billing.dailyWeekdays': {
-    en: 'A daily-billed group needs the weekdays it meets on, to count its lessons.',
-    uz: 'Kunlik to‘lovli guruhga darslarini sanash uchun hafta kunlari kerak.',
-    ru: 'Для группы с посуточной оплатой нужны дни недели, чтобы считать занятия.',
+    en: 'Choose at least one lesson day for the group.',
+    uz: 'Guruh uchun kamida bitta dars kunini tanlang.',
+    ru: 'Выберите хотя бы один день занятий группы.',
   },
   'billing.notDaily': {
-    en: 'Only a daily-billed group’s missed lessons can be marked paid or unpaid.',
-    uz: 'Faqat kunlik to‘lovli guruhning qoldirilgan darsini to‘lanadi yoki to‘lanmaydi deb belgilash mumkin.',
-    ru: 'Отметить пропуск как оплачиваемый или нет можно только в группе с посуточной оплатой.',
+    en: 'A missed lesson can be marked paid or unpaid only while the centre bills by lessons (Kunlik) and the group has lesson days.',
+    uz: 'Qoldirilgan darsni to‘lanadi yoki to‘lanmaydi deb belgilash faqat markaz Kunlik hisoblaganda va guruhda dars kunlari tanlangan bo‘lsa mumkin.',
+    ru: 'Отметить пропуск как оплачиваемый или нет можно, только когда центр считает оплату по занятиям (Kunlik) и у группы выбраны дни занятий.',
   },
   'billing.notMissed': {
     en: 'Only a missed lesson (absent or excused) can be marked paid or unpaid.',

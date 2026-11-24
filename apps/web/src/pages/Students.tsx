@@ -10,6 +10,8 @@ import { StudentDetail } from '@/pages/StudentDetail';
 import type { Student, StudentInsert, StudentStatus, Gender } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
+import { useAuth } from '@/lib/auth';
+import { currentDate } from '@edu/core';
 
 const emptyForm: StudentInsert = {
   firstName: '',
@@ -35,6 +37,8 @@ interface StudentsProps {
 export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = {}) {
   const can = useCan();
   const { t } = useI18n();
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
   const { data: studentData, isLoading: loading } = useStudents({ pageSize: 100 });
   const students = studentData?.items ?? [];
   const { data: officeData } = useOffices({ pageSize: 100 });
@@ -67,6 +71,8 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
     }
   }, [initialDetailId, navigate]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
+  // A centre asks for the day the student starts in the chosen group; billing counts from it.
+  const [enrollStart, setEnrollStart] = useState('');
   const [officeFilter, setOfficeFilter] = useState<string>('all');
 
 
@@ -78,6 +84,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
     setEditing(null);
     setForm(emptyForm);
     setSelectedCourseId('');
+    setEnrollStart('');
     setError(null);
     setModalOpen(true);
   };
@@ -127,6 +134,10 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!editing && selectedCourseId && !isSchool && !enrollStart) {
+      setError(t.groupDetail.startDateRequired);
+      return;
+    }
     setSaving(true);
     setError(null);
 
@@ -154,7 +165,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
           await enrollmentsApi.create({
             studentId: created.id,
             courseId: selectedCourseId,
-            enrollmentDate: new Date().toISOString().slice(0, 10),
+            enrollmentDate: isSchool ? currentDate('Asia/Tashkent') : enrollStart,
             status: 'active',
             // Null means "use the group fee". Sending the course fee here would
             // freeze it, so a later fee change would not reach this student.
@@ -376,6 +387,18 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                 <option key={c.id} value={c.id}>{c.name}{c.subject ? ` (${c.subject})` : ''}</option>
               ))}
             </Select>
+          )}
+          {!editing && selectedCourseId && !isSchool && (
+            <div>
+              <Input
+                label={`${t.groupDetail.startDate} *`}
+                type="date"
+                required
+                value={enrollStart}
+                onChange={(e) => setEnrollStart(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
+            </div>
           )}
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.common.subjects}</label>

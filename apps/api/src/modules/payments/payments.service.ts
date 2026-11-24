@@ -148,13 +148,13 @@ export class PaymentsService extends CrudService<Payment> {
     // discount that was only ever visible in the UI is applied to the bill.
     let amount = dto.amount;
     if (paymentType === 'monthly') {
-      // A student who left a Kunlik group still owes for the lessons up to the
-      // day they left, so that month (and those before it) can still be paid.
+      // A student who left a group billed by lessons still owes for the lessons
+      // up to the day they left, so that month (and those before it) can still be paid.
       const enrollment =
         (await this.enrollments.findOne({
           where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
         })) ??
-        (PaymentTimelineService.isDaily(course)
+        ((await this.timelines.isDaily(course))
           ? (await this.enrollments.find({ where: { studentId: dto.studentId, courseId: dto.courseId } })).find(
               (e) => e.endedOn !== null && monthKeyOf(e.endedOn) >= monthKey,
             )

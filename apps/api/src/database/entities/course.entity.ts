@@ -1,5 +1,4 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
-import type { BillingType } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { NumericTransformer } from '../transformers';
 import type { CourseSession } from './course-session.entity';
@@ -57,17 +56,12 @@ export class Course extends TimestampedOrgOwnedEntity {
   monthlyFee: number;
 
   /**
-   * A course centre's way of billing a month (`BILLING_TYPES`): the whole
-   * month, or by lessons. A private school's group is always `monthly`.
-   */
-  @Column({ type: 'varchar', length: 10, default: 'monthly' })
-  billingType: BillingType;
-
-  /**
-   * ISO weekdays (1 = Monday) a `daily` group meets on, chosen on the group
-   * form and used only for money: they say how many lessons a month has. The
+   * A course centre group's lesson days, ISO weekdays (1 = Monday), chosen on
+   * the group form and used only for money: when the centre bills Kunlik
+   * (`Settings.billingType`) they say how many lessons a month has. The
    * group's schedules are a separate thing and may differ (the owner's
-   * decision).
+   * decision). Required on a new group; a group made before they were asked
+   * for has none and bills the whole month until someone picks them.
    */
   @Column({ type: 'smallint', array: true, default: () => `'{}'::smallint[]` })
   billingWeekdays: number[];

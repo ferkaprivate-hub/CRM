@@ -81,7 +81,6 @@ export class CoursesService extends CrudService<Course> {
       const {
         endDate: _endDate,
         isActive: _isActive,
-        billingType: _billingType,
         billingWeekdays: _billingWeekdays,
         telegramChatId: _telegramChatId,
         ...rest
@@ -95,20 +94,23 @@ export class CoursesService extends CrudService<Course> {
   }
 
   /**
-   * A Kunlik group counts its lessons by its weekdays, so it cannot be without
-   * them; an Oylik group keeps none, since nothing reads them.
+   * A centre group's lesson days are asked for whether the centre bills Oylik
+   * or Kunlik (the owner's decision), so switching to Kunlik later has them to
+   * count. A new group must have one; an edit may leave them out of the body,
+   * but cannot empty them. A group made before they were asked for keeps none
+   * until somebody picks them.
    */
-  private billingOf(dto: UpdateCourseDto, before?: Course): UpdateCourseDto {
+  private lessonDaysOf<T extends UpdateCourseDto>(dto: T, creating: boolean): T {
     if (this.isSchool) return dto;
-    const type = dto.billingType ?? before?.billingType ?? 'monthly';
-    if (type === 'monthly') return dto.billingType || dto.billingWeekdays ? { ...dto, billingWeekdays: [] } : dto;
-    const weekdays = dto.billingWeekdays ?? before?.billingWeekdays ?? [];
-    if (weekdays.length === 0) throw new BadRequestException(msg('billing.dailyWeekdays'));
+    const days = dto.billingWeekdays;
+    if ((creating || days !== undefined) && (days ?? []).length === 0) {
+      throw new BadRequestException(msg('billing.dailyWeekdays'));
+    }
     return dto;
   }
 
   override async create(dto: CreateCourseDto): Promise<Course> {
-    return super.create(this.billingOf(this.formFields(dto)) as CreateCourseDto);
+    return super.create(this.lessonDaysOf(this.formFields(dto), true));
   }
 
   /**
@@ -137,10 +139,10 @@ export class CoursesService extends CrudService<Course> {
    */
   override async update(id: string, dto: UpdateCourseDto): Promise<Course> {
     const before = await this.findOne(id);
-    const fields = this.billingOf(this.formFields(dto), before);
+    const fields = this.lessonDaysOf(this.formFields(dto), false);
     const updated = await super.update(id, fields);
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
-    if (this.billingMoved(before, updated)) {
+    if (await this.billingMoved(before, updated)) {
       // A Kunlik month already recorded is worked out again from this month on,
       // so its difference against what was paid shows (the owner's decision).
       await this.timelines.recalculate({ courseId: id }, { fromMonth: this.clock.currentMonthKey() });
@@ -148,11 +150,13 @@ export class CoursesService extends CrudService<Course> {
     return this.findOne(id);
   }
 
-  /** Whether anything a Kunlik month is worked out from changed. */
-  private billingMoved(before: Course, after: Course): boolean {
-    if (!PaymentTimelineService.isDaily(after)) return false;
+  /**
+   * Whether anything a month billed by lessons is worked out from changed.
+   * Under Oylik nothing is: a recorded Oylik month is what was agreed.
+   */
+  private async billingMoved(before: Course, after: Course): Promise<boolean> {
+    if (!(await this.timelines.isDaily(after))) return false;
     return (
-      !PaymentTimelineService.isDaily(before) ||
       Number(before.monthlyFee) !== Number(after.monthlyFee) ||
       before.billingWeekdays.join(',') !== after.billingWeekdays.join(',') ||
       before.startDate !== after.startDate ||

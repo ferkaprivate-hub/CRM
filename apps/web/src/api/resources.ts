@@ -29,6 +29,8 @@ import type {
   RoomDto,
   TaskDto,
   SettingsDto,
+  BillingType,
+  BillingTypePreviewDto,
   StudentDiscountDto,
   StudentContractDto,
   StudentDto,
@@ -220,6 +222,14 @@ export const staffApi = {
 export const settingsApi = {
   get: () => http.get<SettingsDto>('/settings'),
   update: (body: unknown) => http.patch<SettingsDto>('/settings', body),
+  /** A course centre: how many recorded months switching to `billingType` would rewrite. */
+  billingPreview: (billingType: BillingType) =>
+    http.get<BillingTypePreviewDto>(`/settings/billing-type/preview${qs({ billingType })}`),
+  /** A course centre: switch every group to Oylik or Kunlik and work recorded months out again. */
+  setBillingType: (billingType: BillingType) =>
+    http.put<{ from: BillingType; billingType: BillingType; months: number; students: number }>('/settings/billing-type', {
+      billingType,
+    }),
 };
 
 /** The dashboard aggregate. */

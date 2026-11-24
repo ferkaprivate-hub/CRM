@@ -227,7 +227,11 @@ export interface LessonDetailDto {
   students: LessonStudentDto[];
   recordedAt: Timestamp | null;
   recordedByName: string | null;
-  /** Kunlik groups show To'lanadi / To'lanmaydi on a missed lesson. */
+  /**
+   * How this group bills now: `daily` when the centre bills Kunlik and the
+   * group has lesson days, which is when a missed lesson shows To'lanadi /
+   * To'lanmaydi.
+   */
   billingType: BillingType;
   /** Whether this person may switch it: staff with `groups.attendance`, never a teacher account. */
   canCharge: boolean;
@@ -271,6 +275,7 @@ export interface StudentLessonsDto {
   groups: {
     courseId: string;
     courseName: string;
+    /** As on `LessonDetailDto`: `daily` only under Kunlik with lesson days. */
     billingType: BillingType;
     lessons: StudentLessonDto[];
   }[];

@@ -25,6 +25,7 @@ import {
   Teacher,
   User,
 } from '../../database/entities';
+import { BillingTypeService } from '../finance/billing-type.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import { isoWeekday } from '../school/school.dates';
 import type { AttendanceEntryDto, MoveLessonDto } from './dto/schedule.dto';
@@ -48,12 +49,14 @@ const personName = (p: { firstName: string; lastName: string } | null | undefine
  * A lesson's row is written the first time attendance is saved or it is moved;
  * until then the lesson is only what the schedule says.
  *
- * In an Oylik group attendance has no effect on money. In a Kunlik group a
- * missed lesson is "to'lanadi" (still billed) or "to'lanmaydi" (its price comes
- * off the month): Kelmadi defaults to the first, Sababli to the second, and
- * only staff with `groups.attendance` may switch it; a teacher account marks
- * the lesson and the default stands (the owner's decisions). Whenever that
- * changes, the month's recorded bill is worked out again.
+ * Under Oylik attendance has no effect on money. When the centre bills Kunlik
+ * and the group has lesson days, a missed lesson is "to'lanadi" (still billed)
+ * or "to'lanmaydi" (its price comes off the month): Kelmadi defaults to the
+ * first, Sababli to the second, and only staff with `groups.attendance` may
+ * switch it; a teacher account marks the lesson and the default stands (the
+ * owner's decisions). Whenever that changes, the month's recorded bill is
+ * worked out again. The default is stored under Oylik too, so a later switch
+ * to Kunlik finds every missed lesson already marked.
  */
 @Injectable()
 export class CourseLessonsService {
@@ -72,6 +75,7 @@ export class CourseLessonsService {
     private readonly calendar: LessonCalendarService,
     private readonly clash: ScheduleClashService,
     private readonly timelines: PaymentTimelineService,
+    private readonly billing: BillingTypeService,
   ) {
     this.sessions = repos.forEntity(CourseSession);
     this.lessons = repos.forEntity(CourseLesson);
@@ -173,6 +177,7 @@ export class CourseLessonsService {
     }
 
     const counts = await this.calendar.countsFor(row ? [row.id] : []);
+    const daily = await this.timelines.isDaily(course);
     const recordedById = row?.attendanceCompletedById;
     const recorder =
       recordedById && row?.attendanceCompletedByType === 'user' ? await this.users.findOneById(recordedById) : null;
@@ -186,8 +191,8 @@ export class CourseLessonsService {
       students: [...students.values()].sort((a, b) => a.fullName.localeCompare(b.fullName)),
       recordedAt: row?.attendanceCompletedAt?.toISOString() ?? null,
       recordedByName: recorder?.fullName ?? null,
-      billingType: course.billingType,
-      canCharge: canCharge && PaymentTimelineService.isDaily(course),
+      billingType: daily ? 'daily' : 'monthly',
+      canCharge: canCharge && daily,
     };
   }
 
@@ -215,7 +220,7 @@ export class CourseLessonsService {
     ]);
     const before = new Map(existing.map((mark) => [mark.studentId, mark]));
 
-    const daily = PaymentTimelineService.isDaily(course);
+    const daily = await this.timelines.isDaily(course);
     const changes: AttendanceChangeDto[] = [];
     const billed: string[] = [];
     for (const entry of entries) {
@@ -284,7 +289,7 @@ export class CourseLessonsService {
     studentId: string,
     charged: boolean,
   ): Promise<{ lesson: LessonDetailDto; studentName: string; from: boolean }> {
-    if (!PaymentTimelineService.isDaily(course)) throw new BadRequestException(msg('billing.notDaily'));
+    if (!(await this.timelines.isDaily(course))) throw new BadRequestException(msg('billing.notDaily'));
     const { row, occurrence } = await this.resolve(course, sessionId, originalDate);
     const mark = row ? await this.marks.findOne({ where: { lessonId: row.id, studentId }, relations: { student: true } }) : null;
     if (!mark || (mark.status !== 'absent' && mark.status !== 'excused')) {
@@ -327,10 +332,16 @@ export class CourseLessonsService {
     const marks = lessonIds.length ? await this.marks.find({ where: { studentId, lessonId: In(lessonIds) } }) : [];
     const markOf = new Map(marks.map((m) => [m.lessonId, m]));
 
+    const type = await this.billing.current();
     const groups = new Map<string, StudentLessonsDto['groups'][number]>();
     for (const e of enrollments) {
       if (!groups.has(e.courseId)) {
-        groups.set(e.courseId, { courseId: e.courseId, courseName: e.course.name, billingType: e.course.billingType, lessons: [] });
+        groups.set(e.courseId, {
+          courseId: e.courseId,
+          courseName: e.course.name,
+          billingType: BillingTypeService.dailyUnder(type, e.course) ? 'daily' : 'monthly',
+          lessons: [],
+        });
       }
     }
     for (const l of mine.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))) {

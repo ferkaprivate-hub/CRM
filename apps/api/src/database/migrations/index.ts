@@ -26,6 +26,7 @@ import { SchoolWeeklyLists1790500000000 } from './1790500000000-SchoolWeeklyList
 import { ClassGroupLink1790600000000 } from './1790600000000-ClassGroupLink';
 import { SchoolGroupsFollowYear1790700000000 } from './1790700000000-SchoolGroupsFollowYear';
 import { CentreBilling1790800000000 } from './1790800000000-CentreBilling';
+import { CentreBillingSetting1790900000000 } from './1790900000000-CentreBillingSetting';
 
 export const migrations = [
   Extensions1787900000000,
@@ -50,4 +51,5 @@ export const migrations = [
   ClassGroupLink1790600000000,
   SchoolGroupsFollowYear1790700000000,
   CentreBilling1790800000000,
+  CentreBillingSetting1790900000000,
 ];

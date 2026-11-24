@@ -8,14 +8,40 @@ import {
   type TimelineOptions,
   type TimelineStudentDiscount,
 } from '@edu/finance';
-import { CENTRE_DUE_DAY, type DateOnly, type MonthEntry, type MonthKey, type TimelineSummary } from '@edu/contracts';
+import {
+  type BillingType,
+  type BillingTypePreviewDto,
+  CENTRE_DUE_DAY,
+  type DateOnly,
+  type MonthEntry,
+  type MonthKey,
+  type TimelineSummary,
+} from '@edu/contracts';
 import { monthKeyOf } from '@edu/core';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Payment } from '../../database/entities';
+import { Payment, Settings } from '../../database/entities';
 import type { Course, StudentDiscount } from '../../database/entities';
+import { BillingTypeService } from './billing-type.service';
 import { pairKey, TimelineInputLoader, type TimelineInputs } from './timeline-input.loader';
+
+/** Which recorded months `recalculate` works out again, and how. */
+export interface RecalculateScope {
+  /** That month and later only. */
+  fromMonth?: MonthKey;
+  /** That one month only. */
+  onlyMonth?: MonthKey;
+  /**
+   * Every group, Oylik ones included. Without it only groups billed by lessons
+   * are touched: an Oylik row is what was agreed when it was recorded.
+   */
+  everyGroup?: boolean;
+  /** Work it out as if the centre billed this way (a switch, or its preview). */
+  billingType?: BillingType;
+  /** Count what would change and write nothing. */
+  dryRun?: boolean;
+}
 
 export interface EnrollmentTimeline {
   enrollmentId: string;
@@ -40,14 +66,17 @@ export interface EnrollmentTimeline {
 @Injectable()
 export class PaymentTimelineService {
   private readonly payments;
+  private readonly settings;
 
   constructor(
     repos: TenantRepositoryFactory,
     private readonly loader: TimelineInputLoader,
     private readonly clock: ClockService,
     private readonly tenant: TenantContext,
+    private readonly billing: BillingTypeService,
   ) {
     this.payments = repos.forEntity(Payment);
+    this.settings = repos.forEntity(Settings);
   }
 
   private get isCentre(): boolean {
@@ -130,29 +159,31 @@ export class PaymentTimelineService {
   }
 
   /**
-   * Bring recorded Kunlik months back in line with what they are worth now.
+   * Bring recorded months back in line with what they are worth now.
    *
    * A Kunlik month changes after it is recorded: a lesson is marked
-   * "to'lanmaydi", the student leaves, the fee or the weekdays change. The
+   * "to'lanmaydi", the student leaves, the fee or the lesson days change. The
    * payment row keeps what was handed over and takes the new amount, so the
    * difference shows — still owed, or "ortiqcha to'langan" when the amount
    * fell under what was paid (staff settle that by hand, the owner's
-   * decision). Monthly groups are left alone: their rows are what was agreed.
+   * decision). Oylik groups are left alone unless `everyGroup` says otherwise,
+   * which only switching the centre between Oylik and Kunlik does.
    *
-   * `fromMonth` limits it to that month and later; `onlyMonth` to one month.
-   * Returns how many rows changed.
+   * Returns how many months changed (or would, on a dry run) and for how many
+   * students.
    */
   async recalculate(
     filter: { studentId?: string; courseId?: string },
-    scope: { fromMonth?: MonthKey; onlyMonth?: MonthKey } = {},
-  ): Promise<number> {
-    const inputs = await this.loader.load(filter);
+    scope: RecalculateScope = {},
+  ): Promise<{ months: number; students: number }> {
+    const inputs = await this.loader.load(filter, { billingType: scope.billingType });
     const currentMonth = this.clock.currentMonthKey();
     let changed = 0;
+    const students = new Set<string>();
 
     for (const enrollment of inputs.enrollments) {
       const course = inputs.coursesById.get(enrollment.courseId);
-      if (!course || !billsDaily(course)) continue;
+      if (!course || (!scope.everyGroup && !billsDaily(course))) continue;
       const key = pairKey(enrollment.studentId, enrollment.courseId);
       const discounts = this.toEngineDiscounts(inputs.discountsByPair.get(key));
       const uncharged = inputs.unchargedByPair.get(key) ?? [];
@@ -165,16 +196,42 @@ export class PaymentTimelineService {
 
         const amount = chargeForMonth(enrollment, course, month, discounts, uncharged).amount;
         if (amount === Number(row.amount)) continue;
+        changed++;
+        students.add(enrollment.studentId);
+        if (scope.dryRun) continue;
         const paid = Number(row.amountPaid);
         await this.payments.update(row.id, {
           amount,
           status: PaymentTimelineService.statusFor(amount, paid, month, currentMonth),
           paidAt: paid >= amount ? (row.paidAt ?? new Date()) : null,
         } as Partial<Payment>);
-        changed++;
       }
     }
-    return changed;
+    return { months: changed, students: students.size };
+  }
+
+  /** What switching the centre to `billingType` would rewrite. Writes nothing. */
+  async previewBillingType(billingType: BillingType): Promise<BillingTypePreviewDto> {
+    if ((await this.billing.current()) === billingType) return { billingType, months: 0, students: 0 };
+    return { billingType, ...(await this.recalculate({}, { everyGroup: true, billingType, dryRun: true })) };
+  }
+
+  /**
+   * Switch the whole centre between Oylik and Kunlik and work every recorded
+   * month out again under it, past ones included (the owner's decision). Each
+   * row keeps what was paid, so the difference shows as still owed or
+   * "ortiqcha to'langan". The settings row is locked first, so two switches
+   * cannot interleave.
+   */
+  async switchBillingType(
+    billingType: BillingType,
+  ): Promise<{ from: BillingType; billingType: BillingType; months: number; students: number }> {
+    const row = await this.settings.createQueryBuilder('s').setLock('pessimistic_write').getOne();
+    const from = row?.billingType ?? 'monthly';
+    if (from === billingType) return { from, billingType, months: 0, students: 0 };
+    if (row) await this.settings.update(row.id, { billingType } as Partial<Settings>);
+    else await this.settings.save(this.settings.create({ billingType } as Partial<Settings>));
+    return { from, billingType, ...(await this.recalculate({}, { everyGroup: true, billingType })) };
   }
 
   /** A row's status from its two amounts. Shared with recording a payment. */
@@ -184,8 +241,8 @@ export class PaymentTimelineService {
     return month < currentMonth ? 'overdue' : 'pending';
   }
 
-  /** For callers holding entities rather than ids. */
-  static isDaily(course: Pick<Course, 'billingType' | 'billingWeekdays'>): boolean {
-    return billsDaily(course);
+  /** Whether a group bills by lessons now: the centre bills Kunlik and the group has lesson days. */
+  isDaily(course: Pick<Course, 'billingWeekdays'>): Promise<boolean> {
+    return this.billing.isDaily(course);
   }
 }

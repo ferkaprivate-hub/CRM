@@ -37,7 +37,7 @@ export const ORG_PERMISSION_CATALOG = {
   journal: ['update'],
   grades: ['create', 'update', 'delete', 'finals'],
   monitoring: [],
-  settings: ['update'],
+  settings: ['update', 'billing'],
 } as const;
 
 /** Menus only a private school has. A course centre's role editor omits them. */
@@ -45,9 +45,16 @@ export const SCHOOL_MENUS = ['curriculum', 'classes', 'schedule', 'journal', 'gr
 
 /**
  * Actions only a course centre has. A private school plans lessons on its
- * timetable and takes attendance in the journal, so its role editor omits these.
+ * timetable and takes attendance in the journal, and always bills a whole
+ * month, so its role editor omits these. `settings.billing` switches the
+ * centre between Oylik and Kunlik.
  */
-export const CENTRE_ONLY_PERMISSIONS = ['groups.schedules', 'groups.attendance', 'myLessons.attendance'] as const;
+export const CENTRE_ONLY_PERMISSIONS = [
+  'groups.schedules',
+  'groups.attendance',
+  'myLessons.attendance',
+  'settings.billing',
+] as const;
 
 /** Platform menus — the admin dashboard's tabs. */
 export const PLATFORM_PERMISSION_CATALOG = {

@@ -124,22 +124,39 @@ which rolls back a day east of UTC — every due date was one day early.
   one, counted from its 1st. `GET /debtors` pages by student, never by month, so a
   person's total is never split across pages.
 
-**Course centres bill a group Oylik or Kunlik** (`courses.billing_type`; a school's is
-always `monthly`, and the API drops these fields from a school's form). Oylik is the
-whole month whatever day a student starts. Kunlik (`chargeForMonth` in `@edu/finance`)
+**A course centre bills Oylik or Kunlik — one switch for the whole centre**
+(`settings.billing_type`, Settings → Funksiyalar; a school is always `monthly`). Oylik is
+the whole month whatever day a student starts. Kunlik (`chargeForMonth` in `@edu/finance`)
 is the fee ÷ the month's lessons × the lessons the student is there for: from their
 start to the day they leave, less each missed lesson marked *to'lanmaydi*. "The month's
-lessons" are counted on `billing_weekdays`, boxes on the group form used **only for
-money** — deliberately not the group's schedules (the owner's decision, knowing the two
-can disagree). A percent discount is taken of that share; a fixed sum comes off in full.
-A student who left a Kunlik group is still billed up to the day they left, so the loader
-includes that enrolment; a monthly group's leavers are not billed, as before.
+lessons" are counted on the group's lesson days (`courses.billing_weekdays`), boxes on
+the group form used **only for money** — deliberately not the group's schedules (the
+owner's decision, knowing the two can disagree). The form asks for them **whatever the
+type**, so a later switch has something to count; a group made before that has none and
+bills the whole month even under Kunlik, marked *Dars kunlari tanlanmagan* on its card
+and page. A group bills by lessons only when both hold (`BillingTypeService`, which the
+loader, the register and payments all ask). A percent discount is taken of that share;
+a fixed sum comes off in full. A student who left a group billed by lessons is still
+billed up to the day they left, so the loader includes that enrolment; a monthly
+group's leavers are not billed, as before.
+
+**Switching is `PUT /settings/billing-type`**, its own permission (`settings.billing`,
+centre-only, given to "Full access" but not "Staff member"), never the ordinary settings
+PATCH. It works **every recorded month out again, past ones included** (the owner's
+decision), at today's fee; each row keeps what was paid, so the difference shows as owed
+or overpaid. The screen asks `GET /settings/billing-type/preview` first and shows how
+many months will change before the person confirms. Missed lessons keep their default
+*to'lanadi*/*to'lanmaydi* under Oylik too, so a switch to Kunlik finds them marked.
+
+**A centre asks for the start date** whenever a student is added to a group (the group
+page, the student page and the new-student form), required and empty until typed: it is
+where the first month is counted from. A school still enrols from today.
 
 - A centre's fee falls due on the **5th** (`CENTRE_DUE_DAY`) and a month still unpaid
   after it is `overdue`; a school's falls due on the last day and is never marked so.
   The engine takes `dueDay`/`today` as options and stays pure.
 - **A recorded Kunlik month follows its inputs.** A *to'lanmaydi* mark, a student leaving
-  or returning, or a fee/weekday change rewrites the payment row's `amount`
+  or returning, or a fee/lesson-day change rewrites the payment row's `amount`
   (`PaymentTimelineService.recalculate`) and keeps `amount_paid`, so the difference
   shows: still owed, or *ortiqcha to'langan* (`MonthEntry.overpaid`), which staff settle
   by hand. That is why `ck_payments_amounts` no longer requires paid ≤ amount;
@@ -530,7 +547,8 @@ would keep its teacher and room forever on a schedule nobody is looking at. The 
 `preview` while typing and show the clash in the reader's language from a code; the
 refusal on save is a keyed message, for whoever loses a race.
 
-**Attendance belongs to one lesson, and touches money only in a Kunlik group.** There a
+**Attendance belongs to one lesson, and touches money only in a group billed by lessons**
+(the centre on Kunlik, the group with lesson days). There a
 missed lesson is *to'lanadi* or *to'lanmaydi* (`course_attendance.charged`): Kelmadi
 defaults to the first, Sababli to the second, and only staff with `groups.attendance`
 may switch it — a teacher account marks the lesson and the default stands (the owner's

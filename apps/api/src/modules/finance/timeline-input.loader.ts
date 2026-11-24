@@ -1,13 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { In, IsNull, Not } from 'typeorm';
-import type { DateOnly } from '@edu/contracts';
+import type { BillingType, DateOnly } from '@edu/contracts';
 import { billsDaily } from '@edu/finance';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, CourseAttendance, Enrollment, Payment, StudentDiscount } from '../../database/entities';
+import { BillingTypeService } from './billing-type.service';
+
+/** A group with the centre's billing type on it, which is what the engine reads. */
+export type BilledCourse = Course & { billingType: BillingType };
 
 export interface TimelineInputs {
+  /** The centre's Oylik or Kunlik these timelines were worked out under. */
+  billingType: BillingType;
   enrollments: Enrollment[];
-  coursesById: Map<string, Course>;
+  coursesById: Map<string, BilledCourse>;
   paymentsByPair: Map<string, Payment[]>;
   discountsByPair: Map<string, StudentDiscount[]>;
   /** Kunlik groups only: the dates of each pair's lessons marked "to'lanmaydi". */
@@ -31,9 +37,13 @@ const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
  * turns the debtors page into hundreds of round-trips on a real dataset, and
  * it degrades silently because it is correct, just slow.
  *
- * Enrolments are the active ones, plus — in a Kunlik group only — a student
- * who has left and is not back: they still owe for the lessons up to the day
- * they left. A monthly group's leavers are not billed, as before.
+ * Enrolments are the active ones, plus — in a group billed by lessons only —
+ * a student who has left and is not back: they still owe for the lessons up to
+ * the day they left. A monthly group's leavers are not billed, as before.
+ *
+ * Oylik or Kunlik is the centre's (`BillingTypeService`), put on every group
+ * here; `billingType` overrides it, which is how a switch is previewed before
+ * it is saved.
  */
 @Injectable()
 export class TimelineInputLoader {
@@ -43,7 +53,10 @@ export class TimelineInputLoader {
   private readonly studentDiscounts;
   private readonly marks;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly billing: BillingTypeService,
+  ) {
     this.enrollments = repos.forEntity(Enrollment);
     this.courses = repos.forEntity(Course);
     this.payments = repos.forEntity(Payment);
@@ -51,7 +64,11 @@ export class TimelineInputLoader {
     this.marks = repos.forEntity(CourseAttendance);
   }
 
-  async load(filter: { studentId?: string; courseId?: string } = {}): Promise<TimelineInputs> {
+  async load(
+    filter: { studentId?: string; courseId?: string } = {},
+    options: { billingType?: BillingType } = {},
+  ): Promise<TimelineInputs> {
+    const billingType = options.billingType ?? (await this.billing.current());
     const where: Record<string, unknown> = {};
     if (filter.studentId) where.studentId = filter.studentId;
     if (filter.courseId) where.courseId = filter.courseId;
@@ -65,7 +82,7 @@ export class TimelineInputLoader {
     const courses = candidateCourseIds.length
       ? await this.courses.find({ where: { id: In(candidateCourseIds) } })
       : [];
-    const coursesById = new Map(courses.map((c) => [c.id, c]));
+    const coursesById = new Map<string, BilledCourse>(courses.map((c) => [c.id, Object.assign(c, { billingType })]));
 
     // One enrolment per pair: an active one wins, else the latest departure from a Kunlik group.
     const activePairs = new Set(active.map((e) => pairKey(e.studentId, e.courseId)));
@@ -81,6 +98,7 @@ export class TimelineInputLoader {
     const enrollments = [...active, ...latestDeparture.values()];
 
     const empty: TimelineInputs = {
+      billingType,
       enrollments: [],
       coursesById: new Map(),
       paymentsByPair: new Map(),
@@ -125,6 +143,6 @@ export class TimelineInputLoader {
     const unchargedByPair = new Map<string, DateOnly[]>();
     for (const m of uncharged) push(unchargedByPair, pairKey(m.studentId, m.courseId), m.date);
 
-    return { enrollments, coursesById, paymentsByPair, discountsByPair, unchargedByPair };
+    return { billingType, enrollments, coursesById, paymentsByPair, discountsByPair, unchargedByPair };
   }
 }

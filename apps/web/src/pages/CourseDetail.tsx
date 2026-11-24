@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
-import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents, useTimeline } from '@/queries/hooks';
+import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useSettings, useStudents, useTimeline } from '@/queries/hooks';
+import { currentDate } from '@edu/core';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
@@ -42,6 +43,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const { data: studentData } = useStudents({ status: 'active', pageSize: 200 });
   const allStudents = (studentData?.items ?? []) as unknown as Student[];
   const { data: discountData } = useDiscounts({ pageSize: 100 });
+  const { data: settings } = useSettings();
   const discounts = (discountData?.items ?? []) as unknown as Discount[];
   const refresh = useRefresh(FINANCE_KEYS);
   // Which room this group is in *right now*, decided by the server's clock.
@@ -63,6 +65,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // A course centre may give a discount as the student joins; whether it covers
   // the month they join is ticked by default (the owner's decision).
   const [enrollDiscountId, setEnrollDiscountId] = useState('');
+  // A centre asks for the day the student starts; their first month is counted from it.
+  const [enrollStart, setEnrollStart] = useState('');
   const [discountThisMonth, setDiscountThisMonth] = useState(true);
   const [enrollError, setEnrollError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -107,6 +111,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const openAddStudent = () => {
     setSelectedStudent('');
     setEnrollDiscountId('');
+    setEnrollStart('');
     setDiscountThisMonth(true);
     setEnrollError(null);
     setAddStudentOpen(true);
@@ -114,13 +119,17 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
   const handleEnroll = async () => {
     if (!selectedStudent || !course) return;
+    if (!isSchool && !enrollStart) {
+      setEnrollError(t.groupDetail.startDateRequired);
+      return;
+    }
     setSaving(true);
     setEnrollError(null);
     try {
       await enrollmentsApi.create({
         studentId: selectedStudent,
         courseId,
-        enrollmentDate: new Date().toISOString().slice(0, 10),
+        enrollmentDate: isSchool ? currentDate('Asia/Tashkent') : enrollStart,
         status: 'active',
         individualMonthlyFee: null,
         ...(offerDiscount && enrollDiscountId ? { discountId: enrollDiscountId, discountThisMonth } : {}),
@@ -305,13 +314,19 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.schedules.noEnd}` : null} />
             <InfoItem
               label={t.groupDetail.billing}
-              value={
-                course.billingType === 'daily'
-                  ? `${t.groups.billingDaily} · ${course.billingWeekdays.map((d) => shortDay(t, d)).join(', ')}`
-                  : t.groups.billingMonthly
-              }
+              value={settings?.billingType === 'daily' ? t.groups.billingDaily : t.groups.billingMonthly}
+            />
+            <InfoItem
+              label={t.groupDetail.lessonDays}
+              value={course.billingWeekdays.map((d) => shortDay(t, d)).join(', ') || null}
             />
           </div>
+        )}
+        {/* Under Kunlik a group with no lesson days bills the whole month: said here, not hidden. */}
+        {!isSchool && settings?.billingType === 'daily' && course.billingWeekdays.length === 0 && (
+          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <span className="font-medium">{t.groups.noLessonDays}.</span> {t.groups.noLessonDaysHint}
+          </p>
         )}
 
         {scheduleLines.length > 0 && (
@@ -641,6 +656,18 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
             ))}
           </Select>
+          {!isSchool && (
+            <div>
+              <Input
+                label={`${t.groupDetail.startDate} *`}
+                type="date"
+                required
+                value={enrollStart}
+                onChange={(e) => setEnrollStart(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
+            </div>
+          )}
           {course && (
             <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-700">
               {t.groupDetail.defaultFeeNote(formatCurrency(Number(course.monthlyFee)))}

@@ -9,6 +9,12 @@ import { ALL_ORG_PERMISSIONS, CENTRE_ONLY_PERMISSIONS, SCHOOL_MENUS, type OrgTyp
 
 const TASK_BOSS = ['tasks.create', 'tasks.update', 'tasks.delete', 'tasks.viewAll'];
 
+/**
+ * Switching a centre between Oylik and Kunlik rewrites every student's recorded
+ * months at once, so "Staff member" does not get it; "Full access" does.
+ */
+const STAFF_WITHOUT = [...TASK_BOSS, 'settings.billing'];
+
 /** A centre's teacher has one page: their lessons, and attendance on them. */
 const CENTRE_TEACHER = ['myLessons.view', 'myLessons.attendance'];
 
@@ -29,7 +35,7 @@ export function defaultRoles(type: OrgType): { name: string; code: string; permi
   });
   return [
     { name: 'Full access', code: 'full_access', permissions: full },
-    { name: 'Staff member', code: 'staff', permissions: full.filter((p) => !TASK_BOSS.includes(p)) },
+    { name: 'Staff member', code: 'staff', permissions: full.filter((p) => !STAFF_WITHOUT.includes(p)) },
     { name: 'Teacher', code: 'teacher', permissions: isSchool ? SCHOOL_TEACHER : CENTRE_TEACHER },
   ];
 }
