@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { coursesApi } from '@/api/resources';
-import { useCourses, useEnrollments, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
+import { useCourses, useDebtorsBot, useEnrollments, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
-import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
+import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye, Send } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
 import { GroupStateBadge } from '@/components/GroupStateBadge';
 import { scheduleSummary, shortDay } from '@/lib/sessions';
@@ -55,6 +55,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const { data: teacherData } = useTeachers({ pageSize: 100 });
   const teachers = teacherData?.items ?? [];
   const { data: settings } = useSettings();
+  // The debtors bot a centre's group chat is linked through; a school has none.
+  const { data: debtorsBot } = useDebtorsBot(!isSchool);
   // A group's monthly fee is the base of every bill on it, so changing one
   // moves debtors and the dashboard as well as this list.
   const refresh = useRefresh(FINANCE_KEYS);
@@ -274,7 +276,17 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
               value={form.telegramChatId ?? ''}
               onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
             />
-            <p className="mt-1 text-xs text-slate-500">{t.groups.telegramChatIdHint}</p>
+            <p className="mt-1 text-xs text-slate-500">{t.groups.telegramChatIdHint(debtorsBot?.time ?? '10:00')}</p>
+            {debtorsBot?.username && (
+              <a
+                href={`https://t.me/${debtorsBot.username}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-sky-600 hover:text-sky-700 hover:underline"
+              >
+                <Send size={14} /> {t.groups.startBot} — @{debtorsBot.username}
+              </a>
+            )}
           </div>
         </div>
       )}

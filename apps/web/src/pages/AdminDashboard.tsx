@@ -4,7 +4,7 @@ import {
   CheckCircle2, XCircle, Clock, Phone, Briefcase, Eye,
   TrendingUp, UserPlus, AlertCircle, Copy, Check,
   ChevronLeft, ChevronRight, Filter, X, Search,
-  MessageCircle, Save, Handshake, UserCog, ShieldCheck, ImagePlus, Trash2,
+  MessageCircle, Handshake, UserCog, ShieldCheck, ImagePlus, Trash2, Bot,
 } from 'lucide-react';
 import { adminApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
@@ -16,6 +16,7 @@ import { NotificationBell } from '@/components/NotificationBell';
 import { CrmTab } from '@/pages/admin/Crm';
 import { TeamTab } from '@/pages/admin/Team';
 import { PlatformPermissions } from '@/pages/admin/PlatformPermissions';
+import { TelegramBotsTab } from '@/pages/admin/TelegramBots';
 import { normalizePhone } from '@edu/core';
 import type { RegistrationRequest, Organization } from '@/types/database';
 import { useI18n } from '@/i18n';
@@ -28,7 +29,7 @@ import { useCan } from '@/lib/permissions';
 import { BrandLogo, LogoImage } from '@/components/BrandLogo';
 import { orgLogoUrl } from '@/lib/logo';
 
-type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat' | 'crm' | 'team' | 'permissions';
+type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat' | 'telegram' | 'crm' | 'team' | 'permissions';
 
 export function AdminDashboard() {
   const { user: profile, signOut } = useAuth();
@@ -51,7 +52,8 @@ export function AdminDashboard() {
   )
     .filter(([, perm]) => can(perm))
     .map(([key]) => key as AdminTab)
-    .concat(isOwner ? ['permissions'] : []);
+    // The bots' tokens and the roles are the owner's alone.
+    .concat(isOwner ? ['telegram', 'permissions'] : []);
   const [tab, setTab] = useState<AdminTab>(visibleTabs[0] ?? 'crm');
   const [profileOpen, setProfileOpen] = useState(false);
   const [requests, setRequests] = useState<RegistrationRequest[]>([]);
@@ -139,6 +141,7 @@ export function AdminDashboard() {
           {visibleTabs.includes('organizations') && <TabButton active={tab === 'organizations'} onClick={() => setTab('organizations')} icon={<Building2 size={18} />} label={t.admin.tabs.organizations} />}
           {visibleTabs.includes('analytics') && <TabButton active={tab === 'analytics'} onClick={() => setTab('analytics')} icon={<BarChart3 size={18} />} label={t.admin.tabs.analytics} />}
           {visibleTabs.includes('livechat') && <TabButton active={tab === 'livechat'} onClick={() => setTab('livechat')} icon={<MessageCircle size={18} />} label={t.admin.tabs.liveChat} />}
+          {isOwner && <TabButton active={tab === 'telegram'} onClick={() => setTab('telegram')} icon={<Bot size={18} />} label={t.admin.tabs.telegram} />}
           {visibleTabs.includes('crm') && <TabButton active={tab === 'crm'} onClick={() => setTab('crm')} icon={<Handshake size={18} />} label={t.admin.tabs.crm} />}
           {visibleTabs.includes('team') && <TabButton active={tab === 'team'} onClick={() => setTab('team')} icon={<UserCog size={18} />} label={t.admin.tabs.team} />}
           {isOwner && <TabButton active={tab === 'permissions'} onClick={() => setTab('permissions')} icon={<ShieldCheck size={18} />} label={t.admin.tabs.permissions} />}
@@ -170,6 +173,7 @@ export function AdminDashboard() {
             {tab === 'livechat' && visibleTabs.includes('livechat') && (
               <LiveChatTab />
             )}
+            {tab === 'telegram' && isOwner && <TelegramBotsTab />}
             {tab === 'crm' && visibleTabs.includes('crm') && <CrmTab />}
             {tab === 'team' && visibleTabs.includes('team') && <TeamTab />}
             {tab === 'permissions' && isOwner && <PlatformPermissions />}
@@ -765,198 +769,16 @@ function _generatePassword(): string {
   return pass;
 }
 
+/**
+ * The site's live-chat conversations. The bot that carries them to Telegram is
+ * set up on the owner's Telegram tab (`TelegramBotsTab`).
+ */
 function LiveChatTab() {
-  const can = useCan();
   const { t } = useI18n();
-  const [botToken, setBotToken] = useState('');
-  const [groupChatId, setGroupChatId] = useState('');
-  const [leadsChatId, setLeadsChatId] = useState('');
-  const [testing, setTesting] = useState<'support' | 'leads' | null>(null);
-  const [testResult, setTestResult] = useState<{ target: 'support' | 'leads'; ok: boolean; text: string } | null>(null);
-  const [webhookSecret, setWebhookSecret] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [threads, setThreads] = useState<Array<{ id: string; visitorName: string | null; visitorPhone: string | null; status: string; lastMessageAt: string }>>([]);
-
-  useEffect(() => {
-    (async () => {
-      // Only status comes back. The bot token is encrypted at rest and is
-      // never serialized to a browser — the field below is write-only.
-      const status = await adminApi.telegram();
-      setGroupChatId((status.groupChatId as string) ?? '');
-      setLeadsChatId((status.leadsChatId as string) ?? '');
-      setThreads([]);
-      setLoading(false);
-    })();
-  }, []);
-
-  const handleSave = async () => {
-    setSaving(true);
-    setMsg(null);
-    try {
-      await adminApi.updateTelegram({
-        // Empty means "leave it alone" rather than "clear it", so reopening the
-        // screen and saving does not wipe a token you cannot see.
-        botToken: botToken || undefined,
-        groupChatId: groupChatId.trim() || undefined,
-        leadsChatId: leadsChatId.trim() || undefined,
-        webhookSecret: webhookSecret || undefined,
-      });
-      setBotToken('');
-      setWebhookSecret('');
-      setMsg({ type: 'ok', text: t.admin.telegramSaved });
-    } catch (err) {
-      setMsg({
-        type: 'err',
-        text: err instanceof ApiError ? err.message : t.admin.telegramFailed,
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const webhookUrl = `${window.location.origin}/api/integrations/telegram/webhook`;
-
-  // Tests what is saved, not what is typed — so save first, then test.
-  const runTest = async (target: 'support' | 'leads') => {
-    setTesting(target);
-    setTestResult(null);
-    try {
-      const r = await adminApi.testTelegram(target);
-      setTestResult({ target, ok: r.ok, text: r.ok ? t.admin.testSent : t.admin.testFailed(r.description ?? '') });
-    } catch (err) {
-      setTestResult({ target, ok: false, text: err instanceof ApiError ? err.message : t.admin.testFailed('') });
-    } finally {
-      setTesting(null);
-    }
-  };
-
-  const testRow = (target: 'support' | 'leads') => (
-    <div className="mt-2 flex flex-wrap items-center gap-3">
-      {can('liveChat.update') && (
-        <Button type="button" variant="secondary" size="sm" disabled={testing !== null} onClick={() => runTest(target)}>
-          {testing === target ? t.common.saving : t.admin.sendTest}
-        </Button>
-      )}
-      {testResult?.target === target && (
-        <span className={`text-sm ${testResult.ok ? 'text-emerald-600' : 'text-red-600'}`}>{testResult.text}</span>
-      )}
-    </div>
-  );
-
-  if (loading) return <Spinner />;
+  const [threads] = useState<Array<{ id: string; visitorName: string | null; visitorPhone: string | null; status: string; lastMessageAt: string }>>([]);
 
   return (
     <div className="space-y-6">
-      {/* Setup guide */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-4 flex items-center gap-2">
-          <MessageCircle size={22} className="text-sky-600" />
-          <h3 className="text-lg font-semibold text-slate-900">{t.admin.telegramTitle}</h3>
-        </div>
-
-        <div className="mb-6 rounded-lg bg-sky-50 p-4">
-          <h4 className="mb-2 text-sm font-semibold text-sky-900">{t.admin.howItWorks}</h4>
-          <ol className="ml-4 list-decimal space-y-1 text-sm text-slate-600">
-            <li>{t.admin.how1}</li>
-            <li>{t.admin.how2}</li>
-            <li><Rich template={t.admin.how3} values={{ command: <code className="rounded bg-slate-200 px-1 py-0.5 text-xs">/reply &lt;thread&gt; …</code> }} /></li>
-            <li>{t.admin.how4}</li>
-          </ol>
-        </div>
-
-        <div className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.admin.step1}</label>
-            <p className="mb-2 text-sm text-slate-500">
-              <Rich
-                template={t.admin.step1Body}
-                values={{
-                  botfather: <code className="rounded bg-slate-100 px-1 py-0.5">@BotFather</code>,
-                  newbot: <code className="rounded bg-slate-100 px-1 py-0.5">/newbot</code>,
-                }}
-              />
-            </p>
-            <Input
-              label={t.admin.botToken}
-              type="password"
-              value={botToken}
-              onChange={(e) => setBotToken(e.target.value)}
-              placeholder="123456789:ABCdefGhIJKlmNoPQRsTUVwxyz"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.admin.step2}</label>
-            <p className="mb-2 text-sm text-slate-500">
-              <Rich
-                template={t.admin.step2Body}
-                values={{ userinfobot: <code className="rounded bg-slate-100 px-1 py-0.5">@userinfobot</code> }}
-              />
-            </p>
-            <Input
-              label={t.admin.groupChatId}
-              value={groupChatId}
-              onChange={(e) => setGroupChatId(e.target.value)}
-              placeholder="-1001234567890"
-            />
-            {testRow('support')}
-          </div>
-
-          <div>
-            <Input
-              label={t.admin.leadsChatId}
-              value={leadsChatId}
-              onChange={(e) => setLeadsChatId(e.target.value)}
-              placeholder="-1001234567890"
-            />
-            <p className="mt-1 text-xs text-slate-400">{t.admin.leadsChatIdHint}</p>
-            {testRow('leads')}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.admin.step3}</label>
-            <p className="mb-2 text-sm text-slate-500">
-              {t.admin.step3Body}
-            </p>
-            <div className="flex items-center gap-2 rounded-lg bg-slate-900 p-3">
-              <code className="flex-1 overflow-x-auto text-xs text-slate-300">
-                curl -s "https://api.telegram.org/bot{botToken || 'TOKEN'}/setWebhook" -d "url={webhookUrl}"
-              </code>
-            </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {t.admin.webhookUrl} <code className="rounded bg-slate-100 px-1 py-0.5">{webhookUrl}</code>
-            </p>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.admin.webhookSecret}</label>
-            <Input
-              type="password"
-              value={webhookSecret}
-              onChange={(e) => setWebhookSecret(e.target.value)}
-              placeholder={t.admin.webhookSecretPlaceholder}
-            />
-          </div>
-
-          {msg && (
-            <div className={`rounded-lg px-4 py-3 text-sm ${msg.type === 'ok' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
-              {msg.text}
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            {can('liveChat.update') && (
-              <Button onClick={handleSave} disabled={saving}>
-                <Save size={16} />
-                {saving ? t.common.saving : t.admin.saveSettings}
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Recent chat threads */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 className="mb-4 text-lg font-semibold text-slate-900">{t.admin.recentThreads}</h3>

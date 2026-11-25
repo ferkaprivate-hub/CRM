@@ -1,27 +1,55 @@
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not } from 'typeorm';
+import type { TelegramJob } from '@edu/contracts';
 import { ENV } from '../../../config/config.module';
 import type { Env } from '../../../config/env';
 import { ChatMessage, ChatThread, TelegramSettings } from '../../../database/entities';
 
 export interface TelegramConfig {
+  /** The live-chat bot. */
   botToken: string | null;
+  /** The leads bot's own token; null means the live-chat bot does it. */
+  leadsBotToken: string | null;
+  debtorsBotToken: string | null;
   groupChatId: string | null;
   leadsChatId: string | null;
   webhookSecret: string | null;
-  webhookUrl: string | null;
+  supportBotUsername: string | null;
+  leadsBotUsername: string | null;
+  debtorsBotUsername: string | null;
 }
 
+/** Telegram's answer, or why there is none. */
+export interface TelegramResult<T = unknown> {
+  ok: boolean;
+  result?: T;
+  description?: string;
+  /**
+   * Telegram itself answered. False when the request never got an answer — a
+   * network fault worth trying again, unlike "bot is not a member", which
+   * will say the same thing in five minutes.
+   */
+  answered: boolean;
+}
+
+export interface InlineKeyboard {
+  inline_keyboard: { text: string; callback_data: string }[][];
+}
+
+/** The path every bot's updates arrive on; the bot's own id follows it. */
+export const WEBHOOK_PATH = '/api/integrations/telegram/webhook';
+
+const TIMEOUT_MS = 10_000;
+
 /**
- * The Telegram bridge.
+ * The Telegram bridge: credentials, and talking to the Bot API.
  *
- * Credentials live in `telegram_settings`, AES-256-GCM encrypted at rest. In
- * the old schema they sat in plaintext in a table the anonymous key could read,
- * which published the bot token to every browser that loaded the app. Nothing
- * here is ever serialized to a client — the admin endpoint returns only
- * `{ configured, groupChatId, webhookUrl }`.
+ * Credentials live in `telegram_settings`, AES-256-GCM encrypted at rest, one
+ * token per job (`TelegramJob`). In the old schema they sat in plaintext in a
+ * table the anonymous key could read, which published the bot token to every
+ * browser that loaded the app. No token is ever serialized to a client.
  */
 @Injectable()
 export class TelegramService {
@@ -33,26 +61,51 @@ export class TelegramService {
   ) {}
 
   /**
-   * Settings row, falling back to the environment.
+   * Settings row, falling back to the environment for the live-chat bot.
    *
    * `select: false` on the encrypted columns means they must be asked for
-   * explicitly, so an ordinary find can never accidentally load the token.
+   * explicitly, so an ordinary find can never accidentally load a token.
    */
   async config(): Promise<TelegramConfig> {
     const row = await this.ds
       .getRepository(TelegramSettings)
       .createQueryBuilder('t')
-      .addSelect(['t.botToken', 't.webhookSecret'])
+      .addSelect(['t.botToken', 't.leadsBotToken', 't.debtorsBotToken', 't.webhookSecret'])
       .orderBy('t.createdAt', 'ASC')
       .getOne();
 
     return {
       botToken: row?.botToken ?? this.env.TELEGRAM_BOT_TOKEN ?? null,
+      leadsBotToken: row?.leadsBotToken ?? null,
+      debtorsBotToken: row?.debtorsBotToken ?? null,
       groupChatId: row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID ?? null,
       leadsChatId: row?.leadsChatId ?? this.env.TELEGRAM_LEADS_CHAT_ID ?? null,
       webhookSecret: row?.webhookSecret ?? this.env.TELEGRAM_WEBHOOK_SECRET ?? null,
-      webhookUrl: row?.webhookUrl ?? this.env.TELEGRAM_WEBHOOK_URL ?? null,
+      supportBotUsername: row?.supportBotUsername ?? null,
+      leadsBotUsername: row?.leadsBotUsername ?? null,
+      debtorsBotUsername: row?.debtorsBotUsername ?? null,
     };
+  }
+
+  /** The token a job uses: its own, or for leads the live-chat bot's. */
+  tokenFor(config: TelegramConfig, job: TelegramJob): string | null {
+    if (job === 'support') return config.botToken;
+    if (job === 'leads') return config.leadsBotToken ?? config.botToken;
+    return config.debtorsBotToken;
+  }
+
+  /** A bot's numeric id: the part of its token before the colon, and public. */
+  static botIdOf(token: string): string {
+    return token.split(':')[0];
+  }
+
+  /** Which jobs the bot with this id does. One bot may do several. */
+  jobsOf(botId: string | null, config: TelegramConfig): TelegramJob[] {
+    if (!botId) return [];
+    return (['support', 'leads', 'debtors'] as const).filter((job) => {
+      const token = this.tokenFor(config, job);
+      return token !== null && TelegramService.botIdOf(token) === botId;
+    });
   }
 
   async isConfigured(): Promise<boolean> {
@@ -60,8 +113,8 @@ export class TelegramService {
     return Boolean(c.botToken && c.groupChatId);
   }
 
-  /** Upsert the single settings row. Values are encrypted by the transformer. */
-  async saveConfig(patch: Partial<TelegramConfig>): Promise<void> {
+  /** Upsert the single settings row. Tokens are encrypted by the transformer. */
+  async saveConfig(patch: Partial<TelegramSettings>): Promise<void> {
     const repo = this.ds.getRepository(TelegramSettings);
     const existing = await repo.findOne({ where: {}, order: { createdAt: 'ASC' } });
     if (existing) {
@@ -69,6 +122,15 @@ export class TelegramService {
     } else {
       await repo.save(repo.create(patch));
     }
+  }
+
+  /** The secret Telegram sends back with every update; made once and kept. */
+  async webhookSecret(): Promise<string> {
+    const current = (await this.config()).webhookSecret;
+    if (current) return current;
+    const secret = randomBytes(24).toString('hex');
+    await this.saveConfig({ webhookSecret: secret });
+    return secret;
   }
 
   /**
@@ -88,111 +150,118 @@ export class TelegramService {
     return timingSafeEqual(a, b);
   }
 
-  private api(botToken: string, method: string): string {
-    return `https://api.telegram.org/bot${botToken}/${method}`;
+  /**
+   * One Bot API call. Never throws: every caller is either answering a person
+   * who must not see Telegram's outage, or a job that will try again.
+   */
+  async call<T = unknown>(token: string, method: string, body: Record<string, unknown> = {}): Promise<TelegramResult<T>> {
+    const base = this.env.TELEGRAM_API_URL ?? 'https://api.telegram.org';
+    try {
+      const res = await fetch(`${base}/bot${token}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const answer = (await res.json()) as { ok?: boolean; result?: T; description?: string };
+      return { ok: Boolean(answer.ok), result: answer.result, description: answer.description, answered: true };
+    } catch (error) {
+      this.logger.warn(`Telegram ${method} failed: ${(error as Error).message}`);
+      return { ok: false, description: (error as Error).message, answered: false };
+    }
+  }
+
+  /** Who a token belongs to: Telegram's own check that it is a real bot. */
+  getMe(token: string): Promise<TelegramResult<{ id: number; username?: string }>> {
+    return this.call(token, 'getMe');
+  }
+
+  webhookInfo(token: string): Promise<TelegramResult<{ url?: string; last_error_message?: string }>> {
+    return this.call(token, 'getWebhookInfo');
   }
 
   /**
-   * Post a visitor message into the group.
+   * Point a bot's updates at this server. The address carries the bot's id,
+   * so one webhook handler can tell the bots apart and a bot doing several
+   * jobs has one address for all of them.
+   */
+  async connect(token: string, baseUrl: string): Promise<TelegramResult> {
+    return this.call(token, 'setWebhook', {
+      url: `${baseUrl}${WEBHOOK_PATH}/${TelegramService.botIdOf(token)}`,
+      secret_token: await this.webhookSecret(),
+      allowed_updates: ['message', 'edited_message', 'callback_query'],
+    });
+  }
+
+  /** Plain text unless `html`; HTML, never Markdown, for the reasons below. */
+  async send(
+    token: string,
+    chatId: string | number,
+    text: string,
+    opts: { html?: boolean; replyToMessageId?: number | null; keyboard?: InlineKeyboard } = {},
+  ): Promise<TelegramResult<{ message_id?: number }>> {
+    return this.call<{ message_id?: number }>(token, 'sendMessage', {
+      chat_id: chatId,
+      text,
+      // HTML, never Markdown: the caller escapes the user's text, and an
+      // unmatched `_` or `*` in a message makes Telegram refuse a Markdown
+      // message outright, losing it.
+      ...(opts.html ? { parse_mode: 'HTML' } : {}),
+      ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId } : {}),
+      ...(opts.keyboard ? { reply_markup: opts.keyboard } : {}),
+    });
+  }
+
+  /**
+   * Post a visitor message into the support group.
    *
    * Never throws: an outage at Telegram must not fail the user's send. The
    * message is already saved by the time this runs.
    */
-  async sendToGroup(
-    text: string,
-    replyToMessageId?: number | null,
-  ): Promise<{ messageId: number | null }> {
-    const { botToken, groupChatId } = await this.config();
-    if (!botToken || !groupChatId) return { messageId: null };
-    return this.sendText(botToken, groupChatId, text, { html: true, replyToMessageId });
+  async sendToGroup(text: string, replyToMessageId?: number | null): Promise<{ messageId: number | null }> {
+    const config = await this.config();
+    if (!config.botToken || !config.groupChatId) return { messageId: null };
+    const r = await this.send(config.botToken, config.groupChatId, text, { html: true, replyToMessageId });
+    return { messageId: r.ok ? (r.result?.message_id ?? null) : null };
   }
 
   /**
-   * Post a new sales lead into the leads group.
+   * Post a new sales lead into the leads group, with the leads bot.
    *
    * Plain text, not Markdown: a lead's words are typed by a stranger on a
    * public form, and one stray `_` or `*` makes Telegram reject a Markdown
    * message outright — losing the very lead it was meant to announce.
-   * Never throws, for the same reason `sendToGroup` does not.
    */
   async sendToLeadsGroup(text: string): Promise<{ messageId: number | null }> {
-    const { botToken, leadsChatId } = await this.config();
-    if (!botToken || !leadsChatId) return { messageId: null };
-    return this.sendText(botToken, leadsChatId, text, { html: false });
+    const config = await this.config();
+    const token = this.tokenFor(config, 'leads');
+    if (!token || !config.leadsChatId) return { messageId: null };
+    const r = await this.send(token, config.leadsChatId, text);
+    return { messageId: r.ok ? (r.result?.message_id ?? null) : null };
   }
 
   /**
-   * Post a short test line to one of the two groups and report Telegram's own
-   * answer. "Saved" proves nothing about whether the bot is actually in the
-   * group; this does, and Telegram's description ("chat not found", "bot is
-   * not a member") says what to fix.
+   * Check a job's bot and report Telegram's own answer. Support and leads post
+   * a short line to their group, because "saved" proves nothing about whether
+   * the bot is in it; the debtors bot has no group of its own, so Telegram is
+   * asked who the bot is.
    */
-  async testSend(target: 'support' | 'leads'): Promise<{ ok: boolean; description?: string }> {
-    const c = await this.config();
-    const chatId = target === 'support' ? c.groupChatId : c.leadsChatId;
-    if (!c.botToken) return { ok: false, description: 'No bot token is set.' };
+  async testSend(job: TelegramJob): Promise<{ ok: boolean; description?: string }> {
+    const config = await this.config();
+    const token = this.tokenFor(config, job);
+    if (!token) return { ok: false, description: 'No bot token is set.' };
+    if (job === 'debtors') {
+      const me = await this.getMe(token);
+      return { ok: me.ok, description: me.ok ? `@${me.result?.username ?? ''}` : me.description };
+    }
+    const chatId = job === 'support' ? config.groupChatId : config.leadsChatId;
     if (!chatId) return { ok: false, description: 'No chat ID is set for this group.' };
     const text =
-      target === 'support'
+      job === 'support'
         ? 'Eduway test: live chat messages will arrive in this group.'
         : 'Eduway test: new CRM leads will arrive in this group.';
-    try {
-      const res = await fetch(this.api(c.botToken, 'sendMessage'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text }),
-      });
-      const body = (await res.json()) as { ok?: boolean; description?: string };
-      return { ok: Boolean(body.ok), description: body.description };
-    } catch (error) {
-      return { ok: false, description: (error as Error).message };
-    }
-  }
-
-  private async sendText(
-    botToken: string,
-    chatId: string,
-    text: string,
-    opts: { html: boolean; replyToMessageId?: number | null },
-  ): Promise<{ messageId: number | null }> {
-    try {
-      const res = await fetch(this.api(botToken, 'sendMessage'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text,
-          // HTML, never Markdown: the caller escapes the user's text, and an
-          // unmatched `_` or `*` in a message makes Telegram refuse a
-          // Markdown message outright, losing it.
-          ...(opts.html ? { parse_mode: 'HTML' } : {}),
-          ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId } : {}),
-        }),
-      });
-      const body = (await res.json()) as { ok?: boolean; result?: { message_id?: number } };
-      return { messageId: body.ok ? (body.result?.message_id ?? null) : null };
-    } catch (error) {
-      this.logger.warn(`Telegram send failed: ${(error as Error).message}`);
-      return { messageId: null };
-    }
-  }
-
-  /** Register the webhook with Telegram, including the secret token. */
-  async registerWebhook(url: string, secret: string): Promise<{ ok: boolean; description?: string }> {
-    const { botToken } = await this.config();
-    if (!botToken) return { ok: false, description: 'No bot token configured.' };
-
-    const res = await fetch(this.api(botToken, 'setWebhook'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        url,
-        secret_token: secret,
-        allowed_updates: ['message', 'edited_message'],
-      }),
-    });
-    const body = (await res.json()) as { ok?: boolean; description?: string };
-    return { ok: Boolean(body.ok), description: body.description };
+    const r = await this.send(token, chatId, text);
+    return { ok: r.ok, description: r.description };
   }
 
   /**

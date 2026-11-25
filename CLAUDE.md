@@ -164,9 +164,9 @@ where the first month is counted from. A school still enrols from today.
 - When a student joins a centre group, a discount can be given in the same step;
   "apply it to the month they join" is ticked by default, and unticked sets
   `student_discounts.from_month` to the next month.
-- `GET /debtors/warnings` is who a centre will warn (owed after the due date, per group,
-  with `courses.telegram_chat_id`). Nothing sends it yet: the Telegram delivery is
-  the owner's next step.
+- `GET /debtors/warnings` is who a centre warns (owed after the due date, per group,
+  with `courses.telegram_chat_id`), and the debtors bot posts it every morning — see
+  **Telegram bots**.
 
 ## Seeds and verification
 
@@ -611,14 +611,14 @@ opposite kind of fact — "have we already told them" — so that one *is* store
 and it is what stops the sweep sending the same notification every hour. It
 clears when a task is reopened or given a new deadline, so it can warn again.
 
-`TaskOverdueSweep` runs on a plain interval rather than `@nestjs/schedule`:
-it is the only scheduled job in the system, and a dependency to express "once
-an hour" is not worth it yet — when a second job appears (the refresh-token
-purge is the obvious one), that is the moment to bring the scheduler in. It
-reads on the **admin** connection, because a timer has no request behind it
-and therefore no `app.org_id`, and RLS would hand a tenant-scoped query
-nothing at all. One pass covers every organization, which is fine because
-`APP_TIMEZONE` is global.
+`TaskOverdueSweep` runs hourly on `@nestjs/schedule`, brought in with the
+second job (the morning debtor lists). It reads on the **admin** connection,
+because a timer has no request behind it and therefore no `app.org_id`, and RLS
+would hand a tenant-scoped query nothing at all. One pass covers every
+organization, which is fine because `APP_TIMEZONE` is global. A job that needs
+tenant-scoped services instead runs each organization through
+`TenantJobRunner`, which binds the tenant and sets `app.org_id` on its own
+transaction exactly as a request does.
 
 A finished task drops out of the band at the top of a student's profile and
 appears in the Task history tab; nothing is deleted to make that happen, and
@@ -758,11 +758,46 @@ fired after the row is saved and not awaited: an outage at Telegram must never
 make a customer see an error. New leads notify every owner in-app and post
 plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
 message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
-in the Live Chat tab beside the support group's id (`TELEGRAM_LEADS_CHAT_ID` is
-only the fallback) — a second group using the **same bot**. Each id has a
-*Send test message* button that reports Telegram's own answer, because "saved"
-says nothing about whether the bot is actually in the group. The
-support webhook ignores anything said in that group.
+on the Telegram tab (`TELEGRAM_LEADS_CHAT_ID` is only the fallback), with the
+leads bot (see **Telegram bots**). The support webhook ignores anything said in
+that group.
+
+## Telegram bots
+
+**One bot per job, managed only by the owner** on the admin dashboard's
+*Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform routes,
+so no role can be given it). The jobs (`TELEGRAM_JOBS`): **support** (live chat to
+a group, answered by reply), **leads** (new leads to a group; with no token of its
+own it uses the support bot) and **debtors**. Tokens are write-only and AES-256-GCM
+encrypted in `telegram_settings`; saving one asks Telegram's `getMe` first, so a
+typo is refused with Telegram's reason, and keeps the bot's @name. The same token
+may sit in several slots and that one bot then does each job.
+
+**A bot has one webhook, `/api/integrations/telegram/webhook/<bot id>`** (the id is
+the token's part before the colon), so one handler tells the bots apart and routes
+an update to every job its bot does; the bare `/webhook` is where the live-chat bot
+was registered before slots. Saving a support or debtors token registers the
+webhook on the host the owner is using, with the shared secret. **Test and
+production share @eduwayerpbot** (the owner's decision), and Telegram delivers a
+bot's updates to one address only, so the slot shows where the bot receives —
+"this server" or another — and saving the token moves it. Sending works from
+both regardless. `TELEGRAM_API_URL` exists only to point local tests at a fake
+Telegram.
+
+**The debtors bot.** Anything said to it privately gets three language buttons;
+a press gets the setup steps in that language (`telegramBot.instructions`): add the
+bot to the group's Telegram chat and type that chat's id into *Telegram guruh ID*
+on the group form, where a blue *Botni ishga tushirish* link opens the bot. In
+groups it says nothing. **Every day at `DEBTORS_TIME` (10:00, `APP_TIMEZONE`)**
+`DebtorsTelegramSweep` posts each centre group's `GET /debtors/warnings` list to its
+chat: "Qarzdorlar / Должники", the group, then *name — month(s) in one word — sum
+so'm* (the owner's format; plain text, never phone numbers). A group nobody owes
+in gets nothing. It checks every five minutes and stamps
+`courses.telegram_debtors_sent_on`, so a server down at 10:00 sends when it is
+back and a restart never sends twice; a group is done once Telegram has answered,
+even with a refusal, and only a request that got no answer is tried again.
+Changing a group's chat clears the stamp. **Course centres only**: a school's group
+has no Telegram field (the owner's decision).
 
 ## Deployment
 

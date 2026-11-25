@@ -67,11 +67,18 @@ export class Course extends TimestampedOrgOwnedEntity {
   billingWeekdays: number[];
 
   /**
-   * The group's Telegram chat, where overdue warnings will be sent once the
-   * sending is built. Stored now so organizations can fill it in.
+   * The group's Telegram chat, where the debtors bot posts who owes past the
+   * due date every morning (`DebtorsTelegramSweep`). A course centre's only.
    */
   @Column({ type: 'varchar', length: 50, nullable: true })
   telegramChatId: string | null;
+
+  /**
+   * The day this group's debtor list was last handled: sent, or nothing to
+   * send. Cleared when the chat changes, so a newly linked group gets today's.
+   */
+  @Column({ type: 'date', nullable: true })
+  telegramDebtorsSentOn: string | null;
 
   @Column({ type: 'date', nullable: true })
   startDate: string | null;

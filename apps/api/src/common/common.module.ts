@@ -3,6 +3,7 @@ import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 import { TransactionInterceptor } from './interceptors/transaction.interceptor';
 import { RequestContextMiddleware } from './middleware/request-context.middleware';
 import { TenantContext } from './tenant/tenant-context';
+import { TenantJobRunner } from './tenant/tenant-job.runner';
 import { TenantRepositoryFactory } from './tenant/tenant.repository';
 
 @Global()
@@ -10,6 +11,7 @@ import { TenantRepositoryFactory } from './tenant/tenant.repository';
   providers: [
     TenantContext,
     TenantRepositoryFactory,
+    TenantJobRunner,
     RequestContextMiddleware,
     TransactionInterceptor,
     AllExceptionsFilter,
@@ -17,6 +19,7 @@ import { TenantRepositoryFactory } from './tenant/tenant.repository';
   exports: [
     TenantContext,
     TenantRepositoryFactory,
+    TenantJobRunner,
     RequestContextMiddleware,
     TransactionInterceptor,
     AllExceptionsFilter,

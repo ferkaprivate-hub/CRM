@@ -1,0 +1,69 @@
+/**
+ * The platform's Telegram bots, one slot per job (the owner's decision).
+ *
+ * - `support`: the site's live chat is forwarded to a group and answered there.
+ * - `leads`: new sales leads are announced in a group. With no token of its
+ *   own it uses the support bot.
+ * - `debtors`: posts each course centre group's debtor list into that group's
+ *   own Telegram chat every morning, and answers /start with how to set it up.
+ *
+ * The same token may sit in several slots; that one bot then does each job.
+ */
+export const TELEGRAM_JOBS = ['support', 'leads', 'debtors'] as const;
+export type TelegramJob = (typeof TELEGRAM_JOBS)[number];
+
+/** Where Telegram delivers a bot's messages. A bot has one such address. */
+export interface TelegramWebhookDto {
+  /** The address Telegram has, or null when none is set. */
+  url: string | null;
+  /** Whether that address is this server's. */
+  here: boolean;
+  /** Telegram's last delivery error, if it reported one. */
+  lastError: string | null;
+}
+
+export interface TelegramBotSlotDto {
+  job: TelegramJob;
+  /** The slot has a bot to use, its own or borrowed. */
+  configured: boolean;
+  /** Leads with no token of its own uses the support bot. */
+  borrowedFrom: TelegramJob | null;
+  /** The bot's @name without the @, as Telegram reports it. */
+  username: string | null;
+  /** The group the job posts to. Always null for `debtors`, whose groups are each centre group's own. */
+  chatId: string | null;
+  /** Null for a job that receives nothing (`leads`), or when there is no bot. */
+  webhook: TelegramWebhookDto | null;
+}
+
+export interface TelegramBotsDto {
+  slots: TelegramBotSlotDto[];
+  /** When the daily debtor lists go out, in the organization's time zone. */
+  debtorsTime: string;
+}
+
+export interface UpdateTelegramBotDto {
+  /** Write-only. Empty or absent keeps the token there is. */
+  token?: string;
+  /** Support and leads only. Empty clears it. */
+  chatId?: string | null;
+}
+
+export interface TelegramBotSaveResultDto {
+  slot: TelegramBotSlotDto;
+  /** Telegram's answer to connecting the bot to this server, when a token was saved. */
+  connected: { ok: boolean; description?: string } | null;
+}
+
+export interface TelegramTestResultDto {
+  ok: boolean;
+  description?: string;
+}
+
+/** What a group form needs to point people at the debtors bot. */
+export interface DebtorsBotDto {
+  /** Null while the owner has not set the debtors bot. */
+  username: string | null;
+  /** When the lists go out each day, in the organization's time zone. */
+  time: string;
+}

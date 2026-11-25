@@ -150,6 +150,10 @@ export class CoursesService extends CrudService<Course> {
     const before = await this.findOne(id);
     const fields = this.startDateOf(this.lessonDaysOf(this.formFields(dto), false), false);
     const updated = await super.update(id, fields);
+    // A newly linked Telegram chat gets today's debtor list, not tomorrow's.
+    if (fields.telegramChatId !== undefined && (fields.telegramChatId ?? null) !== (before.telegramChatId ?? null)) {
+      await this.repo.update(id, { telegramDebtorsSentOn: null });
+    }
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
     if (await this.billingMoved(before, updated)) {
       // A Kunlik month already recorded is worked out again from this month on,

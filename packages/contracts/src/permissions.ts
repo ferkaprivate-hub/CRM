@@ -62,7 +62,8 @@ export const PLATFORM_PERMISSION_CATALOG = {
   requests: ['approve'],
   organizations: ['update'],
   analytics: [],
-  liveChat: ['update'],
+  // Bot settings are the owner's alone, on the Telegram tab.
+  liveChat: [],
   crm: ['viewAll', 'update', 'comment', 'assign', 'delete', 'statuses', 'campaigns'],
   team: ['create', 'update'],
 } as const;

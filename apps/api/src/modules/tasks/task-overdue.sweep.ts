@@ -1,4 +1,5 @@
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { Interval, Timeout } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, IsNull, LessThan } from 'typeorm';
 import { OPEN_TASK_STATUSES } from '@edu/contracts';
@@ -20,20 +21,17 @@ const FIRST_RUN_DELAY = 60 * 1000;
  * chat webhook use `crm_admin`. One pass covers every organization, which is
  * fine because `APP_TIMEZONE` is global.
  *
- * A plain interval rather than `@nestjs/schedule`: this is the only scheduled
- * job in the system, and a dependency plus a module registration to express
- * "once an hour" is not worth it yet. When a second job appears — the refresh
- * token purge is the obvious one — that is the moment to bring the scheduler
- * in and move this onto it.
+ * On `@nestjs/schedule`, brought in with the second job (the morning debtor
+ * lists, `DebtorsTelegramSweep`): once an hour, and a first pass a minute
+ * after start.
  *
  * Idempotent through `overdue_notified_at`, so running hourly sends one
  * notification per task, not one per hour. The column is cleared when a task
  * is reopened or given a new deadline, which is what lets it warn again.
  */
 @Injectable()
-export class TaskOverdueSweep implements OnModuleInit, OnModuleDestroy {
+export class TaskOverdueSweep {
   private readonly log = new Logger(TaskOverdueSweep.name);
-  private timer: NodeJS.Timeout | null = null;
   private running = false;
 
   constructor(
@@ -42,16 +40,14 @@ export class TaskOverdueSweep implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
   ) {}
 
-  onModuleInit(): void {
-    this.timer = setInterval(() => void this.run(), HOUR);
-    // `unref` so a shutting-down process is not held open by a pending tick.
-    this.timer.unref?.();
-    setTimeout(() => void this.run(), FIRST_RUN_DELAY).unref?.();
+  @Timeout(FIRST_RUN_DELAY)
+  first(): void {
+    void this.run();
   }
 
-  onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+  @Interval(HOUR)
+  hourly(): void {
+    void this.run();
   }
 
   /** Public so it can be triggered deliberately; safe to call at any time. */

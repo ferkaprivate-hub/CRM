@@ -28,6 +28,7 @@ import { SchoolGroupsFollowYear1790700000000 } from './1790700000000-SchoolGroup
 import { CentreBilling1790800000000 } from './1790800000000-CentreBilling';
 import { CentreBillingSetting1790900000000 } from './1790900000000-CentreBillingSetting';
 import { CentreGroupsFollowSchedules1791000000000 } from './1791000000000-CentreGroupsFollowSchedules';
+import { TelegramBots1791100000000 } from './1791100000000-TelegramBots';
 
 export const migrations = [
   Extensions1787900000000,
@@ -54,4 +55,5 @@ export const migrations = [
   CentreBilling1790800000000,
   CentreBillingSetting1790900000000,
   CentreGroupsFollowSchedules1791000000000,
+  TelegramBots1791100000000,
 ];

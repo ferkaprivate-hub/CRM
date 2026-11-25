@@ -36,6 +36,12 @@ import type {
   StudentDto,
   TeacherDto,
   UserDto,
+  DebtorsBotDto,
+  TelegramBotSaveResultDto,
+  TelegramBotsDto,
+  TelegramJob,
+  TelegramTestResultDto,
+  UpdateTelegramBotDto,
 } from '@edu/contracts';
 import { http, qs } from './http';
 
@@ -356,10 +362,16 @@ export const adminApi = {
     return http.upload<OrganizationDto>(`/admin/organizations/${id}/logo`, form);
   },
   removeOrganizationLogo: (id: string) => http.delete<OrganizationDto>(`/admin/organizations/${id}/logo`),
-  telegram: () => http.get<Row>('/integrations/telegram'),
-  updateTelegram: (body: unknown) => http.patch<Row>('/integrations/telegram', body),
-  testTelegram: (target: 'support' | 'leads') =>
-    http.post<{ ok: boolean; description?: string }>('/integrations/telegram/test', { target }),
+  /** The owner's bot slots. Tokens are write-only and never come back. */
+  telegramBots: () => http.get<TelegramBotsDto>('/integrations/telegram/bots'),
+  saveTelegramBot: (job: TelegramJob, body: UpdateTelegramBotDto) =>
+    http.put<TelegramBotSaveResultDto>(`/integrations/telegram/bots/${job}`, body),
+  testTelegramBot: (job: TelegramJob) => http.post<TelegramTestResultDto>(`/integrations/telegram/bots/${job}/test`, {}),
+};
+
+export const telegramApi = {
+  /** The debtors bot's @name, for the "start the bot" link on a group's form. */
+  debtorsBot: () => http.get<DebtorsBotDto>('/integrations/telegram/debtors-bot'),
 };
 
 export const publicApi = {

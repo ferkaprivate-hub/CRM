@@ -30,6 +30,7 @@ import {
   studentsApi,
   tasksApi,
   teachersApi,
+  telegramApi,
   type ListParams,
 } from '@/api/resources';
 import { FINANCE_KEYS, qk } from './keys';
@@ -199,6 +200,13 @@ export const useLead = (id: string | null) =>
     refetchInterval: 20_000,
   });
 
+/** The owner's Telegram bot slots. */
+export const useTelegramBots = () => useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegramBots });
+
+/** The debtors bot's @name for a group form's link; it changes only when the owner saves a bot. */
+export const useDebtorsBot = (enabled = true) =>
+  useQuery({ queryKey: qk.telegram.debtorsBot, queryFn: telegramApi.debtorsBot, enabled, staleTime: 5 * 60_000 });
+
 export const useTeam = (enabled = true) =>
   useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });
 
@@ -308,9 +316,6 @@ export const useRegistrations = (params: ListParams = {}) =>
 
 export const useAdminOrganizations = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.admin.organizations(params), queryFn: () => adminApi.organizations(params), ...listOptions });
-
-export const useTelegramSettings = () =>
-  useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegram });
 
 // ── Mutations ───────────────────────────────────────────────────────────────
 

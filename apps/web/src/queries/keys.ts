@@ -116,6 +116,9 @@ export const qk = {
     list: (filters: Record<string, unknown>) => ['activity', 'list', filters] as const,
   },
   settings: ['settings'] as const,
+  telegram: {
+    debtorsBot: ['telegram', 'debtorsBot'] as const,
+  },
   search: (term: string) => ['search', term] as const,
   notifications: {
     all: ['notifications'] as const,
@@ -210,6 +213,9 @@ export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.al
 
 /** Anything that changes a lead refreshes the whole CRM, plus the bell. */
 export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
+
+/** A bot saved in the admin panel also changes the link on every group form. */
+export const TELEGRAM_KEYS = [qk.admin.telegram, qk.telegram.debtorsBot];
 
 /**
  * A schedule or a lesson moves more than its own calendar: group cards show the

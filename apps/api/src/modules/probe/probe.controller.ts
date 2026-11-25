@@ -12,6 +12,7 @@ import { DataSource } from 'typeorm';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { Student } from '../../database/entities';
+import { DebtorsTelegramSweep } from '../debtors/debtors-telegram.sweep';
 
 /**
  * Temporary scaffolding that proves the tenant machinery works end to end,
@@ -27,7 +28,14 @@ export class ProbeController {
     private readonly repos: TenantRepositoryFactory,
     private readonly tenant: TenantContext,
     @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly debtorLists: DebtorsTelegramSweep,
   ) {}
+
+  /** The morning debtor lists, now rather than at 10:00. Development only. */
+  @Post('debtors-telegram')
+  debtorsTelegram() {
+    return this.debtorLists.run({ anyTime: true });
+  }
 
   /** Which organization the request is bound to, and how it got there. */
   @Get('context')
