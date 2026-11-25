@@ -68,6 +68,23 @@ export const ru: Dictionary = {
     themeToDark: 'Включить тёмную тему',
     themeToLight: 'Включить светлую тему',
   },
+  feedback: {
+    done: {
+      saved: 'Сохранено',
+      added: 'Добавлено',
+      deleted: 'Удалено',
+      paid: 'Оплата принята',
+      passwordReset: 'Новый пароль создан',
+      approved: 'Одобрено',
+      rejected: 'Отклонено',
+    },
+    confirm: 'Подтвердить',
+    remove: 'Убрать',
+    disable: 'Отключить',
+    copy: 'Копировать',
+    copied: 'Скопировано',
+    copyHint: 'Браузер не разрешил копирование. Выделите текст и скопируйте его.',
+  },
 
   status: {
     active: 'Активный',

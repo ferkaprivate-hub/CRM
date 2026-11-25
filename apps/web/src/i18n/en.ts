@@ -77,6 +77,23 @@ export const en = {
     themeToDark: 'Switch to dark mode',
     themeToLight: 'Switch to light mode',
   },
+  feedback: {
+    done: {
+      saved: 'Saved',
+      added: 'Added',
+      deleted: 'Deleted',
+      paid: 'Payment recorded',
+      passwordReset: 'New password created',
+      approved: 'Approved',
+      rejected: 'Rejected',
+    },
+    confirm: 'Confirm',
+    remove: 'Remove',
+    disable: 'Disable',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyHint: 'The browser did not allow copying. Select the text and copy it.',
+  },
 
   /** Stored status codes, shown on badges and in filters. */
   status: {

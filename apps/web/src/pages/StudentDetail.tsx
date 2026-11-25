@@ -26,6 +26,7 @@ import {
 import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/components/StudentTasks';
 import { StudentContractButton, StudentContractList } from '@/components/StudentContracts';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 interface StudentDetailProps {
   studentId: string;
@@ -146,7 +147,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   };
 
   const handleWithdraw = async (enrollment: Enrollment) => {
-    if (!confirm(t.studentDetail.confirmWithdraw)) return;
+    if (!(await ask({ message: t.studentDetail.confirmWithdraw, action: 'remove' }))) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     void refresh();
   };

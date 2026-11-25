@@ -9,6 +9,7 @@ import { RoomFormModal } from '@/components/RoomFormModal';
 import { shortDay } from '@/lib/sessions';
 import { Badge, Button, EmptyState, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { ask, notify } from '@/lib/feedback';
 
 const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 
@@ -82,12 +83,12 @@ export function RoomsSettings() {
   };
 
   const remove = async (room: RoomDto) => {
-    if (!window.confirm(t.cameras.confirmDelete)) return;
+    if (!(await ask({ message: t.cameras.confirmDelete, action: 'delete' }))) return;
     try {
       await roomsApi.remove(room.id);
       await refresh();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.cameras.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.cameras.saveFailed);
     }
   };
 

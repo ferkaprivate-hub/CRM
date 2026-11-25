@@ -16,6 +16,7 @@ import { SchoolLessonTypes } from '@/pages/school/SchoolLessonTypes';
 import { RoomsSettings } from '@/pages/RoomsSettings';
 import { BillingTypeSettings } from '@/components/BillingTypeSettings';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 /** Office names are flattened onto student and group rows. */
 const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
@@ -121,7 +122,7 @@ export function Settings() {
   };
 
   const handleOfficeDelete = async (o: Office) => {
-    if (!confirm(t.settings.confirmDeleteOffice(o.name))) return;
+    if (!(await ask({ message: t.settings.confirmDeleteOffice(o.name), action: 'delete' }))) return;
     await officesApi.remove(o.id);
     await refreshOffices();
   };
@@ -220,7 +221,7 @@ export function Settings() {
   };
 
   const handleDiscountDelete = async (d: Discount) => {
-    if (!confirm(t.settings.confirmDeleteDiscount(d.name))) return;
+    if (!(await ask({ message: t.settings.confirmDeleteDiscount(d.name), action: 'delete' }))) return;
     await discountsApi.remove(d.id);
     await refreshDiscounts();
   };

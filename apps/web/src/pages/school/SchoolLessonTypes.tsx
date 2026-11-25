@@ -9,6 +9,7 @@ import { lessonTypeLabel } from '@/lib/school';
 import { useLessonTypes } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { ask, notify } from '@/lib/feedback';
 
 /**
  * The kinds of lesson this school runs.
@@ -56,12 +57,12 @@ export function SchoolLessonTypes() {
   };
 
   const remove = async (type: LessonTypeDto) => {
-    if (!window.confirm(t.school.lessonTypeSettings.confirmDelete(lessonTypeLabel(t, refOf(type))))) return;
+    if (!(await ask({ message: t.school.lessonTypeSettings.confirmDelete(lessonTypeLabel(t, refOf(type))), action: 'delete' }))) return;
     try {
       await schoolApi.removeLessonType(type.id);
       await refresh();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.school.lessonTypeSettings.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.lessonTypeSettings.saveFailed);
     }
   };
 

@@ -71,6 +71,23 @@ export const uz: Dictionary = {
     themeToDark: 'Tungi rejimga o‘tish',
     themeToLight: 'Kunduzgi rejimga o‘tish',
   },
+  feedback: {
+    done: {
+      saved: 'Saqlandi',
+      added: 'Qo‘shildi',
+      deleted: 'O‘chirildi',
+      paid: 'To‘lov qabul qilindi',
+      passwordReset: 'Yangi parol yaratildi',
+      approved: 'Tasdiqlandi',
+      rejected: 'Rad etildi',
+    },
+    confirm: 'Tasdiqlash',
+    remove: 'Olib tashlash',
+    disable: 'O‘chirib qo‘yish',
+    copy: 'Nusxa olish',
+    copied: 'Nusxa olindi',
+    copyHint: 'Brauzer nusxa olishga ruxsat bermadi. Matnni belgilab, nusxa oling.',
+  },
 
   status: {
     active: 'Faol',

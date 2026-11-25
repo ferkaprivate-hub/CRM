@@ -19,6 +19,7 @@ import {
 import { useCourses, useRefresh, useTeachers } from '@/queries/hooks';
 import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 /**
  * The weekly timetable of one class.
@@ -159,7 +160,7 @@ export function SchoolSchedule() {
   };
 
   const removeLesson = async () => {
-    if (!modal?.lesson || !confirm(t.school.schedule.confirmDelete)) return;
+    if (!modal?.lesson || !(await ask({ message: t.school.schedule.confirmDelete, action: 'delete' }))) return;
     await schoolApi.removeLesson(modal.lesson.id);
     setModal(null);
     await refresh();

@@ -9,6 +9,7 @@ import { weekdayLabel } from '@/lib/school';
 import { useSchoolSettings, useTimeSlots } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
+import { ask, notify } from '@/lib/feedback';
 
 /**
  * Lesson times and working days (Settings → Lesson times).
@@ -43,12 +44,12 @@ export function SchoolTimetableSettings() {
   };
 
   const removeSlot = async (id: string) => {
-    if (!confirm(t.school.timetableSetup.confirmDelete)) return;
+    if (!(await ask({ message: t.school.timetableSetup.confirmDelete, action: 'delete' }))) return;
     try {
       await schoolApi.removeSlot(id);
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.timetableSetup.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.timetableSetup.saveFailed);
     }
   };
 
@@ -60,7 +61,7 @@ export function SchoolTimetableSettings() {
       await schoolApi.updateSettings({ workingDays: next });
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.timetableSetup.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.timetableSetup.saveFailed);
     }
   };
 

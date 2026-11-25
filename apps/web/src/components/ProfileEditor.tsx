@@ -5,6 +5,7 @@ import { Modal, Button, Input } from '@/components/ui';
 import { authApi } from '@/api/auth';
 import { filesApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
+import { notify } from '@/lib/feedback';
 import { useI18n } from '@/i18n';
 
 export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -54,7 +55,8 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
     setProfileMsg(null);
     try {
       await authApi.updateMe({ fullName, avatarUrl: avatarUrl || null });
-      setProfileMsg({ type: 'ok', text: t.profile.saved });
+      // Not announced by the API client: the same call switches language and theme.
+      notify.success(t.profile.saved);
       await refresh();
     } catch (err) {
       setProfileMsg({
@@ -81,10 +83,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
       // The current password is required now. Without it, an unattended session
       // was enough to take an account over permanently.
       await authApi.changePassword(currentPassword, newPassword);
-      setPasswordMsg({
-        type: 'ok',
-        text: t.profile.changed,
-      });
+      notify.success(t.profile.changed);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');

@@ -12,6 +12,7 @@ import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
 import { useAuth } from '@/lib/auth';
 import { currentDate } from '@edu/core';
+import { ask } from '@/lib/feedback';
 
 const emptyForm: StudentInsert = {
   firstName: '',
@@ -183,7 +184,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   };
 
   const handleDelete = async (s: Student) => {
-    if (!confirm(t.students.confirmDelete)) return;
+    if (!(await ask({ message: t.students.confirmDelete, action: 'delete' }))) return;
     await studentsApi.remove(s.id);
     await refresh();
   };

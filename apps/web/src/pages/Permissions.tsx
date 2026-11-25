@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { useRefresh, useRolePeople, useRoles } from '@/queries/hooks';
 import { ROLE_KEYS } from '@/queries/keys';
 import { useI18n } from '@/i18n';
+import { notify } from '@/lib/feedback';
 
 type Tab = 'roles' | 'people';
 
@@ -89,7 +90,7 @@ function People() {
       await rolesApi.assign(userId, roleId);
       await refresh();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.permissions.failed);
+      notify.error(err instanceof ApiError ? err.message : t.permissions.failed);
     } finally {
       setSaving(null);
     }

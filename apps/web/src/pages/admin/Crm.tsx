@@ -25,6 +25,7 @@ import { useAuth } from '@/lib/auth';
 import { labelOf } from '@/i18n/text';
 import { LANGUAGE_OPTIONS } from '@/i18n/language';
 import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
+import { ask, notify, showCopy } from '@/lib/feedback';
 
 type Sub = 'leads' | 'statuses' | 'campaigns';
 
@@ -51,7 +52,7 @@ function StatusPill({ color, name }: { color: LeadStatusColor; name: string }) {
 }
 
 function fail(err: unknown, fallback: string) {
-  window.alert(err instanceof ApiError ? err.message : fallback);
+  notify.error(err instanceof ApiError ? err.message : fallback);
 }
 
 /**
@@ -306,7 +307,7 @@ function LeadModal({ id, onClose }: { id: string | null; onClose: () => void }) 
   };
 
   const remove = async () => {
-    if (!id || !lead || !window.confirm(t.crm.detail.confirmDelete(lead.name))) return;
+    if (!id || !lead || !(await ask({ message: t.crm.detail.confirmDelete(lead.name), action: 'delete' }))) return;
     try {
       await crmApi.removeLead(id);
       await refresh();
@@ -537,7 +538,7 @@ function StatusesView() {
   };
 
   const remove = async (s: LeadStatusDto) => {
-    if (!window.confirm(t.crm.statuses.confirmDelete(s.name))) return;
+    if (!(await ask({ message: t.crm.statuses.confirmDelete(s.name), action: 'delete' }))) return;
     try {
       await crmApi.removeStatus(s.id);
       await refresh();
@@ -725,12 +726,12 @@ function CampaignsView() {
       setCopied(key);
       window.setTimeout(() => setCopied((c) => (c === key ? null : c)), 2000);
     } catch {
-      window.prompt(t.crm.campaigns.copy, text);
+      showCopy({ title: t.crm.campaigns.copy, text: text });
     }
   };
 
   const remove = async (c: LeadCampaignDto) => {
-    if (!window.confirm(t.crm.campaigns.confirmDelete(c.name))) return;
+    if (!(await ask({ message: t.crm.campaigns.confirmDelete(c.name), action: 'delete' }))) return;
     try {
       await crmApi.removeCampaign(c.id);
       await refresh();

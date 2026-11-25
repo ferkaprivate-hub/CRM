@@ -11,6 +11,7 @@ import { useCan } from '@/lib/permissions';
 import { useRoleName } from '@/lib/roleName';
 import { useAuth } from '@/lib/auth';
 import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
+import { ask, notify } from '@/lib/feedback';
 
 const STAFF_KEYS = [qk.staff.all];
 
@@ -113,17 +114,17 @@ export function Staff() {
 
   /** A new random password; the old one stops working and their sessions end. */
   const changePassword = async (s: Profile) => {
-    if (!confirm(t.credentials.confirmChange(s.fullName))) return;
+    if (!(await ask({ message: t.credentials.confirmChange(s.fullName), action: 'confirm' }))) return;
     try {
       const result = await staffApi.resetPassword(s.id);
       setCredentials({ name: s.fullName, phone: s.phone, password: result.tempPassword });
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.credentials.changeFailed);
+      notify.error(err instanceof ApiError ? err.message : t.credentials.changeFailed);
     }
   };
 
   const handleDelete = async (s: Profile) => {
-    if (!confirm(t.staff.confirmDelete(s.fullName))) return;
+    if (!(await ask({ message: t.staff.confirmDelete(s.fullName), action: 'delete' }))) return;
     // Disables rather than deletes: a hard delete would cascade through
     // action_logs and erase the audit trail of everything they did.
     await staffApi.remove(s.id);

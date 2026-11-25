@@ -43,7 +43,7 @@ import type {
   TelegramTestResultDto,
   UpdateTelegramBotDto,
 } from '@edu/contracts';
-import { http, qs } from './http';
+import { announce, http, qs } from './http';
 
 /**
  * One thin function per endpoint.
@@ -83,9 +83,9 @@ function crud<T>(resource: string) {
   return {
     list: (params: ListParams = {}) => http.get<Paginated<T>>(`/${resource}${qs(params)}`),
     get: (id: string) => http.get<T>(`/${resource}/${id}`),
-    create: (body: unknown) => http.post<T>(`/${resource}`, body),
-    update: (id: string, body: unknown) => http.patch<T>(`/${resource}/${id}`, body),
-    remove: (id: string) => http.delete<T>(`/${resource}/${id}`),
+    create: announce('added', (body: unknown) => http.post<T>(`/${resource}`, body)),
+    update: announce('saved', (id: string, body: unknown) => http.patch<T>(`/${resource}/${id}`, body)),
+    remove: announce('deleted', (id: string) => http.delete<T>(`/${resource}/${id}`)),
   };
 }
 
@@ -125,9 +125,9 @@ export const camerasApi = {
  */
 export const tasksApi = {
   list: (params: ListParams = {}) => http.get<TaskDto[]>(`/tasks${qs(params)}`),
-  create: (body: unknown) => http.post<TaskDto>('/tasks', body),
-  update: (id: string, body: unknown) => http.patch<TaskDto>(`/tasks/${id}`, body),
-  remove: (id: string) => http.delete<TaskDto>(`/tasks/${id}`),
+  create: announce('added', (body: unknown) => http.post<TaskDto>('/tasks', body)),
+  update: announce('saved', (id: string, body: unknown) => http.patch<TaskDto>(`/tasks/${id}`, body)),
+  remove: announce('deleted', (id: string) => http.delete<TaskDto>(`/tasks/${id}`)),
 };
 
 /**
@@ -136,81 +136,81 @@ export const tasksApi = {
  */
 export const crmApi = {
   statuses: () => http.get<LeadStatusDto[]>('/crm/statuses'),
-  createStatus: (body: unknown) => http.post<LeadStatusDto>('/crm/statuses', body),
-  updateStatus: (id: string, body: unknown) => http.patch<LeadStatusDto>(`/crm/statuses/${id}`, body),
-  removeStatus: (id: string) => http.delete<void>(`/crm/statuses/${id}`),
-  reorderStatuses: (ids: string[]) => http.put<LeadStatusDto[]>('/crm/statuses/order', { ids }),
+  createStatus: announce('added', (body: unknown) => http.post<LeadStatusDto>('/crm/statuses', body)),
+  updateStatus: announce('saved', (id: string, body: unknown) => http.patch<LeadStatusDto>(`/crm/statuses/${id}`, body)),
+  removeStatus: announce('deleted', (id: string) => http.delete<void>(`/crm/statuses/${id}`)),
+  reorderStatuses: announce('saved', (ids: string[]) => http.put<LeadStatusDto[]>('/crm/statuses/order', { ids })),
 
   campaigns: () => http.get<LeadCampaignDto[]>('/crm/campaigns'),
-  createCampaign: (body: unknown) => http.post<LeadCampaignDto>('/crm/campaigns', body),
-  updateCampaign: (id: string, body: unknown) => http.patch<LeadCampaignDto>(`/crm/campaigns/${id}`, body),
-  removeCampaign: (id: string) => http.delete<void>(`/crm/campaigns/${id}`),
+  createCampaign: announce('added', (body: unknown) => http.post<LeadCampaignDto>('/crm/campaigns', body)),
+  updateCampaign: announce('saved', (id: string, body: unknown) => http.patch<LeadCampaignDto>(`/crm/campaigns/${id}`, body)),
+  removeCampaign: announce('deleted', (id: string) => http.delete<void>(`/crm/campaigns/${id}`)),
 
   leads: (params: ListParams = {}) => http.get<Paginated<LeadDto>>(`/crm/leads${qs(params)}`),
   lead: (id: string) => http.get<LeadDetailDto>(`/crm/leads/${id}`),
-  updateLead: (id: string, body: unknown) => http.patch<LeadDetailDto>(`/crm/leads/${id}`, body),
-  removeLead: (id: string) => http.delete<void>(`/crm/leads/${id}`),
-  comment: (id: string, body: string) => http.post<LeadCommentDto>(`/crm/leads/${id}/comments`, { body }),
+  updateLead: announce('saved', (id: string, body: unknown) => http.patch<LeadDetailDto>(`/crm/leads/${id}`, body)),
+  removeLead: announce('deleted', (id: string) => http.delete<void>(`/crm/leads/${id}`)),
+  comment: announce('added', (id: string, body: string) => http.post<LeadCommentDto>(`/crm/leads/${id}/comments`, { body })),
   /** Owner only: the organization and its director, made from the lead. */
-  createOrganization: (id: string, body: CreateOrganizationFromLeadInput) =>
-    http.post<CreateOrganizationFromLeadResult>(`/crm/leads/${id}/organization`, body),
+  createOrganization: announce('added', (id: string, body: CreateOrganizationFromLeadInput) =>
+    http.post<CreateOrganizationFromLeadResult>(`/crm/leads/${id}/organization`, body)),
 
   team: () => http.get<AdminMemberDto[]>('/crm/team'),
-  addMember: (body: unknown) =>
-    http.post<{ member: AdminMemberDto; tempPassword: string }>('/crm/team', body),
-  setMemberStatus: (id: string, status: 'active' | 'disabled') =>
-    http.patch<AdminMemberDto>(`/crm/team/${id}/status`, { status }),
-  setMemberRole: (id: string, roleId: string) =>
-    http.patch<AdminMemberDto>(`/crm/team/${id}/role`, { roleId }),
-  resetMemberPassword: (id: string) =>
-    http.post<{ tempPassword: string }>(`/crm/team/${id}/reset-password`),
+  addMember: announce('added', (body: unknown) =>
+    http.post<{ member: AdminMemberDto; tempPassword: string }>('/crm/team', body)),
+  setMemberStatus: announce('saved', (id: string, status: 'active' | 'disabled') =>
+    http.patch<AdminMemberDto>(`/crm/team/${id}/status`, { status })),
+  setMemberRole: announce('saved', (id: string, roleId: string) =>
+    http.patch<AdminMemberDto>(`/crm/team/${id}/role`, { roleId })),
+  resetMemberPassword: announce('passwordReset', (id: string) =>
+    http.post<{ tempPassword: string }>(`/crm/team/${id}/reset-password`)),
 };
 
 /** Contract templates (the Contracts menu) and the contracts made for students. */
 export const contractsApi = {
   templates: () => http.get<ContractTemplateDto[]>('/contract-templates'),
   /** A ready-made contract: its file, title, and the class + subject (school) or subject (centre) it is for. */
-  upload: (file: File, fields: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) => {
+  upload: announce('added', (file: File, fields: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) => {
     const form = new FormData();
     form.append('file', file);
     for (const [key, value] of Object.entries(fields)) if (value) form.append(key, value);
     return http.upload<ContractTemplateDto>('/contract-templates', form);
-  },
-  update: (id: string, body: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) =>
-    http.patch<ContractTemplateDto>(`/contract-templates/${id}`, body),
+  }),
+  update: announce('saved', (id: string, body: { name?: string; classId?: string; subjectId?: string; subjectName?: string }) =>
+    http.patch<ContractTemplateDto>(`/contract-templates/${id}`, body)),
   options: (studentId: string) => http.get<ContractOptionDto[]>(`/students/${studentId}/contract-options`),
-  replaceFile: (id: string, file: File) => {
+  replaceFile: announce('saved', (id: string, file: File) => {
     const form = new FormData();
     form.append('file', file);
     return http.upload<ContractTemplateDto>(`/contract-templates/${id}/file`, form);
-  },
-  removeTemplate: (id: string) => http.delete<void>(`/contract-templates/${id}`),
+  }),
+  removeTemplate: announce('deleted', (id: string) => http.delete<void>(`/contract-templates/${id}`)),
   templateFile: (id: string) => http.download(`/contract-templates/${id}/file`),
   sample: () => http.download('/contract-templates/sample'),
 
   forStudent: (studentId: string) => http.get<StudentContractDto[]>(`/students/${studentId}/contracts`),
-  make: (studentId: string, templateId: string) =>
-    http.post<StudentContractDto>(`/students/${studentId}/contracts`, { templateId }),
+  make: announce('added', (studentId: string, templateId: string) =>
+    http.post<StudentContractDto>(`/students/${studentId}/contracts`, { templateId })),
   download: (id: string, format: 'pdf' | 'docx') => http.download(`/student-contracts/${id}/download?format=${format}`),
-  remove: (id: string) => http.delete<void>(`/student-contracts/${id}`),
+  remove: announce('deleted', (id: string) => http.delete<void>(`/student-contracts/${id}`)),
 };
 
 /** An organization's roles. Shaping them is the director's alone. */
 export const rolesApi = {
   list: () => http.get<RoleDto[]>('/roles'),
-  create: (body: unknown) => http.post<RoleDto>('/roles', body),
-  update: (id: string, body: unknown) => http.patch<RoleDto>(`/roles/${id}`, body),
-  remove: (id: string) => http.delete<void>(`/roles/${id}`),
+  create: announce('added', (body: unknown) => http.post<RoleDto>('/roles', body)),
+  update: announce('saved', (id: string, body: unknown) => http.patch<RoleDto>(`/roles/${id}`, body)),
+  remove: announce('deleted', (id: string) => http.delete<void>(`/roles/${id}`)),
   people: () => http.get<RoleMemberDto[]>('/roles/people'),
-  assign: (userId: string, roleId: string) => http.patch<RoleMemberDto[]>(`/roles/people/${userId}`, { roleId }),
+  assign: announce('saved', (userId: string, roleId: string) => http.patch<RoleMemberDto[]>(`/roles/people/${userId}`, { roleId })),
 };
 
 /** The platform team's roles. Shaping them is the owner's alone. */
 export const platformRolesApi = {
   list: () => http.get<RoleDto[]>('/platform-roles'),
-  create: (body: unknown) => http.post<RoleDto>('/platform-roles', body),
-  update: (id: string, body: unknown) => http.patch<RoleDto>(`/platform-roles/${id}`, body),
-  remove: (id: string) => http.delete<void>(`/platform-roles/${id}`),
+  create: announce('added', (body: unknown) => http.post<RoleDto>('/platform-roles', body)),
+  update: announce('saved', (id: string, body: unknown) => http.patch<RoleDto>(`/platform-roles/${id}`, body)),
+  remove: announce('deleted', (id: string) => http.delete<void>(`/platform-roles/${id}`)),
 };
 
 export const staffApi = {
@@ -219,23 +219,23 @@ export const staffApi = {
    * Creating a staff member returns the generated password ONCE. It is never
    * stored: the old schema kept it in plaintext in the database indefinitely.
    */
-  create: (body: unknown) =>
-    http.post<{ user: UserDto; tempPassword: string }>('/staff', body),
-  resetPassword: (id: string) =>
-    http.post<{ user: UserDto; tempPassword: string }>(`/staff/${id}/reset-password`),
+  create: announce('added', (body: unknown) =>
+    http.post<{ user: UserDto; tempPassword: string }>('/staff', body)),
+  resetPassword: announce('passwordReset', (id: string) =>
+    http.post<{ user: UserDto; tempPassword: string }>(`/staff/${id}/reset-password`)),
 };
 
 export const settingsApi = {
   get: () => http.get<SettingsDto>('/settings'),
-  update: (body: unknown) => http.patch<SettingsDto>('/settings', body),
+  update: announce('saved', (body: unknown) => http.patch<SettingsDto>('/settings', body)),
   /** A course centre: how many recorded months switching to `billingType` would rewrite. */
   billingPreview: (billingType: BillingType) =>
     http.get<BillingTypePreviewDto>(`/settings/billing-type/preview${qs({ billingType })}`),
   /** A course centre: switch every group to Oylik or Kunlik and work recorded months out again. */
-  setBillingType: (billingType: BillingType) =>
+  setBillingType: announce('saved', (billingType: BillingType) =>
     http.put<{ from: BillingType; billingType: BillingType; months: number; students: number }>('/settings/billing-type', {
       billingType,
-    }),
+    })),
 };
 
 /** The dashboard aggregate. */
@@ -269,7 +269,7 @@ export const financeApi = {
    * caller names the student, group and month; the server decides whether a row
    * exists and what the month is worth after discounts.
    */
-  record: (body: {
+  record: announce('paid', (body: {
     studentId: string;
     courseId: string;
     billingMonth: string;
@@ -277,10 +277,10 @@ export const financeApi = {
     paymentMethod?: string;
     paymentType?: 'monthly' | 'one_time';
     notes?: string;
-  }) => http.post<PaymentDto>('/payments/record', body),
+  }) => http.post<PaymentDto>('/payments/record', body)),
 
-  markPaid: (id: string, paymentMethod?: string) =>
-    http.post<PaymentDto>(`/payments/${id}/mark-paid`, { paymentMethod }),
+  markPaid: announce('paid', (id: string, paymentMethod?: string) =>
+    http.post<PaymentDto>(`/payments/${id}/mark-paid`, { paymentMethod })),
 
   timeline: (params: { studentId?: string; courseId?: string }) =>
     http.get<EnrollmentTimelineDto[]>(`/payments/timeline${qs(params)}`),
@@ -343,25 +343,25 @@ export const adminApi = {
     ),
   registrations: (params: ListParams = {}) =>
     http.get<Paginated<RegistrationRequestDto>>(`/admin/registrations${qs(params)}`),
-  approve: (id: string) =>
+  approve: announce('approved', (id: string) =>
     http.post<{
       organization: OrganizationDto;
       user: UserDto;
       tempPassword: string;
       sms: { status: 'sent' | 'skipped' | 'failed' };
-    }>(`/admin/registrations/${id}/approve`),
-  reject: (id: string, reason?: string) =>
-    http.post<RegistrationRequestDto>(`/admin/registrations/${id}/reject`, { reason }),
+    }>(`/admin/registrations/${id}/approve`)),
+  reject: announce('rejected', (id: string, reason?: string) =>
+    http.post<RegistrationRequestDto>(`/admin/registrations/${id}/reject`, { reason })),
   organizations: (params: ListParams = {}) =>
     http.get<Paginated<AdminOrganizationRow>>(`/admin/organizations${qs(params)}`),
-  updateOrganization: (id: string, body: unknown) =>
-    http.patch<OrganizationDto>(`/admin/organizations/${id}`, body),
-  uploadOrganizationLogo: (id: string, file: File) => {
+  updateOrganization: announce('saved', (id: string, body: unknown) =>
+    http.patch<OrganizationDto>(`/admin/organizations/${id}`, body)),
+  uploadOrganizationLogo: announce('saved', (id: string, file: File) => {
     const form = new FormData();
     form.append('file', file);
     return http.upload<OrganizationDto>(`/admin/organizations/${id}/logo`, form);
-  },
-  removeOrganizationLogo: (id: string) => http.delete<OrganizationDto>(`/admin/organizations/${id}/logo`),
+  }),
+  removeOrganizationLogo: announce('deleted', (id: string) => http.delete<OrganizationDto>(`/admin/organizations/${id}/logo`)),
   /** The owner's bot slots. Tokens are write-only and never come back. */
   telegramBots: () => http.get<TelegramBotsDto>('/integrations/telegram/bots'),
   saveTelegramBot: (job: TelegramJob, body: UpdateTelegramBotDto) =>

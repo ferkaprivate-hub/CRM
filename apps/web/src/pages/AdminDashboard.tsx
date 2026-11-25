@@ -28,6 +28,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { useCan } from '@/lib/permissions';
 import { BrandLogo, LogoImage } from '@/components/BrandLogo';
 import { orgLogoUrl } from '@/lib/logo';
+import { ask } from '@/lib/feedback';
 
 type AdminTab = 'overview' | 'requests' | 'organizations' | 'analytics' | 'livechat' | 'telegram' | 'crm' | 'team' | 'permissions';
 
@@ -383,8 +384,8 @@ function OrganizationCard({ org, canEditLogo, onChange }: {
     if (file) void save(() => adminApi.uploadOrganizationLogo(org.id, file));
   };
 
-  const remove = () => {
-    if (window.confirm(t.admin.logo.confirmRemove(org.name))) void save(() => adminApi.removeOrganizationLogo(org.id));
+  const remove = async () => {
+    if (await ask({ message: t.admin.logo.confirmRemove(org.name), action: 'remove' })) void save(() => adminApi.removeOrganizationLogo(org.id));
   };
 
   return (

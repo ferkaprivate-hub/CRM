@@ -22,6 +22,7 @@ import {
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
+import { ask, notify } from '@/lib/feedback';
 
 const YEAR = 'year';
 
@@ -146,7 +147,7 @@ export function SchoolGrades() {
   };
 
   const voidGrade = async () => {
-    if (!gradeModal?.grade || !confirm(t.school.grades.confirmVoid)) return;
+    if (!gradeModal?.grade || !(await ask({ message: t.school.grades.confirmVoid, action: 'delete' }))) return;
     await schoolApi.voidGrade(gradeModal.grade.id);
     setGradeModal(null);
     await refresh();
@@ -157,7 +158,7 @@ export function SchoolGrades() {
       await schoolApi.setFinal({ studentId, subjectId, classId, gradingPeriodId, value });
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.grades.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.grades.saveFailed);
     }
   };
 

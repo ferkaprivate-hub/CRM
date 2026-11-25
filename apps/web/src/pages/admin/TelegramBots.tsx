@@ -7,6 +7,7 @@ import { Button, Input, Spinner } from '@/components/ui';
 import { useRefresh, useTelegramBots } from '@/queries/hooks';
 import { TELEGRAM_KEYS } from '@/queries/keys';
 import { useI18n } from '@/i18n';
+import { notify } from '@/lib/feedback';
 
 /**
  * The platform's Telegram bots, one slot per job: live chat, leads and the
@@ -56,13 +57,9 @@ function SlotCard({ slot, time }: { slot: TelegramBotSlotDto; time: string }) {
         ...(hasChat ? { chatId: chatId.trim() || null } : {}),
       });
       setToken('');
-      setNote(
-        r.connected === null
-          ? { ok: true, text: tb.saved }
-          : r.connected.ok
-            ? { ok: true, text: tb.connected }
-            : { ok: false, text: tb.notConnected(r.connected.description ?? '') },
-      );
+      // Success is a popup; Telegram refusing to connect stays by the form.
+      if (r.connected && !r.connected.ok) setNote({ ok: false, text: tb.notConnected(r.connected.description ?? '') });
+      else notify.success(r.connected ? tb.connected : tb.saved);
       await refresh();
     } catch (err) {
       setNote({ ok: false, text: err instanceof ApiError ? err.message : tb.failed });
@@ -77,13 +74,10 @@ function SlotCard({ slot, time }: { slot: TelegramBotSlotDto; time: string }) {
     setNote(null);
     try {
       const r = await adminApi.testTelegramBot(slot.job);
-      setNote(
-        r.ok
-          ? { ok: true, text: slot.job === 'debtors' ? tb.testOk(r.description ?? '') : tb.testSent }
-          : { ok: false, text: tb.testFailed(r.description ?? '') },
-      );
+      if (r.ok) notify.success(slot.job === 'debtors' ? tb.testOk(r.description ?? '') : tb.testSent);
+      else notify.error(tb.testFailed(r.description ?? ''));
     } catch (err) {
-      setNote({ ok: false, text: err instanceof ApiError ? err.message : tb.testFailed('') });
+      notify.error(err instanceof ApiError ? err.message : tb.testFailed(''));
     } finally {
       setBusy(null);
     }

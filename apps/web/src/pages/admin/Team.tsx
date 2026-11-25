@@ -11,6 +11,7 @@ import { formatDateTime } from '@/lib/format';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
 import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
+import { ask, notify } from '@/lib/feedback';
 
 
 /**
@@ -34,20 +35,20 @@ export function TeamTab() {
       await work();
       await refresh();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.crm.team.failed);
+      notify.error(err instanceof ApiError ? err.message : t.crm.team.failed);
     }
   };
 
-  const toggle = (m: AdminMemberDto) => {
+  const toggle = async (m: AdminMemberDto) => {
     const disabling = m.status === 'active';
-    if (disabling && !window.confirm(t.crm.team.confirmDisable(m.fullName))) return;
+    if (disabling && !(await ask({ message: t.crm.team.confirmDisable(m.fullName), action: 'disable' }))) return;
     void guard(async () => {
       await crmApi.setMemberStatus(m.id, disabling ? 'disabled' : 'active');
     });
   };
 
-  const reset = (m: AdminMemberDto) => {
-    if (!window.confirm(t.crm.team.confirmReset(m.fullName))) return;
+  const reset = async (m: AdminMemberDto) => {
+    if (!(await ask({ message: t.crm.team.confirmReset(m.fullName), action: 'confirm' }))) return;
     void guard(async () => {
       const { tempPassword } = await crmApi.resetMemberPassword(m.id);
       setCredentials({ name: m.fullName, phone: m.phone, password: tempPassword });

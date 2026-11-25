@@ -11,6 +11,7 @@ import { schoolApi } from '@/api/school';
 import type { TeacherAccountResultDto } from '@edu/contracts';
 import { useCan } from '@/lib/permissions';
 import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
+import { ask, notify } from '@/lib/feedback';
 
 /** A teacher's name is flattened onto every group row, so both families move. */
 const TEACHER_KEYS = [qk.teachers.all, qk.courses.all];
@@ -46,7 +47,7 @@ export function Teachers() {
       }
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.teacherAccount.failed);
+      notify.error(err instanceof ApiError ? err.message : t.school.teacherAccount.failed);
     } finally {
       setBusyAccount(null);
     }
@@ -125,7 +126,7 @@ export function Teachers() {
   };
 
   const handleDelete = async (teacher: Teacher) => {
-    if (!confirm(t.teachers.confirmDelete)) return;
+    if (!(await ask({ message: t.teachers.confirmDelete, action: 'delete' }))) return;
     await teachersApi.remove(teacher.id);
     await refresh();
   };
@@ -262,8 +263,8 @@ export function Teachers() {
                               />
                               {can('teachers.accounts') && (
                                 <button
-                                  onClick={() => {
-                                  if (!confirm(t.credentials.confirmChange(`${teacher.firstName} ${teacher.lastName}`.trim()))) return;
+                                  onClick={async () => {
+                                  if (!(await ask({ message: t.credentials.confirmChange(`${teacher.firstName} ${teacher.lastName}`.trim()), action: 'confirm' }))) return;
                                   void runAccountAction(teacher.id, () => schoolApi.resetTeacherPassword(teacher.id));
                                 }}
                                   disabled={busyAccount === teacher.id}
@@ -274,9 +275,9 @@ export function Teachers() {
                               )}
                               {can('teachers.accounts') && (
                                 <button
-                                  onClick={() => {
+                                  onClick={async () => {
                                     const next = teacher.loginStatus === 'active' ? 'disabled' : 'active';
-                                    if (next === 'disabled' && !confirm(t.school.teacherAccount.confirmDisable)) return;
+                                    if (next === 'disabled' && !(await ask({ message: t.school.teacherAccount.confirmDisable, action: 'disable' }))) return;
                                     void runAccountAction(teacher.id, () => schoolApi.setTeacherLoginStatus(teacher.id, next));
                                   }}
                                   disabled={busyAccount === teacher.id}

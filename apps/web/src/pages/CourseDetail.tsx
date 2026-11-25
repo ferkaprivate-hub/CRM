@@ -21,6 +21,7 @@ import type { Course, Enrollment, Student, Payment, ActionLog, Discount, Student
 import { useI18n } from '@/i18n';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 interface CourseDetailProps {
   courseId: string;
@@ -145,7 +146,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   };
 
   const handleRemove = async (enrollment: Enrollment) => {
-    if (!confirm(t.groupDetail.confirmRemove)) return;
+    if (!(await ask({ message: t.groupDetail.confirmRemove, action: 'remove' }))) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     void refresh();
   };
@@ -206,7 +207,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   };
 
   const handleRemoveDiscount = async (sd: StudentDiscount) => {
-    if (!confirm(t.groupDetail.confirmRemoveDiscount)) return;
+    if (!(await ask({ message: t.groupDetail.confirmRemoveDiscount, action: 'remove' }))) return;
     await studentDiscountsApi.remove(sd.id);
     void refresh();
   };

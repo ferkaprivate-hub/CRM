@@ -238,6 +238,17 @@ fresh on each message — organization, its type, name, role (and position), pho
 — never from what the browser claims. It is sent as HTML with the text escaped:
 Markdown made Telegram reject any message containing an unmatched `_` or `*`.
 
+**No browser `alert`, `confirm` or `prompt` anywhere** (the owner's decision). `lib/feedback`
+is a tiny store drawn by `FeedbackHost` at the root: `ask({ message, action })` is the
+confirmation card (red button for `delete`/`remove`/`disable`, focus on Cancel),
+`notify.error(text)` a red popup, and successes are popups top right. Those come from
+the API clients, not the screens: each save, add and delete is wrapped in
+`announce('saved' | 'added' | 'deleted' | …)` in `api/*.ts`, so a new endpoint gets its
+popup by being wrapped there, and previews, checks and sign-in stay silent by not
+being. A success arriving within a moment of another replaces it, so a step that makes
+three calls shows one popup. Errors in a form being filled in stay in the form; a
+server refusal nothing caught shows as a red popup (`unhandledrejection`).
+
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.

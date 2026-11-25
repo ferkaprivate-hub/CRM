@@ -17,6 +17,7 @@ import { useRefresh, useTeachers } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { lessonTypeLabel } from '@/lib/school';
 import { useCan } from '@/lib/permissions';
+import { ask, notify } from '@/lib/feedback';
 
 const GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
 
@@ -142,7 +143,7 @@ export function SchoolCurriculum() {
   };
 
   const toggleArchived = async (item: CurriculumItemDto) => {
-    if (!item.archived && !confirm(t.school.curriculum.confirmArchive(item.subjectName))) return;
+    if (!item.archived && !(await ask({ message: t.school.curriculum.confirmArchive(item.subjectName), action: 'confirm' }))) return;
     await schoolApi.updateCurriculum(item.id, { archived: !item.archived });
     await refresh();
   };
@@ -159,7 +160,7 @@ export function SchoolCurriculum() {
       });
       setCopyOpen(false);
       await refresh();
-      alert(t.school.curriculum.copyResult(result.created, result.skipped));
+      notify.success(t.school.curriculum.copyResult(result.created, result.skipped));
     } catch (err) {
       setCopyError(err instanceof ApiError ? err.message : t.school.curriculum.copyFailed);
     } finally {

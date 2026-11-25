@@ -10,6 +10,7 @@ import { formatDateTime } from '@/lib/format';
 import { useContractOptions, useRefresh, useStudentContracts } from '@/queries/hooks';
 import { CONTRACT_KEYS } from '@/queries/keys';
 import { useI18n } from '@/i18n';
+import { ask, notify } from '@/lib/feedback';
 
 interface StudentInfo {
   studentId: string;
@@ -23,7 +24,7 @@ async function download(contract: StudentContractDto, format: 'pdf' | 'docx', fa
   try {
     saveFile(await contractsApi.download(contract.id, format), `${contract.templateName}.${format}`);
   } catch (err) {
-    window.alert(err instanceof ApiError ? err.message : failed);
+    notify.error(err instanceof ApiError ? err.message : failed);
   }
 }
 
@@ -208,12 +209,12 @@ export function StudentContractList({ studentId }: { studentId: string }) {
   const { data: contracts, isLoading } = useStudentContracts(studentId);
 
   const remove = async (c: StudentContractDto) => {
-    if (!window.confirm(t.studentContracts.confirmDelete(c.templateName))) return;
+    if (!(await ask({ message: t.studentContracts.confirmDelete(c.templateName), action: 'delete' }))) return;
     try {
       await contractsApi.remove(c.id);
       await refresh();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.studentContracts.failed);
+      notify.error(err instanceof ApiError ? err.message : t.studentContracts.failed);
     }
   };
 

@@ -15,6 +15,7 @@ import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 const emptyForm: CourseInsert = {
   name: '',
@@ -176,7 +177,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   };
 
   const handleDelete = async (c: Course) => {
-    if (!confirm(t.groups.confirmDelete)) return;
+    if (!(await ask({ message: t.groups.confirmDelete, action: 'delete' }))) return;
     await coursesApi.remove(c.id);
     void refresh();
   };

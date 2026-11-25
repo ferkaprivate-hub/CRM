@@ -13,6 +13,7 @@ import { useRefresh, useRooms, useTeachers } from '@/queries/hooks';
 import { SCHEDULE_KEYS } from '@/queries/keys';
 import { useCalendar, useSchedules } from '@/queries/schedules';
 import { ChangeScheduleForm, MoveLessonForm, ScheduleForm } from './ScheduleForms';
+import { ask } from '@/lib/feedback';
 
 export type ManagerIntent = { kind: 'list' } | { kind: 'add' } | { kind: 'move'; lesson: CalendarLessonDto };
 
@@ -113,7 +114,7 @@ function ScheduleDetail({
 
   const lessons = (data?.lessons ?? []).filter((lesson) => lesson.scheduleId === schedule.id);
   const remove = async () => {
-    if (!confirm(t.schedules.confirmDelete)) return;
+    if (!(await ask({ message: t.schedules.confirmDelete, action: 'delete' }))) return;
     try {
       await schedulesApi.remove(course.id, schedule.id);
       await refresh();

@@ -10,6 +10,7 @@ import type { Payment, PaymentStatus, PaymentType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 const emptyForm = {
   studentId: '',
@@ -142,7 +143,7 @@ export function Payments() {
   };
 
   const handleDelete = async (p: Payment) => {
-    if (!confirm(t.payments.confirmDelete)) return;
+    if (!(await ask({ message: t.payments.confirmDelete, action: 'delete' }))) return;
     await paymentsApi.remove(p.id);
     await refresh();
   };
