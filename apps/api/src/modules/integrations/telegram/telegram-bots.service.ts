@@ -14,6 +14,13 @@ import { type InlineKeyboard, type TelegramConfig, TelegramService, WEBHOOK_PATH
 /** When the debtors bot posts each group's list, in the organization's time zone. */
 export const DEBTORS_TIME = '10:00';
 
+/**
+ * The debtors bot the owner named, @eduwayerpbot. A group form links to it even
+ * before its token is saved on a server, so the button is always there; a bot
+ * saved in the slot takes its place.
+ */
+export const DEFAULT_DEBTORS_BOT = 'eduwayerpbot';
+
 const TOKEN_FIELD = { support: 'botToken', leads: 'leadsBotToken', debtors: 'debtorsBotToken' } as const;
 const NAME_FIELD = {
   support: 'supportBotUsername',

@@ -8,7 +8,7 @@ import { Public } from '../../../common/decorators/public.decorator';
 import { AnyUser } from '../../../common/decorators/access.decorator';
 import { PlatformAdminGuard } from '../../../common/guards/platform-admin.guard';
 import { ChatService } from '../../chat/chat.service';
-import { DEBTORS_TIME, TelegramBotsService, type TelegramUpdate } from './telegram-bots.service';
+import { DEBTORS_TIME, DEFAULT_DEBTORS_BOT, TelegramBotsService, type TelegramUpdate } from './telegram-bots.service';
 import { TelegramService } from './telegram.service';
 
 class UpdateTelegramBotBody {
@@ -134,6 +134,7 @@ export class TelegramController {
   @Get('debtors-bot')
   async debtorsBot(): Promise<DebtorsBotDto> {
     const config = await this.telegram.config();
-    return { username: config.debtorsBotToken ? config.debtorsBotUsername : null, time: DEBTORS_TIME };
+    const saved = config.debtorsBotToken ? config.debtorsBotUsername : null;
+    return { username: saved ?? DEFAULT_DEBTORS_BOT, time: DEBTORS_TIME };
   }
 }

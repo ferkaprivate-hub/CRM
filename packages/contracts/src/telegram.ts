@@ -62,8 +62,8 @@ export interface TelegramTestResultDto {
 
 /** What a group form needs to point people at the debtors bot. */
 export interface DebtorsBotDto {
-  /** Null while the owner has not set the debtors bot. */
-  username: string | null;
+  /** The saved debtors bot's @name, or @eduwayerpbot until one is saved. */
+  username: string;
   /** When the lists go out each day, in the organization's time zone. */
   time: string;
 }

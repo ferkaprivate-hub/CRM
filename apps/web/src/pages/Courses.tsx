@@ -277,14 +277,14 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
               onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
             />
             <p className="mt-1 text-xs text-slate-500">{t.groups.telegramChatIdHint(debtorsBot?.time ?? '10:00')}</p>
-            {debtorsBot?.username && (
+            {debtorsBot && (
               <a
                 href={`https://t.me/${debtorsBot.username}`}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-sky-600 hover:text-sky-700 hover:underline"
+                className="mt-2 inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-sky-700"
               >
-                <Send size={14} /> {t.groups.startBot} — @{debtorsBot.username}
+                <Send size={15} /> {t.groups.startBot} — @{debtorsBot.username}
               </a>
             )}
           </div>

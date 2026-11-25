@@ -787,7 +787,9 @@ Telegram.
 **The debtors bot.** Anything said to it privately gets three language buttons;
 a press gets the setup steps in that language (`telegramBot.instructions`): add the
 bot to the group's Telegram chat and type that chat's id into *Telegram guruh ID*
-on the group form, where a blue *Botni ishga tushirish* link opens the bot. In
+on the group form, where a blue *Botni ishga tushirish* button opens the bot —
+@eduwayerpbot (`DEFAULT_DEBTORS_BOT`) until a debtors bot is saved, so it is always
+there. In
 groups it says nothing. **Every day at `DEBTORS_TIME` (10:00, `APP_TIMEZONE`)**
 `DebtorsTelegramSweep` posts each centre group's `GET /debtors/warnings` list to its
 chat: "Qarzdorlar / Должники", the group, then *name — month(s) in one word — sum
