@@ -797,7 +797,8 @@ Telegram.
 
 **The debtors bot.** Anything said to it privately gets three language buttons;
 a press gets the setup steps in that language (`telegramBot.instructions`): add the
-bot to the group's Telegram chat and type that chat's id into *Telegram guruh ID*
+bot to the group's Telegram chat and type that chat's id — found with @userinfobot
+(start it, choose groups, pick the group; the owner's choice) — into *Telegram guruh ID*
 on the group form, where a blue *Botni ishga tushirish* button opens the bot —
 @eduwayerpbot (`DEFAULT_DEBTORS_BOT`) until a debtors bot is saved, so it is always
 there. In

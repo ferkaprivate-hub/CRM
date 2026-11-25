@@ -969,21 +969,21 @@ export const MESSAGES = {
       'To connect a group:\n' +
       '1. Add me to that Telegram group.\n' +
       '2. In EduWay, open the group’s edit window and enter this Telegram group’s ID in the “Telegram group ID” field.\n\n' +
-      'To find the ID, open the group at web.telegram.org/a: it is in the address bar after the # sign, for example -1001234567890.',
+      'To find the ID, open @userinfobot in Telegram and start it. Among its buttons choose groups, then pick your group from the list: the bot sends you its ID, for example -1001234567890. Enter it with the minus sign.',
     uz:
       'Assalomu alaykum! Men EduWay qarzdorlar botiman.\n\n' +
       'Har kuni soat {time} da guruhingizning Telegram guruhiga to‘lov muddati o‘tgan o‘quvchilar ro‘yxatini yuboraman.\n\n' +
       'Guruhni ulash uchun:\n' +
       '1. Meni o‘sha Telegram guruhga qo‘shing.\n' +
       '2. EduWay’da guruhni tahrirlash oynasini oching va «Telegram guruh ID» maydoniga shu Telegram guruhning ID raqamini kiriting.\n\n' +
-      'ID raqamni bilish uchun guruhni web.telegram.org/a saytida oching: u manzil satrida # belgisidan keyin turadi, masalan -1001234567890.',
+      'ID raqamni bilish uchun Telegram’da @userinfobot ni oching va ishga tushiring. Uning tugmalaridan guruhlarni tanlang, so‘ng ro‘yxatdan kerakli guruhni tanlang: bot o‘sha guruhning ID raqamini yuboradi, masalan -1001234567890. Uni minus belgisi bilan birga kiriting.',
     ru:
       'Здравствуйте! Я бот должников EduWay.\n\n' +
       'Каждый день в {time} я отправляю в Telegram-чат вашей группы список учеников, у которых прошёл срок оплаты.\n\n' +
       'Чтобы подключить группу:\n' +
       '1. Добавьте меня в этот Telegram-чат.\n' +
       '2. В EduWay откройте окно редактирования группы и введите ID этого чата в поле «ID группы Telegram».\n\n' +
-      'Чтобы узнать ID, откройте чат на web.telegram.org/a: он стоит в адресной строке после знака #, например -1001234567890.',
+      'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.',
   },
   'group.startDateRequired': {
     en: 'Enter the date the group starts.',
