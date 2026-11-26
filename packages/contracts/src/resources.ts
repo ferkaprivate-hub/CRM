@@ -335,6 +335,8 @@ export interface EnrollmentDto {
   id: string;
   studentId: string;
   studentName: string;
+  /** The student's own number, else the guardian's; for the group's roster. */
+  studentPhone: string | null;
   courseId: string;
   courseName: string;
   enrollmentDate: DateOnly;
@@ -511,6 +513,8 @@ export interface RegistrationRequestDto {
   smsStatus: string | null;
   reviewedAt: Timestamp | null;
   createdAt: Timestamp;
+  /** A pending request whose phone already belongs to an account; approving it will be refused. */
+  phoneHasAccount: boolean;
 }
 
 export interface CreateRegistrationRequestDto {

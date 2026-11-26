@@ -11,7 +11,8 @@ import type { Student, StudentInsert, StudentStatus, Gender } from '@/types/data
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
 import { useAuth } from '@/lib/auth';
-import { currentDate } from '@edu/core';
+import { currentDate, formatContactPhone } from '@edu/core';
+import { GroupFullNote } from '@/components/GroupFullNote';
 import { ask } from '@/lib/feedback';
 
 const emptyForm: StudentInsert = {
@@ -246,7 +247,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
         <select
           value={officeFilter}
           onChange={(e) => setOfficeFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          className="max-w-[16rem] truncate rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (
@@ -296,7 +297,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                       </div>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600">
-                      <p>{s.phone || '—'}</p>
+                      <p>{formatContactPhone(s.phone) || '—'}</p>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600">
                       {s.subjects && s.subjects.length > 0 ? (
@@ -359,7 +360,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
             <Input label={`${t.common.firstName} *`} required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
             <Input label={`${t.common.lastName} *`} required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
             <Input label={t.common.email} type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <Input label={t.common.phone} value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Input label={t.common.phone} type="tel" inputMode="tel" placeholder="+998 90 123 45 67" hint={t.students.phoneHint} value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             <Input label={t.students.dateOfBirth} type="date" value={form.dateOfBirth ?? ''} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
             <Select label={t.students.gender} value={form.gender ?? ''} onChange={(e) => setForm({ ...form, gender: (e.target.value || null) as Gender })}>
               <option value="">{t.common.notSpecified}</option>
@@ -368,7 +369,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
               <option value="other">{t.gender.other}</option>
             </Select>
             <Input label={t.students.guardianName} value={form.guardianName ?? ''} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} />
-            <Input label={t.students.guardianPhone} value={form.guardianPhone ?? ''} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} />
+            <Input label={t.students.guardianPhone} type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={form.guardianPhone ?? ''} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} />
             <Select label={t.common.status} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as StudentStatus })}>
               <option value="active">{t.status.active}</option>
               <option value="inactive">{t.status.inactive}</option>
@@ -395,12 +396,14 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                 label={`${t.groupDetail.startDate} *`}
                 type="date"
                 required
+                min={courses.find((c) => c.id === selectedCourseId)?.startDate ?? undefined}
                 value={enrollStart}
                 onChange={(e) => setEnrollStart(e.target.value)}
               />
               <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
             </div>
           )}
+          {!editing && selectedCourseId && <GroupFullNote course={courses.find((c) => c.id === selectedCourseId)} />}
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.common.subjects}</label>
             <p className="mb-2 text-xs text-slate-500">{t.students.subjectsHint}</p>

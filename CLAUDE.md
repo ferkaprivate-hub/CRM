@@ -76,6 +76,12 @@ falls back to the status's generic sentence in Uzbek and Russian. The approval S
 sent in `registration_requests.language`, and its Uzbek text stays plain ASCII so the
 SMS remains GSM-7 (one `‘` switches it to UCS-2 and halves the segment length).
 
+**Bad input is a 400, never a 500.** `InputShapePipe` (before `ValidationPipe`) refuses a NUL
+character anywhere and a body that is not an object where a DTO is expected; `isDateOnly`
+checks the calendar (no 30 February); the Postgres mapper turns numeric overflow, bad
+dates, untranslatable characters and over-long text into keyed 400s; and body-parser's own
+refusals keep their status (413 for an oversized body).
+
 **Never write an audit row by hand.** Put `@AuditLog({...})` on the handler. The
 interceptor stages it in a per-request buffer that the transaction interceptor flushes
 just before COMMIT, so a rolled-back change cannot leave a log claiming it happened.
@@ -92,6 +98,27 @@ server must produce byte-identical output, which is why it lives in a shared pac
 Org users (`users`) and platform admins (`admins`) are **separate tables**, each owning
 its own credentials. Anything referencing "who" carries an `(actorType, actorId)` pair.
 An admin token has `orgId: null` and does **not** satisfy org routes.
+
+**Sign-in protection is two layers** (the owner's decisions of 2026-11-26): the throttler
+limits one address (5 a minute), and `LoginPauseService` limits one phone — 10 wrong
+passwords for it within 15 minutes pause it for 15 minutes, the right password included,
+whatever addresses the guesses come from. It is kept per phone as typed, accounts or not,
+so a pause reveals nothing, and in memory like the throttler. A password someone chooses
+(`assertSafePassword`) must be 10+ characters and not one repeated character, a plain run
+(1234567890, qwertyuiop) or their own phone; generated ones never go through it.
+"Sign out everywhere" bumps `tokenVersion` as a password change does, so other devices
+stop at once rather than when their access token expires.
+
+**A platform admin token passes only** public routes, its own (`PlatformAdminGuard`) and
+the few marked `@AnyActor()` — auth, notifications, chat, uploads. Every other route
+refuses it with 403 in `AccessGuard`; it used to slip through and die with a 500 for want
+of an organization.
+
+**Contact numbers are not sign-in phones.** A student's and a guardian's number is typed
+with `+` and the country code, checked strictly for that country (`parseContactPhone`,
+libphonenumber's full metadata, on the server), stored as E.164 and shown spaced for its
+country (`formatContactPhone`) — the owner's decision. A number saved before the rule is
+kept until someone changes it, so an old record can still be edited.
 
 Access + refresh JWTs live in httpOnly cookies. Refresh rotation is persisted with reuse
 detection and a 10-second grace window; the client's single-flight refresh in
@@ -118,6 +145,17 @@ which rolls back a day east of UTC — every due date was one day early.
   concurrent calls silently discard each other's money while returning 201.
 - `payment_method` is validated against the org's `settings.paymentMethods`, not a DB
   CHECK — the vocabulary is per-organization data.
+- **A payment's month runs from the student's start month to 12 months ahead**, never
+  after the group's end, and a payment of 0 is refused (`assertMonthAllowed`). **Editing a
+  payment follows recording**: paid can't exceed the amount, and the status is always
+  worked out from the amounts (`settle`), never sent — the forms no longer offer it.
+- **Nothing that money depends on is deleted** (the owner's decision): a discount students
+  hold, a student, group or enrolment with anything paid, a teacher with a schedule (or a
+  timetable lesson) that has not ended. Each refusal says what to do instead. The same
+  discount can't be given twice on one student and group, and an old enrolment can't be
+  brought back while a newer one is active — both used to bill twice.
+- The dashboard's "overdue" is Debtors' (owed after the due date, every month), not the
+  rows whose saved status says so; a partly paid month keeps "partial" past its due date.
 - Debtors counts two ways (the owner's decision): **Oylik** is one billing month, the
   current one included before it is due; **Jami** sums every month per student — at a
   school only months past their due date, at a course centre every month up to this
@@ -150,7 +188,9 @@ many months will change before the person confirms. Missed lessons keep their de
 
 **A centre asks for the start date** whenever a student is added to a group (the group
 page, the student page and the new-student form), required and empty until typed: it is
-where the first month is counted from. A school still enrols from today.
+where the first month is counted from, so it can't be before the group starts. A school
+still enrols from today. Those forms warn when the group is at capacity but still let the
+student in (`GroupFullNote`; the owner's decision).
 
 - A centre's fee falls due on the **5th** (`CENTRE_DUE_DAY`) and a month still unpaid
   after it is `overdue`; a school's falls due on the last day and is never marked so.
@@ -377,6 +417,9 @@ may only place an assigned subject, and its two conflicts — one lesson per cla
 one per teacher per slot — are unique indexes, not just service checks. Weekly hours are
 *reported* against the curriculum, never enforced: a school may deliberately run more or
 fewer lessons.
+
+Marks are given only in a subject assigned to the class, and two academic years can't
+share a day (the owner's decisions of 2026-11-26).
 
 Marks are 1–5 (`grades`), and period and year grades (`final_grades`, `grading_period_id`
 null = the year) are only ever **suggested** — `suggest()` rounds the average, a person
@@ -661,6 +704,14 @@ small lookups every screen needs, `@DirectorOnly()` for role management.
 same with `@PlatformPermissionOf(...)` for platform routes, where an undeclared
 route is the owner's. Closed by default, so forgetting the decorator locks a
 route rather than opening it.
+
+**No stronger than your own** (`RolePowerService`, the owner's decision of 2026-11-26).
+Holding staff rights used to mean handing out any role — "Full access" to yourself
+included. Now a person may give only a role whose permissions are all ones they hold,
+never change their own role, and edit, disable or reset the password of only someone
+whose role is no stronger than theirs; teacher sign-ins follow the same rule. The director
+is above everyone and alone touches the director. A role keeps only the permissions its
+kind of organization has (no school menus at a centre, no centre-only actions at a school).
 
 **Grants are read from the role on every request** (`loadPrincipal` joins the
 role; `principal.grants` is `{ all, permissions }`), so a role edited this

@@ -3,13 +3,14 @@ import { enrollmentsApi, financeApi, paymentsApi } from '@/api/resources';
 import { useCourses, useRefresh, useSettings, useStudentDetail, useTimeline } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
-import { currentDate } from '@edu/core';
+import { currentDate, formatContactPhone } from '@edu/core';
+import { GroupFullNote } from '@/components/GroupFullNote';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { StudentLessonsTab } from '@/components/schedule/StudentLessonsTab';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
-import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
+import type { Student, Course, Enrollment, Payment, ActionLog, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
@@ -83,7 +84,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     amountPaid: 0,
     billingMonth: '',
     dueDate: '',
-    status: 'pending' as PaymentStatus,
     paymentType: 'monthly' as PaymentType,
     paymentMethod: 'cash',
     notes: '',
@@ -161,7 +161,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       amountPaid: 0,
       billingMonth: monthKey,
       dueDate: '',
-      status: 'pending',
       paymentType: 'monthly',
       paymentMethod: settings?.paymentMethods[0] ?? 'cash',
       notes: '',
@@ -178,18 +177,17 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     }
     setSaving(true);
     setPayError(null);
+    // Exactly the fields the API accepts; the status follows the amounts on the server.
     const payload = {
       studentId: studentId,
       courseId: payForm.courseId,
       amount: payForm.amount,
       amountPaid: payForm.amountPaid,
-      billingMonth: `${payForm.billingMonth}-01`,
+      billingMonth: payForm.billingMonth.slice(0, 7),
       dueDate: payForm.dueDate || null,
-      status: payForm.status,
       paymentType: payForm.paymentType,
       paymentMethod: payForm.paymentMethod || null,
       notes: payForm.notes || null,
-      paidAt: payForm.status === 'paid' ? new Date().toISOString() : null,
     };
     try {
       await paymentsApi.create(payload);
@@ -350,11 +348,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             />
           )}
           <InfoItem label={t.common.email} value={student.email} />
-          <InfoItem label={t.common.phone} value={student.phone} />
+          <InfoItem label={t.common.phone} value={formatContactPhone(student.phone) || null} />
           <InfoItem label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
           <InfoItem label={t.students.gender} value={student.gender ? t.gender[student.gender] : null} />
           <InfoItem label={t.studentDetail.guardian} value={student.guardianName} />
-          <InfoItem label={t.students.guardianPhone} value={student.guardianPhone} />
+          <InfoItem label={t.students.guardianPhone} value={formatContactPhone(student.guardianPhone) || null} />
           <InfoItem label={t.common.address} value={student.address} />
           <InfoItem label={t.common.subjects} value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
           <InfoItem label={t.common.office} value={student.officeName ?? null} />
@@ -639,12 +637,14 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 label={`${t.groupDetail.startDate} *`}
                 type="date"
                 required
+                min={allCourses.find((c) => c.id === selectedCourse)?.startDate ?? undefined}
                 value={enrollStart}
                 onChange={(e) => setEnrollStart(e.target.value)}
               />
               <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
             </div>
           )}
+          {selectedCourse && <GroupFullNote course={allCourses.find((c) => c.id === selectedCourse)} />}
           {enrollError && <p className="text-sm text-rose-600">{enrollError}</p>}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setAddGroupOpen(false)}>{t.common.cancel}</Button>
@@ -681,12 +681,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <Input label={t.common.dueDate} type="date" value={payForm.dueDate} onChange={(e) => setPayForm({ ...payForm, dueDate: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Select label={t.common.status} value={payForm.status} onChange={(e) => setPayForm({ ...payForm, status: e.target.value as PaymentStatus })}>
-              <option value="pending">{t.status.pending}</option>
-              <option value="partial">{t.status.partial}</option>
-              <option value="paid">{t.status.paid}</option>
-              <option value="overdue">{t.status.overdue}</option>
-            </Select>
             <Select label={t.common.paymentMethod} value={payForm.paymentMethod} onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}>
               {settings?.paymentMethods.map((m) => (
                 <option key={m} value={m}>{labelOf(t.paymentMethods, m)}</option>

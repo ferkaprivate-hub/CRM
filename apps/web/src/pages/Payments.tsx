@@ -6,7 +6,7 @@ import { ApiError } from '@/api/http';
 import { formatCurrency, formatMonth, getMonthKey, getMonthLabel, formatDate } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
 import { Wallet, Search, Plus, Trash2, ChevronLeft, ChevronRight, Pencil, CheckCircle } from 'lucide-react';
-import type { Payment, PaymentStatus, PaymentType } from '@/types/database';
+import type { Payment, PaymentType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { useCan } from '@/lib/permissions';
@@ -19,7 +19,6 @@ const emptyForm = {
   amountPaid: 0,
   billingMonth: getMonthKey(new Date()),
   dueDate: '',
-  status: 'pending' as PaymentStatus,
   paymentType: 'monthly' as PaymentType,
   paymentMethod: '',
   notes: '',
@@ -93,7 +92,6 @@ export function Payments() {
       amountPaid: Number(p.amountPaid),
       billingMonth: p.billingMonth.slice(0, 7),
       dueDate: p.dueDate ?? '',
-      status: p.status,
       paymentType: p.paymentType,
       paymentMethod: p.paymentMethod ?? '',
       notes: p.notes ?? '',
@@ -113,25 +111,27 @@ export function Payments() {
       return;
     }
 
-    const payload = {
-      studentId: form.studentId,
-      courseId: form.courseId,
+    // Exactly the fields each call accepts: the API refuses anything else.
+    // The status is never sent — the server works it out from the amounts.
+    const changes = {
       amount: form.amount,
       amountPaid: form.amountPaid,
-      billingMonth: `${form.billingMonth}-01`,
       dueDate: form.dueDate || null,
-      status: form.status,
-      paymentType: form.paymentType,
       paymentMethod: form.paymentMethod || null,
       notes: form.notes || null,
-      paidAt: form.status === 'paid' ? (editing?.paidAt ?? new Date().toISOString()) : null,
     };
 
     try {
       if (editing) {
-        await paymentsApi.update(editing.id, payload);
+        await paymentsApi.update(editing.id, changes);
       } else {
-        await paymentsApi.create(payload);
+        await paymentsApi.create({
+          ...changes,
+          studentId: form.studentId,
+          courseId: form.courseId,
+          billingMonth: form.billingMonth.slice(0, 7),
+          paymentType: form.paymentType,
+        });
       }
       setModalOpen(false);
       await refresh();
@@ -149,7 +149,6 @@ export function Payments() {
   };
 
   const handleMarkPaid = async (p: Payment) => {
-    const _update = { amountPaid: Number(p.amount), status: 'paid' as PaymentStatus, paidAt: new Date().toISOString(), paymentMethod: p.paymentMethod ?? 'cash' };
     // One endpoint that settles the row, rather than the client computing
     // the new status and writing it back.
     await markPaid.mutateAsync({ id: p.id, paymentMethod: p.paymentMethod ?? undefined });
@@ -314,12 +313,6 @@ export function Payments() {
             <Input label={t.common.dueDate} type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Select label={t.common.status} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as PaymentStatus })}>
-              <option value="pending">{t.status.pending}</option>
-              <option value="partial">{t.status.partial}</option>
-              <option value="paid">{t.status.paid}</option>
-              <option value="overdue">{t.status.overdue}</option>
-            </Select>
             <Select label={t.common.paymentMethod} value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>
               <option value="">{t.common.notSpecified}</option>
               {settings?.paymentMethods.map((m) => (

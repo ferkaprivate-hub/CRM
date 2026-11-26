@@ -201,6 +201,7 @@ export function toEnrollmentDto(e: Enrollment): EnrollmentDto {
     id: e.id,
     studentId: e.studentId,
     studentName: e.student ? name(e.student.firstName, e.student.lastName) : '',
+    studentPhone: e.student ? (e.student.phone ?? e.student.guardianPhone ?? null) : null,
     courseId: e.courseId,
     courseName: e.course?.name ?? '',
     enrollmentDate: e.enrollmentDate,

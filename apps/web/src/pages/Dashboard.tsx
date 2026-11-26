@@ -20,9 +20,8 @@ export function Dashboard() {
 
   // Just the five rows each preview shows, rather than every payment in the
   // organization filtered down in the browser.
-  const { data: overdueData } = usePayments({ status: 'overdue', pageSize: 5 });
+  // The overdue months come with the summary, worked out as Debtors does.
   const { data: pendingData } = usePayments({ status: 'pending', pageSize: 5 });
-  const overduePayments = overdueData?.items ?? [];
   const pendingPayments = pendingData?.items ?? [];
 
   if (loading || !summary) return <Spinner />;
@@ -49,7 +48,7 @@ export function Dashboard() {
       {/* Office filter */}
       <div className="mb-6 flex items-center gap-2">
         <Building2 size={18} className="text-slate-400" />
-        <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
+        <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)} className="max-w-[16rem] truncate rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500">
           <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (
             <option key={o.id} value={o.id}>{o.name}</option>
@@ -109,15 +108,20 @@ export function Dashboard() {
             <p className="mt-3 text-sm text-rose-600">{t.dashboard.overdueEmpty}</p>
           ) : (
             <div className="mt-3 space-y-2">
-              {overduePayments.slice(0, 5).map((p) => (
-                <div key={p.id} className="flex items-center justify-between rounded-lg bg-white px-3 py-2">
-                  <span className="text-sm text-slate-700">{p.studentName}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900">{formatCurrency(Number(p.amount))}</span>
+              {summary.payments.overdueItems.map((p) => (
+                <div key={`${p.studentId}:${p.courseId}:${p.monthKey}`} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
+                  <span className="min-w-0 truncate text-sm text-slate-700">
+                    {p.studentName} <span className="text-slate-400">· {formatMonth(p.monthKey)}</span>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-sm font-medium text-slate-900">{formatCurrency(p.owed)}</span>
                     <Badge status="overdue" />
                   </div>
                 </div>
               ))}
+              {summary.payments.overdue > summary.payments.overdueItems.length && (
+                <p className="px-1 text-xs text-rose-600">{t.dashboard.overdueMore(summary.payments.overdue - summary.payments.overdueItems.length)}</p>
+              )}
             </div>
           )}
         </div>

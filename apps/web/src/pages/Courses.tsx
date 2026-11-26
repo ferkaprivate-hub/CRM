@@ -354,7 +354,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         <select
           value={officeFilter}
           onChange={(e) => setOfficeFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          className="max-w-[16rem] truncate rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (

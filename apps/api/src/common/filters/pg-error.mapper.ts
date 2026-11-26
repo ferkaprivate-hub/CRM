@@ -106,6 +106,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
 const NOT_NULL_VIOLATION = '23502';
 const CHECK_VIOLATION = '23514';
 const INVALID_TEXT_REPRESENTATION = '22P02';
+// Bad values that reached the database: each used to surface as a 500.
+const STRING_TOO_LONG = '22001';
+const NUMBER_OUT_OF_RANGE = '22003';
+const INVALID_DATETIME_FORMAT = '22007';
+const DATETIME_OUT_OF_RANGE = '22008';
+const UNTRANSLATABLE_CHARACTER = '22021';
 
 export function isPostgresError(error: unknown): error is PostgresError {
   return (
@@ -170,6 +176,19 @@ export function mapPostgresError(error: PostgresError): MappedPgError | null {
         code: 'VALIDATION_FAILED',
         messageKey: 'db.badFormat',
       };
+
+    case STRING_TOO_LONG:
+      return { status: HttpStatus.BAD_REQUEST, code: 'VALIDATION_FAILED', messageKey: 'db.tooLong' };
+
+    case NUMBER_OUT_OF_RANGE:
+      return { status: HttpStatus.BAD_REQUEST, code: 'VALIDATION_FAILED', messageKey: 'db.numberTooLarge' };
+
+    case INVALID_DATETIME_FORMAT:
+    case DATETIME_OUT_OF_RANGE:
+      return { status: HttpStatus.BAD_REQUEST, code: 'VALIDATION_FAILED', messageKey: 'db.badDate' };
+
+    case UNTRANSLATABLE_CHARACTER:
+      return { status: HttpStatus.BAD_REQUEST, code: 'VALIDATION_FAILED', messageKey: 'validation.badCharacter' };
 
     default:
       return null;

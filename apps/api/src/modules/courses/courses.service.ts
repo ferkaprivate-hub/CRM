@@ -1,13 +1,13 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions } from 'typeorm';
-import { In } from 'typeorm';
+import { In, MoreThan } from 'typeorm';
 import type { GroupPhase, Paginated } from '@edu/contracts';
 import { CrudService } from '../../common/services/crud.service';
 import { ClockService } from '../../common/services/clock.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, CourseSession, Room } from '../../database/entities';
+import { Course, CourseSession, Payment, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
@@ -20,6 +20,7 @@ import type { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
 export class CoursesService extends CrudService<Course> {
   private readonly sessions: TenantRepository<CourseSession>;
   private readonly rooms: TenantRepository<Room>;
+  private readonly payments: TenantRepository<Payment>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -34,6 +35,7 @@ export class CoursesService extends CrudService<Course> {
     });
     this.sessions = repos.forEntity(CourseSession);
     this.rooms = repos.forEntity(Room);
+    this.payments = repos.forEntity(Payment);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -187,5 +189,18 @@ export class CoursesService extends CrudService<Course> {
     for (const session of live) {
       if (!kept.has(session.roomId as string)) await this.sessions.update(session.id, { roomId: null });
     }
+  }
+
+  /**
+   * A group with money paid into it can't be deleted (the owner's decision of
+   * 2026-11-26): deleting took every payment with it. A group ends on its own —
+   * with its last schedule at a centre, with its classes' year at a school.
+   */
+  override async remove(id: string): Promise<Course> {
+    await this.findOne(id);
+    if (await this.payments.exists({ courseId: id, amountPaid: MoreThan(0) })) {
+      throw new ConflictException(msg('group.hasPayments'));
+    }
+    return super.remove(id);
   }
 }

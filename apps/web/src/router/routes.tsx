@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { Navigate, Outlet, createBrowserRouter } from 'react-router-dom';
+import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom';
 import { RequireDirector, RequirePermission } from '@/router/guards';
 import { useAuth } from '@/lib/auth';
 import { firstAllowedPath } from '@/lib/permissions';
@@ -52,6 +52,15 @@ function FullPageSpinner() {
 }
 
 /**
+ * Off to sign in, remembering where the person was going, so a bookmark or a
+ * shared link opens that page once they are in (`Login` reads `state.from`).
+ */
+function ToLogin() {
+  const location = useLocation();
+  return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+}
+
+/**
  * Gate for the signed-in area.
  *
  * Renders a spinner while the session is still being resolved rather than
@@ -61,14 +70,14 @@ function FullPageSpinner() {
 function RequireAuth() {
   const { user, loading } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   return <Outlet />;
 }
 
 function RequirePlatformAdmin() {
   const { user, loading, isPlatformAdmin } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }
@@ -81,7 +90,7 @@ function RequirePlatformAdmin() {
 function RequireSchool() {
   const { user, loading } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   if (user.organization?.type !== 'private_school') return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }
@@ -90,7 +99,7 @@ function RequireSchool() {
 function RequireCentre() {
   const { user, loading } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   if (user.organization?.type === 'private_school') {
     return <Navigate to={firstAllowedPath(user.grants, { isSchool: true, isTeacherAccount: user.role === 'teacher' })} replace />;
   }

@@ -21,8 +21,14 @@ export function isMonthKey(value: string): boolean {
   return MONTH_KEY_RE.test(value);
 }
 
+/**
+ * A real calendar date in `YYYY-MM-DD` form. The day is checked against the
+ * month's length, so `2026-02-30` is refused here rather than by Postgres,
+ * where it used to surface as a 500.
+ */
 export function isDateOnly(value: string): boolean {
-  return DATE_ONLY_RE.test(value);
+  if (!DATE_ONLY_RE.test(value)) return false;
+  return Number(value.slice(8, 10)) <= daysInMonth(value.slice(0, 7));
 }
 
 function parseMonthKey(key: MonthKey): { year: number; month: number } {

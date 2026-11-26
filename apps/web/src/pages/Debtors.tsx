@@ -10,7 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { DebtorRowDto, DebtorStudentDto, DebtorsMode } from '@edu/contracts';
-import { currentMonthKey } from '@edu/core';
+import { currentMonthKey, formatContactPhone } from '@edu/core';
 import { MonthPicker } from '@/components/MonthPicker';
 import { formatCurrency, formatDate, formatMonth } from '@/lib/format';
 import {
@@ -413,7 +413,7 @@ export function Debtors() {
   );
 }
 
-const phoneOf = (s: DebtorStudentDto): string | null => s.studentPhone ?? s.guardianPhone;
+const phoneOf = (s: DebtorStudentDto): string | null => formatContactPhone(s.studentPhone ?? s.guardianPhone) || null;
 
 /** One unpaid month of one group, with the buttons that settle it. */
 function MonthRow({

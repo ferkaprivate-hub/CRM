@@ -113,6 +113,18 @@ export class DashboardService {
       this.debtors.find({ month: monthKey, pageSize: 1 }),
     ]);
 
+    // "Overdue" is what Debtors shows as overdue — any month still owed after
+    // its due date — not the rows whose saved status says so: a partly paid
+    // month keeps "partial" when its due date passes, so the card used to say
+    // nothing was overdue while Debtors listed dozens (the owner's decision of
+    // 2026-11-26).
+    const today = this.clock.today();
+    const arrears = await this.debtors.find({ mode: 'total', pageSize: 1_000_000 });
+    const overdueRows = arrears.items
+      .flatMap((s) => s.rows)
+      .filter((r) => r.dueDate !== null && r.dueDate < today)
+      .sort((a, b) => (a.dueDate as string).localeCompare(b.dueDate as string) || b.owed - a.owed);
+
     const collected = toNumber(collectedRow?.total);
     const billed = toNumber(billedRow?.total);
     const expenses = toNumber(expenseRow?.total);
@@ -124,7 +136,8 @@ export class DashboardService {
       students: { total: studentCount, active: activeStudentCount },
       enrollments: { active: activeEnrollments },
       payments: {
-        overdue: byStatus.get('overdue') ?? 0,
+        overdue: overdueRows.length,
+        overdueItems: overdueRows.slice(0, 5),
         pending: (byStatus.get('pending') ?? 0) + (byStatus.get('partial') ?? 0),
       },
       teachers: { active: teacherCount },

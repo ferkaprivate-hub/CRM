@@ -94,6 +94,11 @@ export const MESSAGES = {
     uz: 'Bu bo‘lim faqat platforma administratorlari uchun.',
     ru: 'Этот раздел доступен только администраторам платформы.',
   },
+  'auth.organizationOnly': {
+    en: 'This area belongs to organization accounts.',
+    uz: 'Bu bo‘lim tashkilot hisoblari uchun.',
+    ru: 'Этот раздел предназначен для учётных записей организаций.',
+  },
   'auth.badCredentials': {
     en: 'Incorrect phone number or password.',
     uz: 'Telefon raqami yoki parol noto‘g‘ri.',
@@ -136,10 +141,50 @@ export const MESSAGES = {
     uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',
     ru: 'Введите корректный номер телефона, например: +998 90 123 45 67.',
   },
+  'validation.contactPhone': {
+    en: 'Enter the phone with + and the country code, e.g. +998 90 123 45 67 or +7 912 345 67 89.',
+    uz: 'Telefonni + va mamlakat kodi bilan kiriting, masalan: +998 90 123 45 67 yoki +7 912 345 67 89.',
+    ru: 'Введите телефон с + и кодом страны, например: +998 90 123 45 67 или +7 912 345 67 89.',
+  },
+  'validation.guardianPhone': {
+    en: 'Enter the guardian’s phone with + and the country code, e.g. +998 90 123 45 67.',
+    uz: 'Ota-ona telefonini + va mamlakat kodi bilan kiriting, masalan: +998 90 123 45 67.',
+    ru: 'Введите телефон родителя с + и кодом страны, например: +998 90 123 45 67.',
+  },
+  'office.hasRooms': {
+    en: 'This branch has {count} room(s). Move them to another branch or delete them in Settings → Rooms first.',
+    uz: 'Bu filialda {count} ta xona bor. Avval ularni boshqa filialga o‘tkazing yoki Sozlamalar → Xonalar bo‘limida o‘chiring.',
+    ru: 'В этом филиале {count} комнат(ы). Сначала перенесите их в другой филиал или удалите в Настройки → Комнаты.',
+  },
+  'settings.emptyEntry': {
+    en: 'A list entry is empty. Type a name or remove the line.',
+    uz: 'Ro‘yxatda bo‘sh qator bor. Nom yozing yoki qatorni o‘chiring.',
+    ru: 'В списке есть пустая строка. Введите название или удалите строку.',
+  },
   'validation.passwordLength': {
     en: 'Choose a password of at least 10 characters.',
     uz: 'Parol kamida 10 ta belgidan iborat bo‘lsin.',
     ru: 'Пароль должен содержать не менее 10 символов.',
+  },
+  'validation.passwordRepeated': {
+    en: 'A password made of one repeated character is too easy to guess.',
+    uz: 'Bir xil belgidan iborat parolni topish juda oson.',
+    ru: 'Пароль из одного повторяющегося символа слишком легко угадать.',
+  },
+  'validation.passwordRun': {
+    en: 'A run like 1234567890 or qwertyuiop is too easy to guess.',
+    uz: '1234567890 yoki qwertyuiop kabi ketma-ketlikni topish juda oson.',
+    ru: 'Последовательность вроде 1234567890 или qwertyuiop слишком легко угадать.',
+  },
+  'validation.passwordIsPhone': {
+    en: 'Do not use your phone number as your password.',
+    uz: 'Telefon raqamingizni parol sifatida ishlatmang.',
+    ru: 'Не используйте свой номер телефона как пароль.',
+  },
+  'auth.signInPaused': {
+    en: 'Too many wrong passwords for this phone number. Try again in {minutes} min.',
+    uz: 'Bu telefon raqami uchun noto‘g‘ri parol juda ko‘p kiritildi. {minutes} daqiqadan keyin qayta urinib ko‘ring.',
+    ru: 'Слишком много неверных паролей для этого номера. Попробуйте снова через {minutes} мин.',
   },
 
   // ── Not found ────────────────────────────────────────────────────────────
@@ -242,6 +287,41 @@ export const MESSAGES = {
     uz: 'Bu o‘quvchi allaqachon shu guruhda o‘qiydi.',
     ru: 'Этот ученик уже записан в эту группу.',
   },
+  'enrollment.beforeGroupStart': {
+    en: 'The start date can’t be before the group starts ({date}).',
+    uz: 'Boshlanish sanasi guruh boshlanishidan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Дата начала не может быть раньше начала группы ({date}).',
+  },
+  'enrollment.hasPayments': {
+    en: 'This student has paid for this group, so the enrolment can’t be deleted. Withdraw the student instead.',
+    uz: 'O‘quvchi bu guruh uchun to‘lov qilgan, shuning uchun yozuvni o‘chirib bo‘lmaydi. Uning o‘rniga o‘quvchini guruhdan chiqaring.',
+    ru: 'Ученик уже платил за эту группу, поэтому запись удалить нельзя. Вместо этого выведите ученика из группы.',
+  },
+  'student.hasPayments': {
+    en: 'This student has payments, so they can’t be deleted. Withdraw them from their groups instead.',
+    uz: 'Bu o‘quvchining to‘lovlari bor, shuning uchun uni o‘chirib bo‘lmaydi. Uning o‘rniga guruhlardan chiqaring.',
+    ru: 'У этого ученика есть платежи, поэтому его нельзя удалить. Вместо этого выведите его из групп.',
+  },
+  'group.hasPayments': {
+    en: 'Payments have been made in this group, so it can’t be deleted. It ends on its own when its lessons end.',
+    uz: 'Bu guruhda to‘lovlar qilingan, shuning uchun uni o‘chirib bo‘lmaydi. Darslari tugaganda guruh o‘zi yakunlanadi.',
+    ru: 'В этой группе есть платежи, поэтому её нельзя удалить. Она завершится сама, когда закончатся занятия.',
+  },
+  'teacher.stillTeaching': {
+    en: 'This teacher still has lessons that have not ended. Give those lessons another teacher first.',
+    uz: 'Bu o‘qituvchining hali tugamagan darslari bor. Avval bu darslarni boshqa o‘qituvchiga bering.',
+    ru: 'У этого преподавателя есть незавершённые занятия. Сначала передайте их другому преподавателю.',
+  },
+  'discount.inUse': {
+    en: '{count} student(s) have this discount. Remove it from them first, so their bills don’t change without anyone noticing.',
+    uz: 'Bu chegirma {count} ta o‘quvchida bor. Hisoblari bilinmasdan o‘zgarmasligi uchun avval uni ulardan olib tashlang.',
+    ru: 'Эта скидка есть у {count} учеников. Сначала снимите её с них, чтобы их счета не изменились незаметно.',
+  },
+  'discount.alreadyGiven': {
+    en: 'This student already has this discount in this group.',
+    uz: 'Bu o‘quvchida shu guruhda bu chegirma allaqachon bor.',
+    ru: 'У этого ученика уже есть эта скидка в этой группе.',
+  },
   'storage.noFile': {
     en: 'No file was uploaded.',
     uz: 'Fayl yuklanmadi.',
@@ -298,6 +378,26 @@ export const MESSAGES = {
     en: '{month} is billed at {amount}; the payment of {paid} exceeds it.',
     uz: '{month} uchun hisob — {amount}, {paid} miqdoridagi to‘lov undan oshib ketadi.',
     ru: 'Начисление за {month} — {amount}, платёж {paid} превышает его.',
+  },
+  'payment.amountPositive': {
+    en: 'Enter an amount greater than zero.',
+    uz: 'Noldan katta summa kiriting.',
+    ru: 'Введите сумму больше нуля.',
+  },
+  'payment.monthOutOfRange': {
+    en: 'A payment for {month} is not possible: this student’s months run from {from} to {to}.',
+    uz: '{month} uchun to‘lov qilib bo‘lmaydi: bu o‘quvchining oylari {from} dan {to} gacha.',
+    ru: 'Платёж за {month} невозможен: месяцы этого ученика — с {from} по {to}.',
+  },
+  'payment.monthTooFar': {
+    en: 'A payment for {month} is too far ahead: the latest month is {to}.',
+    uz: '{month} uchun to‘lov juda oldindan: eng so‘nggi oy — {to}.',
+    ru: 'Платёж за {month} слишком далеко вперёд: последний возможный месяц — {to}.',
+  },
+  'payment.paidOverAmount': {
+    en: 'Paid ({paid}) cannot be more than the amount ({amount}).',
+    uz: 'To‘langan summa ({paid}) hisobdan ({amount}) ko‘p bo‘lishi mumkin emas.',
+    ru: 'Оплачено ({paid}) не может быть больше суммы ({amount}).',
   },
 
   // ── Database constraints (see pg-error.mapper) ───────────────────────────
@@ -406,6 +506,31 @@ export const MESSAGES = {
     uz: 'Qiymat kutilgan formatda emas.',
     ru: 'Значение в неверном формате.',
   },
+  'db.tooLong': {
+    en: 'A value is too long.',
+    uz: 'Qiymat juda uzun.',
+    ru: 'Значение слишком длинное.',
+  },
+  'db.numberTooLarge': {
+    en: 'A number is too large.',
+    uz: 'Son juda katta.',
+    ru: 'Число слишком большое.',
+  },
+  'db.badDate': {
+    en: 'That date does not exist.',
+    uz: 'Bunday sana mavjud emas.',
+    ru: 'Такой даты не существует.',
+  },
+  'validation.badCharacter': {
+    en: 'The text contains a character that cannot be saved. Retype it instead of pasting.',
+    uz: 'Matnda saqlab bo‘lmaydigan belgi bor. Uni nusxalab qo‘ymasdan, qaytadan yozing.',
+    ru: 'В тексте есть символ, который нельзя сохранить. Наберите текст вручную, а не вставляйте.',
+  },
+  'validation.bodyShape': {
+    en: 'The request was not in the expected form.',
+    uz: 'So‘rov kutilgan ko‘rinishda emas.',
+    ru: 'Запрос в неожиданном виде.',
+  },
 
   // ── Private schools ──────────────────────────────────────────────────
   'auth.teacherForbidden': {
@@ -492,6 +617,16 @@ export const MESSAGES = {
     en: 'The academic year must end after it starts.',
     uz: 'O‘quv yili boshlanganidan keyin tugashi kerak.',
     ru: 'Учебный год должен заканчиваться позже начала.',
+  },
+  'school.yearOverlaps': {
+    en: 'These dates overlap the academic year “{name}”. Two years can’t share a day.',
+    uz: 'Bu sanalar “{name}” o‘quv yiliga to‘g‘ri keladi. Ikki o‘quv yili bir kunni bo‘lisha olmaydi.',
+    ru: 'Эти даты пересекаются с учебным годом «{name}». Два учебных года не могут иметь общих дней.',
+  },
+  'school.subjectNotTaught': {
+    en: 'This class does not study that subject, so it can’t get marks in it. Add the subject to the class in the curriculum first.',
+    uz: 'Bu sinf bu fanni o‘qimaydi, shuning uchun undan baho qo‘yib bo‘lmaydi. Avval fanni o‘quv rejasida sinfga qo‘shing.',
+    ru: 'Этот класс не изучает этот предмет, поэтому оценки по нему ставить нельзя. Сначала добавьте предмет классу в учебном плане.',
   },
   'school.yearInUse': {
     en: 'This academic year already has classes or records and can’t be deleted.',
@@ -1119,6 +1254,21 @@ export const MESSAGES = {
     en: 'Only the director can change the director’s account or password.',
     uz: 'Direktor hisobi va parolini faqat direktorning o‘zi o‘zgartira oladi.',
     ru: 'Учётную запись и пароль директора может менять только сам директор.',
+  },
+  'role.strongerThanYours': {
+    en: 'The role “{role}” allows more than your own role does, so you cannot give it.',
+    uz: '“{role}” roli sizning rolingizdan ko‘proq huquq beradi, shuning uchun uni bera olmaysiz.',
+    ru: 'Роль «{role}» даёт больше прав, чем ваша, поэтому вы не можете её назначить.',
+  },
+  'role.personStronger': {
+    en: 'This person’s role allows more than yours, so only someone with at least their rights can change their account.',
+    uz: 'Bu xodimning roli sizning rolingizdan kuchliroq, uning hisobini kamida shunday huquqi bor kishi o‘zgartira oladi.',
+    ru: 'Роль этого сотрудника даёт больше прав, чем ваша; изменить его учётную запись может только тот, у кого прав не меньше.',
+  },
+  'role.notYourOwn': {
+    en: 'You cannot change your own role. Ask the director.',
+    uz: 'O‘z rolingizni o‘zgartira olmaysiz. Direktorga murojaat qiling.',
+    ru: 'Нельзя менять собственную роль. Обратитесь к директору.',
   },
   'role.directorCannotBeDisabled': {
     en: 'The director account cannot be disabled.',

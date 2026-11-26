@@ -8,6 +8,7 @@ import { TenantRepositoryFactory, type TenantRepository } from '../../common/ten
 import { Admin, Role, Teacher, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
+import { RolePowerService } from '../roles/role-power.service';
 import { TeachersService } from './teachers.service';
 
 /**
@@ -29,6 +30,7 @@ export class TeacherAccountsService {
     private readonly teachers: TeachersService,
     private readonly passwords: PasswordService,
     private readonly refreshTokens: RefreshTokenService,
+    private readonly power: RolePowerService,
     /** Phone uniqueness spans every organization and the admins table. */
     @InjectDataSource('admin') private readonly adminDataSource: DataSource,
   ) {
@@ -47,6 +49,9 @@ export class TeacherAccountsService {
       ? await this.roles.findOneById(roleId)
       : await this.roles.findOne({ where: { code: 'teacher' } });
     if (!role) throw new BadRequestException(msg(roleId ? 'notFound.role' : 'role.required'));
+    // A teacher sign-in is an account like any other: no role stronger than the
+    // caller's own, or "teachers.accounts" would hand out "Full access".
+    await this.power.assertMayGive(role.id);
     return role.id;
   }
 
@@ -88,6 +93,7 @@ export class TeacherAccountsService {
 
   async resetPassword(teacherId: string): Promise<TeacherAccountResultDto> {
     const user = await this.requireAccount(teacherId);
+    await this.power.assertMayManage(user);
     const tempPassword = this.passwords.generateTempPassword();
     await this.updateAndRevoke(user.id, {
       passwordHash: await this.passwords.hash(tempPassword),
@@ -98,6 +104,7 @@ export class TeacherAccountsService {
 
   async setStatus(teacherId: string, status: UserStatus): Promise<void> {
     const user = await this.requireAccount(teacherId);
+    await this.power.assertMayManage(user);
     // Disabling must end live sessions now, not when the access token expires.
     if (status === 'disabled') {
       await this.updateAndRevoke(user.id, { status } as Partial<User>);

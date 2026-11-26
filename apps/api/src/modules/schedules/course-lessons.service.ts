@@ -22,6 +22,7 @@ import {
   CourseSession,
   Enrollment,
   Room,
+  Student,
   Teacher,
   User,
 } from '../../database/entities';
@@ -67,6 +68,7 @@ export class CourseLessonsService {
   private readonly rooms: TenantRepository<Room>;
   private readonly teachers: TenantRepository<Teacher>;
   private readonly users: TenantRepository<User>;
+  private readonly students: TenantRepository<Student>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -84,6 +86,7 @@ export class CourseLessonsService {
     this.rooms = repos.forEntity(Room);
     this.teachers = repos.forEntity(Teacher);
     this.users = repos.forEntity(User);
+    this.students = repos.forEntity(Student);
   }
 
   /**
@@ -313,6 +316,8 @@ export class CourseLessonsService {
    * cannot disagree.
    */
   async studentLessons(studentId: string, month: string): Promise<Omit<StudentLessonsDto, 'canCharge'>> {
+    // A student that is not here is not found, not a student with no lessons.
+    if (!(await this.students.exists({ id: studentId }))) throw new NotFoundException(msg('notFound.student'));
     const today = this.clock.today();
     const from = firstDayOfMonth(month);
     const to = lastDayOfMonth(month);

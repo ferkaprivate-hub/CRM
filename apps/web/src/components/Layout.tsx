@@ -50,7 +50,12 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
+        aria-label={t.nav.accountMenu}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={profile?.fullName ?? t.nav.accountMenu}
         className="flex items-center gap-2 rounded-lg p-1 pr-2 transition hover:bg-slate-100"
       >
         {profile?.avatarUrl ? (

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions, FindOptionsWhere } from 'typeorm';
-import { firstDayOfMonth, monthKeyOf } from '@edu/core';
+import { addMonths, firstDayOfMonth, monthKeyOf } from '@edu/core';
 import type { MonthKey } from '@edu/contracts';
 import { CrudService } from '../../common/services/crud.service';
 import { ClockService } from '../../common/services/clock.service';
@@ -88,6 +88,8 @@ export class PaymentsService extends CrudService<Payment> {
   async record(dto: RecordPaymentDto): Promise<Payment> {
     const monthKey = dto.billingMonth;
     const billingMonth = firstDayOfMonth(monthKey);
+    // A payment of nothing only leaves an empty row behind.
+    if (!(dto.amount > 0)) throw new BadRequestException(msg('payment.amountPositive'));
 
     const student = await this.students.findOneById(dto.studentId);
     if (!student) throw new NotFoundException(msg('notFound.student'));
@@ -97,6 +99,7 @@ export class PaymentsService extends CrudService<Payment> {
     await this.assertPaymentMethod(dto.paymentMethod);
 
     const paymentType = dto.paymentType ?? 'monthly';
+    await this.assertMonthAllowed(dto.studentId, course, monthKey, paymentType === 'monthly');
     const currentMonth = this.clock.currentMonthKey();
 
     // SELECT ... FOR UPDATE, not a plain read.
@@ -211,6 +214,9 @@ export class PaymentsService extends CrudService<Payment> {
    * them into rows makes the debtors query an ordinary indexed one.
    */
   async generateMonth(monthKey: MonthKey): Promise<{ created: number; skipped: number }> {
+    if (monthKey > addMonths(this.clock.currentMonthKey(), 12)) {
+      throw new BadRequestException(msg('payment.monthTooFar', { month: monthKey, from: '', to: addMonths(this.clock.currentMonthKey(), 12) }));
+    }
     const timelines = await this.timelines.build({}, monthKey);
     let created = 0;
     let skipped = 0;
@@ -244,20 +250,69 @@ export class PaymentsService extends CrudService<Payment> {
     return this.timelines.build(filter);
   }
 
-  override async create(dto: Record<string, unknown>): Promise<Payment> {
-    await this.assertPaymentMethod(dto.paymentMethod as string | undefined);
-    if (typeof dto.billingMonth === 'string' && dto.billingMonth.length === 7) {
-      dto.billingMonth = firstDayOfMonth(dto.billingMonth);
+  /**
+   * The months a payment may be for (the owner's decision of 2026-11-26): from
+   * the month the student started in the group, not after the group's end,
+   * and at most 12 months ahead — paying in advance still works, a typo of
+   * 1999 or 2099 does not.
+   */
+  private async assertMonthAllowed(studentId: string, course: Course, monthKey: MonthKey, monthly: boolean): Promise<void> {
+    const latest = addMonths(this.clock.currentMonthKey(), 12);
+    let earliest: MonthKey | null = null;
+    if (monthly) {
+      const spells = await this.enrollments.find({ where: { studentId, courseId: course.id } });
+      if (spells.length) earliest = spells.map((e) => monthKeyOf(e.enrollmentDate)).sort()[0];
     }
-    return super.create(dto as never);
+    const groupEnd = course.endDate ? monthKeyOf(course.endDate) : null;
+    const to = groupEnd && groupEnd < latest ? groupEnd : latest;
+    if ((earliest && monthKey < earliest) || monthKey > to) {
+      throw new BadRequestException(
+        msg(earliest ? 'payment.monthOutOfRange' : 'payment.monthTooFar', { month: monthKey, from: earliest ?? '', to }),
+      );
+    }
   }
 
+  /** Paid never above the bill, and the status follows the two amounts. */
+  private settle(amount: number, amountPaid: number, monthKey: MonthKey, paidAt: Date | null): Partial<Payment> {
+    if (amountPaid > amount) {
+      throw new BadRequestException(msg('payment.paidOverAmount', { amount, paid: amountPaid }));
+    }
+    const status = this.deriveStatus(amount, amountPaid, monthKey, this.clock.currentMonthKey());
+    return { status, paidAt: status === 'paid' ? (paidAt ?? new Date()) : null };
+  }
+
+  override async create(dto: Record<string, unknown>): Promise<Payment> {
+    await this.assertPaymentMethod(dto.paymentMethod as string | undefined);
+    const course = await this.courses.findOneById(dto.courseId as string);
+    if (!course) throw new NotFoundException(msg('notFound.group'));
+    const monthKey = String(dto.billingMonth).slice(0, 7);
+    await this.assertMonthAllowed(dto.studentId as string, course, monthKey, dto.paymentType !== 'one_time');
+    const amount = Number(dto.amount);
+    const amountPaid = Number(dto.amountPaid ?? 0);
+    return super.create({
+      ...dto,
+      amountPaid,
+      billingMonth: firstDayOfMonth(monthKey),
+      ...this.settle(amount, amountPaid, monthKey, null),
+    } as never);
+  }
+
+  /**
+   * Editing a payment follows the recording rules (the owner's decision of
+   * 2026-11-26): paid cannot exceed the amount, and the status is worked out
+   * from the amounts, never chosen. A Kunlik recalculation may still leave a
+   * month overpaid — it writes the row itself, not through here.
+   */
   override async update(id: string, dto: Record<string, unknown>): Promise<Payment> {
     await this.assertPaymentMethod(dto.paymentMethod as string | undefined);
-    if (typeof dto.billingMonth === 'string' && dto.billingMonth.length === 7) {
-      dto.billingMonth = firstDayOfMonth(dto.billingMonth);
-    }
-    return super.update(id, dto as never);
+    const existing = await this.findOne(id);
+    const amount = dto.amount !== undefined ? Number(dto.amount) : Number(existing.amount);
+    const amountPaid = dto.amountPaid !== undefined ? Number(dto.amountPaid) : Number(existing.amountPaid);
+    const touchesMoney = dto.amount !== undefined || dto.amountPaid !== undefined;
+    return super.update(id, {
+      ...dto,
+      ...(touchesMoney ? this.settle(amount, amountPaid, monthKeyOf(existing.billingMonth), existing.paidAt) : {}),
+    } as never);
   }
 
   /** Convenience for callers that hold a `YYYY-MM-DD` billing month. */

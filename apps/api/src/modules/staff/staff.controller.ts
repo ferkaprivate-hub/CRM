@@ -2,11 +2,14 @@ import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
-import type { User } from '../../database/entities';
+import type { UserDto } from '@edu/contracts';
+import { toUserDto } from '../../common/serializers';
 import { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto';
 import { StaffService } from './staff.service';
 
-type WithPassword = { user: User; tempPassword: string };
+// Every answer is a UserDto: the raw row carried tokenVersion and the nested
+// office, and lacked the roleName the Staff page shows.
+type WithPassword = { user: UserDto; tempPassword: string };
 
 @Controller('staff')
 export class StaffController {
@@ -15,13 +18,13 @@ export class StaffController {
   @Get()
   @Permission('staff.view', 'tasks.create', 'tasks.viewAll')
   list(@Query() query: PaginationQueryDto) {
-    return this.service.list(query);
+    return this.service.list(query).then((p) => ({ ...p, items: p.items.map(toUserDto) }));
   }
 
   @Get(':id')
   @Permission('staff.view', 'tasks.create', 'tasks.viewAll')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.findOne(id);
+    return this.service.findOne(id).then(toUserDto);
   }
 
   @Post()
@@ -36,7 +39,7 @@ export class StaffController {
     }),
   })
   create(@Body() dto: CreateStaffDto) {
-    return this.service.create(dto);
+    return this.service.create(dto).then((r) => ({ user: toUserDto(r.user), tempPassword: r.tempPassword }));
   }
 
   @Patch(':id')
@@ -44,14 +47,14 @@ export class StaffController {
   @AuditLog({
     entityType: 'staff',
     action: 'update',
-    describe: (u: User) => ({
+    describe: (u: UserDto) => ({
       entityId: u.id,
       entityName: u.fullName,
       description: `Updated staff member "${u.fullName}"`,
     }),
   })
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStaffDto) {
-    return this.service.update(id, dto);
+    return this.service.update(id, dto).then(toUserDto);
   }
 
   @Delete(':id')
@@ -59,14 +62,14 @@ export class StaffController {
   @AuditLog({
     entityType: 'staff',
     action: 'delete',
-    describe: (u: User) => ({
+    describe: (u: UserDto) => ({
       entityId: u.id,
       entityName: u.fullName,
       description: `Disabled staff member "${u.fullName}"`,
     }),
   })
   remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(id);
+    return this.service.remove(id).then(toUserDto);
   }
 
   @Post(':id/reset-password')
@@ -81,6 +84,6 @@ export class StaffController {
     }),
   })
   resetPassword(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.resetPassword(id);
+    return this.service.resetPassword(id).then((r) => ({ user: toUserDto(r.user), tempPassword: r.tempPassword }));
   }
 }

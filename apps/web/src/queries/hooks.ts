@@ -245,6 +245,18 @@ export const useExpenses = (params: ListParams = {}) =>
 export const useEnrollments = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.enrollments.list(params), queryFn: () => enrollmentsApi.list(params), ...listOptions });
 
+/**
+ * How many students a group has now (one row is fetched; `total` is the count).
+ * Inside the enrollments family, so adding someone refreshes it.
+ */
+export const useActiveCount = (courseId: string) =>
+  useQuery({
+    queryKey: qk.enrollments.list({ courseId, status: 'active', pageSize: 1 }),
+    queryFn: () => enrollmentsApi.list({ courseId, status: 'active', pageSize: 1 }),
+    enabled: courseId !== '',
+    ...listOptions,
+  });
+
 export const usePayments = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.payments.list(params), queryFn: () => paymentsApi.list(params), ...listOptions });
 

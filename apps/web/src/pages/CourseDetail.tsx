@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
 import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useSettings, useStudents, useTimeline } from '@/queries/hooks';
-import { currentDate } from '@edu/core';
+import { currentDate, formatContactPhone } from '@edu/core';
+import { GroupFullNote } from '@/components/GroupFullNote';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
@@ -469,7 +470,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                             <span className="font-medium text-slate-900">{e.studentName}</span>
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-sm text-slate-600">{''}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600">{formatContactPhone(e.studentPhone) || '—'}</td>
                         <td className="px-6 py-4">
                           <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(feeOf(e))}</span>
                           {feeDiffers && <span className="ml-1 text-xs text-slate-400">({t.common.custom})</span>}
@@ -663,12 +664,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                 label={`${t.groupDetail.startDate} *`}
                 type="date"
                 required
+                min={course?.startDate ?? undefined}
                 value={enrollStart}
                 onChange={(e) => setEnrollStart(e.target.value)}
               />
               <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
             </div>
           )}
+          <GroupFullNote course={course ?? undefined} />
           {course && (
             <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-700">
               {t.groupDetail.defaultFeeNote(formatCurrency(Number(course.monthlyFee)))}

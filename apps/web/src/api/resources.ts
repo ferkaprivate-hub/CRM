@@ -5,6 +5,7 @@ import type {
   ContractOptionDto,
   ContractTemplateDto,
   CourseDto,
+  DebtorRowDto,
   DebtorsMode,
   DebtorsResponseDto,
   DiscountDto,
@@ -243,7 +244,8 @@ export interface DashboardSummary {
   monthKey: string;
   students: { total: number; active: number };
   enrollments: { active: number };
-  payments: { overdue: number; pending: number };
+  /** `overdue` counts the months Debtors shows as owed after their due date; the oldest five come along. */
+  payments: { overdue: number; overdueItems: DebtorRowDto[]; pending: number };
   teachers: { active: number };
   courses: { total: number; active: number };
   finance: {

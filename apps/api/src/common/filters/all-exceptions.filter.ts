@@ -31,6 +31,13 @@ const STATUS_TO_CODE: Record<number, ApiErrorCode> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: 'UPSTREAM_UNAVAILABLE',
 };
 
+/** An `http-errors` error the client caused, as body-parser throws them. */
+function isClientHttpError(error: unknown): error is { status: number } {
+  if (typeof error !== 'object' || error === null) return false;
+  const e = error as { status?: unknown; expose?: unknown };
+  return typeof e.status === 'number' && e.status >= 400 && e.status < 500 && e.expose === true;
+}
+
 /** The sentence to fall back on when a failure carries no translatable key. */
 const CODE_TO_GENERIC: Record<ApiErrorCode, MessageKey> = {
   VALIDATION_FAILED: 'generic.validation',
@@ -115,6 +122,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
           message = body.error;
         }
       }
+    } else if (isClientHttpError(exception)) {
+      // body-parser's own refusals (a body over the size limit, malformed
+      // JSON) are plain http-errors, not HttpExceptions; without this they
+      // fell through to a 500.
+      status = exception.status;
+      code = STATUS_TO_CODE[status] ?? 'VALIDATION_FAILED';
+      message = translate(lang, CODE_TO_GENERIC[code]);
     } else if (isPostgresError(exception)) {
       const mapped = mapPostgresError(exception);
       if (mapped) {

@@ -261,6 +261,10 @@ importers:
         version: 5.9.3
 
   packages/core:
+    dependencies:
+      libphonenumber-js:
+        specifier: 1.13.11
+        version: 1.13.11
     devDependencies:
       '@edu/eslint-config':
         specifier: workspace:*

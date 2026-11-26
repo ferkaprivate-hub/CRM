@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Lock, ArrowRight } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/api/http';
@@ -9,10 +9,24 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { BrandLogo } from '@/components/BrandLogo';
 
+/**
+ * Where to go once signed in: the page the person was sent here from, when
+ * it is one of ours and belongs to their kind of account, else their home.
+ * Only an in-app path is followed — never `//other.site` — so a crafted link
+ * cannot bounce someone elsewhere.
+ */
+function afterSignIn(state: unknown, isAdmin: boolean): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  const home = isAdmin ? '/admin' : '/dashboard';
+  if (typeof from !== 'string' || !from.startsWith('/') || from.startsWith('//') || from.startsWith('/login')) return home;
+  return from.startsWith('/admin') === isAdmin ? from : home;
+}
+
 export function Login() {
   const { login } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
+  const location = useLocation();
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +41,7 @@ export function Login() {
       // The phone IS the username now — the server normalizes it, so the same
       // person typing 901234567 or +998 90 123 45 67 lands on one identity.
       const user = await login(loginId.trim(), password);
-      navigate(user.actorType === 'admin' ? '/admin' : '/dashboard', { replace: true });
+      navigate(afterSignIn(location.state, user.actorType === 'admin'), { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.login.failed);
       setLoading(false);

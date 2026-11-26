@@ -17,6 +17,8 @@ import { Admin, AdminRole as AdminRoleEntity, Organization, User } from '../../d
 import type { AccessTokenPayload } from './jwt.types';
 import { PasswordService } from './password.service';
 import { RefreshTokenService } from './refresh-token.service';
+import { LoginPauseService } from './login-pause.service';
+import { assertSafePassword } from './password-rules';
 import { msg } from '../../common/i18n';
 
 export interface LoginResult {
@@ -52,6 +54,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly passwords: PasswordService,
     private readonly refreshTokens: RefreshTokenService,
+    private readonly loginPause: LoginPauseService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -127,6 +130,9 @@ export class AuthService {
     password: string,
     meta: { userAgent?: string | null; ip?: string | null } = {},
   ): Promise<LoginResult> {
+    // A phone with 10 wrong passwords in 15 minutes is paused, the right
+    // password included, whatever address the attempts come from.
+    this.loginPause.assertOpen(phone);
     const found = await this.findPrincipalByPhone(phone);
 
     // One message and one timing profile for "no such account" and "wrong
@@ -139,12 +145,17 @@ export class AuthService {
         '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHR2YWx1ZQ$0000000000000000000000000000000000000000000',
         password,
       );
+      this.loginPause.failed(phone);
       throw genericFailure;
     }
 
     const record = found.kind === 'user' ? found.user! : found.admin!;
     const ok = await this.passwords.verify(record.passwordHash, password);
-    if (!ok) throw genericFailure;
+    if (!ok) {
+      this.loginPause.failed(phone);
+      throw genericFailure;
+    }
+    this.loginPause.succeeded(phone);
 
     if (record.status === 'disabled') {
       throw new ForbiddenException(msg('auth.accountDisabled'));
@@ -378,7 +389,14 @@ export class AuthService {
     if (token) await this.refreshTokens.revokeToken(token);
   }
 
+  /**
+   * Sign out everywhere. Revoking the refresh families alone left every other
+   * device's access token working for up to 15 minutes; bumping tokenVersion
+   * ends them now, as a password change does.
+   */
   async logoutAll(actorType: ActorType, actorId: string): Promise<number> {
+    const repo = this.adminDataSource.getRepository(actorType === 'user' ? User : Admin);
+    await repo.increment({ id: actorId }, 'tokenVersion', 1);
     return this.refreshTokens.revokeAllForActor(actorType, actorId);
   }
 
@@ -403,6 +421,7 @@ export class AuthService {
 
     const ok = await this.passwords.verify(record.passwordHash, currentPassword);
     if (!ok) throw new UnauthorizedException(msg('auth.wrongCurrentPassword'));
+    assertSafePassword(newPassword, record.phone);
 
     const passwordHash = await this.passwords.hash(newPassword);
     // Bumping tokenVersion invalidates every access token already out there,

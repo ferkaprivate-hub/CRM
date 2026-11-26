@@ -1,5 +1,5 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { FindManyOptions, FindOptionsWhere } from 'typeorm';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { MoreThan, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
 import { addMonths, firstDayOfMonth, monthKeyOf } from '@edu/core';
 import { can, type Grants } from '@edu/contracts';
 import { ClockService } from '../../common/services/clock.service';
@@ -7,7 +7,7 @@ import { TenantContext } from '../../common/tenant/tenant-context';
 import { CrudService } from '../../common/services/crud.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, Discount, Enrollment, Student, StudentDiscount } from '../../database/entities';
+import { Course, Discount, Enrollment, Payment, Student, StudentDiscount } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import type { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import type { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
@@ -19,6 +19,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
   private readonly courses;
   private readonly discounts;
   private readonly studentDiscounts;
+  private readonly payments;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -34,6 +35,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     this.courses = repos.forEntity(Course);
     this.discounts = repos.forEntity(Discount);
     this.studentDiscounts = repos.forEntity(StudentDiscount);
+    this.payments = repos.forEntity(Payment);
   }
 
   protected override buildWhere(query: PaginationQueryDto): FindOptionsWhere<Enrollment> {
@@ -69,6 +71,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
 
     const { discountId, discountThisMonth, ...fields } = dto;
     const centre = this.tenant.orgType === 'course_center';
+    if (centre) this.assertNotBeforeGroup(course, dto.enrollmentDate);
     const discount = centre && discountId ? await this.discounts.findOneById(discountId) : null;
     if (centre && discountId) {
       // The same right as giving a discount from the group page afterwards.
@@ -81,7 +84,17 @@ export class EnrollmentsService extends CrudService<Enrollment> {
       individualMonthlyFee: fields.individualMonthlyFee ?? null,
     });
 
-    if (discount) {
+    // A student coming back may still hold this discount from before; a second
+    // copy would stack.
+    const alreadyHeld =
+      discount &&
+      (await this.studentDiscounts.exists({
+        studentId: enrollment.studentId,
+        courseId: enrollment.courseId,
+        discountId: discount.id,
+        applyTo: 'all_months',
+      }));
+    if (discount && !alreadyHeld) {
       // "Apply to the month they join" unticked starts it the month after the
       // first one billed (the owner's decision: ticked by default).
       const enrolled = monthKeyOf(enrollment.enrollmentDate);
@@ -109,6 +122,18 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     const before = await this.findOne(id);
     const left = dto.status !== undefined && dto.status !== 'active' && before.status === 'active';
     const returned = dto.status === 'active' && before.status !== 'active';
+    // Bringing an old enrolment back while the student is in the group again
+    // under a newer one would bill them twice; creating one already refuses it.
+    if (returned) {
+      const other = await this.repo.findOne({
+        where: { studentId: before.studentId, courseId: before.courseId, status: 'active' },
+      });
+      if (other && other.id !== id) throw new ConflictException(msg('enrollment.duplicate'));
+    }
+    if (dto.enrollmentDate !== undefined && this.tenant.orgType === 'course_center') {
+      const course = await this.courses.findOneById(before.courseId);
+      if (course) this.assertNotBeforeGroup(course, dto.enrollmentDate);
+    }
     const updated = await super.update(id, {
       ...dto,
       ...(left ? { endedOn: this.clock.today() } : {}),
@@ -125,5 +150,32 @@ export class EnrollmentsService extends CrudService<Enrollment> {
       await this.timelines.recalculate(pair, { fromMonth: this.clock.currentMonthKey() });
     }
     return updated;
+  }
+
+  /**
+   * A centre student's start in a group can't be before the group starts (the
+   * owner's decision of 2026-11-26): it is where billing counts from, so it
+   * billed months the group never had.
+   */
+  private assertNotBeforeGroup(course: Course, date: string): void {
+    if (course.startDate && date < course.startDate) {
+      throw new BadRequestException(msg('enrollment.beforeGroupStart', { date: course.startDate }));
+    }
+  }
+
+  /**
+   * Money received keeps its enrolment (the owner's decision of 2026-11-26):
+   * without it the months fall off the student's timeline. Withdrawing is how
+   * someone leaves.
+   */
+  override async remove(id: string): Promise<Enrollment> {
+    const enrollment = await this.findOne(id);
+    const paid = await this.payments.exists({
+      studentId: enrollment.studentId,
+      courseId: enrollment.courseId,
+      amountPaid: MoreThan(0),
+    });
+    if (paid) throw new ConflictException(msg('enrollment.hasPayments'));
+    return super.remove(id);
   }
 }

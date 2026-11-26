@@ -111,9 +111,11 @@ export function Badge({ status, label }: { status: string; label?: string }) {
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
+  /** A short line under the field; an error takes its place. */
+  hint?: string;
 }
 
-export function Input({ label, error, className = '', ...props }: InputProps) {
+export function Input({ label, error, hint, className = '', ...props }: InputProps) {
   return (
     <div>
       {label && <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>}
@@ -121,7 +123,11 @@ export function Input({ label, error, className = '', ...props }: InputProps) {
         className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 ${error ? 'border-rose-400' : ''} ${className}`}
         {...props}
       />
-      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      {error ? (
+        <p className="mt-1 text-xs text-rose-600">{error}</p>
+      ) : (
+        hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>
+      )}
     </div>
   );
 }

@@ -7,6 +7,15 @@ export const PERMISSION_KEY = 'orgPermission';
 export const ANY_USER_KEY = 'anyUser';
 export const DIRECTOR_ONLY_KEY = 'directorOnly';
 export const PLATFORM_PERMISSION_KEY = 'platformPermission';
+export const ANY_ACTOR_KEY = 'anyActor';
+
+/**
+ * Also open to platform admins: the account's own profile and password,
+ * notifications, support chat and uploads, which both kinds of account use.
+ * Every other organization route refuses an admin token (`AccessGuard`) —
+ * it has no organization to work in, and used to fail with a 500 instead.
+ */
+export const AnyActor = () => SetMetadata(ANY_ACTOR_KEY, true);
 
 /** Restricts a route (or controller) to private-school organizations. */
 export const SchoolOnly = () => SetMetadata(SCHOOL_ONLY_KEY, true);

@@ -1,10 +1,10 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
 import { normalizePhone } from '@edu/core';
 import type { Paginated, RegistrationStatus } from '@edu/contracts';
 import { paginate } from '../../common/dto/pagination.dto';
-import { Organization, RegistrationRequest, User } from '../../database/entities';
+import { Admin, Organization, RegistrationRequest, User } from '../../database/entities';
 import { RefreshTokenService } from '../auth/refresh-token.service';
 import { OrganizationProvisioningService } from './organization-provisioning.service';
 import type { CreateRegistrationDto } from './dto/registration.dto';
@@ -61,14 +61,26 @@ export class RegistrationsService {
     status: RegistrationStatus | undefined,
     page = 1,
     pageSize = 25,
-  ): Promise<Paginated<RegistrationRequest>> {
+  ): Promise<Paginated<RegistrationRequest & { phoneHasAccount: boolean }>> {
     const [items, total] = await this.ds.getRepository(RegistrationRequest).findAndCount({
       where: status ? { status } : {},
       order: { createdAt: 'DESC' },
       skip: (page - 1) * pageSize,
       take: pageSize,
     });
-    return paginate(items, total, page, pageSize);
+    // The public form accepts a phone that already has an account — telling a
+    // stranger so would reveal who uses EduWay — and the owner sees it here
+    // before pressing approve (the owner's decision of 2026-11-26).
+    const phones = [...new Set(items.map((i) => i.phone))];
+    const [users, admins] = phones.length
+      ? await Promise.all([
+          this.ds.getRepository(User).find({ where: { phone: In(phones) }, select: { id: true, phone: true } }),
+          this.ds.getRepository(Admin).find({ where: { phone: In(phones) }, select: { id: true, phone: true } }),
+        ])
+      : [[], []];
+    const taken = new Set([...users, ...admins].map((x) => x.phone));
+    const flagged = items.map((i) => Object.assign(i, { phoneHasAccount: i.status === 'pending' && taken.has(i.phone) }));
+    return paginate(flagged, total, page, pageSize);
   }
 
   /**

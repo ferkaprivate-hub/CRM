@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import type { FindManyOptions, FindOptionsWhere } from 'typeorm';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { IsNull, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
+import { msg } from '../../common/i18n';
 import { firstDayOfMonth } from '@edu/core';
 import { CrudService } from '../../common/services/crud.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
@@ -9,11 +10,26 @@ import type { CreateStudentDiscountDto, StudentDiscountListQueryDto } from './dt
 
 @Injectable()
 export class DiscountsService extends CrudService<Discount> {
+  private readonly held;
+
   constructor(repos: TenantRepositoryFactory) {
     super(repos, Discount, 'notFound.discount', ['name', 'description'], ['name', 'value', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
     });
+    this.held = repos.forEntity(StudentDiscount);
+  }
+
+  /**
+   * A discount students hold can't be deleted (the owner's decision of
+   * 2026-11-26): deleting it used to take it off them silently, and their next
+   * bills went up with nobody told.
+   */
+  override async remove(id: string): Promise<Discount> {
+    await this.findOne(id);
+    const count = await this.held.count({ where: { discountId: id } });
+    if (count > 0) throw new ConflictException(msg('discount.inUse', { count }));
+    return super.remove(id);
   }
 }
 
@@ -36,14 +52,19 @@ export class StudentDiscountsService extends CrudService<StudentDiscount> {
   }
 
   override async create(dto: CreateStudentDiscountDto): Promise<StudentDiscount> {
-    return super.create({
-      ...dto,
-      // Pinned to the first of the month so it matches how the timeline keys
-      // months, and so the CHECK constraint accepts it.
-      targetMonth:
-        dto.applyTo === 'specific_month' && dto.targetMonth
-          ? firstDayOfMonth(dto.targetMonth.slice(0, 7))
-          : null,
+    // Pinned to the first of the month so it matches how the timeline keys
+    // months, and so the CHECK constraint accepts it.
+    const targetMonth =
+      dto.applyTo === 'specific_month' && dto.targetMonth ? firstDayOfMonth(dto.targetMonth.slice(0, 7)) : null;
+    // The same discount twice on one student and group stacked (10% + 10%).
+    const twice = await this.repo.exists({
+      studentId: dto.studentId,
+      courseId: dto.courseId,
+      discountId: dto.discountId,
+      applyTo: dto.applyTo,
+      targetMonth: targetMonth ?? IsNull(),
     });
+    if (twice) throw new ConflictException(msg('discount.alreadyGiven'));
+    return super.create({ ...dto, targetMonth });
   }
 }
