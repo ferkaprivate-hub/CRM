@@ -51,6 +51,7 @@ import { ContractTemplate, StudentContract } from './contract.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
+import { DebtorsBotLink } from './debtors-bot-link.entity';
 import { User } from './user.entity';
 
 export * from './base.entity';
@@ -105,6 +106,7 @@ export {
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  DebtorsBotLink,
   User,
 };
 
@@ -159,6 +161,7 @@ export const entities = [
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  DebtorsBotLink,
   User,
 ];
 

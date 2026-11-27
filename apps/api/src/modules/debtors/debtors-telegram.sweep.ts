@@ -8,7 +8,6 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantJobRunner } from '../../common/tenant/tenant-job.runner';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { Course } from '../../database/entities';
-import { DEBTORS_TIME } from '../integrations/telegram/telegram-bots.service';
 import { TelegramService } from '../integrations/telegram/telegram.service';
 import { debtorsMessage } from './debtors-telegram.message';
 import { DebtorsService } from './debtors.service';
@@ -22,7 +21,7 @@ export interface DebtorsSweepResult {
 }
 
 /**
- * Every morning at `DEBTORS_TIME`, each course centre group with a Telegram
+ * Every day at its centre's time (10:00 until the director picks another), each course centre group with a Telegram
  * chat gets its debtor list there, from the debtors bot (the owner's
  * decision). The list is `GET /debtors/warnings`: who owes for a month past
  * its due date. A group where nobody does gets nothing.
@@ -61,26 +60,34 @@ export class DebtorsTelegramSweep {
     void this.run();
   }
 
-  /** `anyTime` skips the clock, for a deliberate run. Safe to call whenever. */
+  /**
+   * `anyTime` skips the clock, for a deliberate run. Safe to call whenever.
+   *
+   * Each centre has its own time and an off switch (`settings.debtors_time`,
+   * `debtors_auto`), set by its director (the owner's decisions of
+   * 2026-11-27); a centre is due once its time has come today.
+   */
   async run(options: { anyTime?: boolean } = {}): Promise<DebtorsSweepResult> {
     const result: DebtorsSweepResult = { organizations: 0, sent: 0, failed: 0 };
     if (this.running) return result;
-    if (!options.anyTime && currentTime(this.clock.timeZone) < DEBTORS_TIME) return result;
     this.running = true;
     try {
       const token = (await this.telegram.config()).debtorsBotToken;
       if (!token) return result;
       const today = this.clock.today();
+      const now = options.anyTime ? '23:59' : currentTime(this.clock.timeZone);
       // On the admin connection: deciding whom to visit is a question about
       // every organization, which no tenant-scoped query may ask.
       const organizations: { id: string; type: OrgType }[] = await this.admin.query(
         `SELECT o."id", o."type" FROM "organizations" o
+           JOIN "settings" s ON s."organization_id" = o."id"
           WHERE o."type" = 'course_center' AND o."status" = 'active'
+            AND s."debtors_auto" = true AND s."debtors_time" <= $2
             AND EXISTS (
               SELECT 1 FROM "courses" c
                WHERE c."organization_id" = o."id" AND c."telegram_chat_id" IS NOT NULL
                  AND (c."telegram_debtors_sent_on" IS NULL OR c."telegram_debtors_sent_on" < $1))`,
-        [today],
+        [today, now],
       );
       for (const organization of organizations) {
         result.organizations++;

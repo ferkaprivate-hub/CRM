@@ -8,11 +8,19 @@ import type {
   TelegramWebhookDto,
 } from '@edu/contracts';
 import { msg, translate } from '../../../common/i18n';
-import type { TelegramSettings } from '../../../database/entities';
+import { TenantContext } from '../../../common/tenant/tenant-context';
+import { TenantRepositoryFactory } from '../../../common/tenant/tenant.repository';
+import { Settings, type TelegramSettings } from '../../../database/entities';
 import { type InlineKeyboard, type TelegramConfig, TelegramService, WEBHOOK_PATH } from './telegram.service';
 
-/** When the debtors bot posts each group's list, in the organization's time zone. */
+/**
+ * When the debtors bot posts each group's list, in the organization's time
+ * zone, until a centre's director picks another (`settings.debtors_time`).
+ */
 export const DEBTORS_TIME = '10:00';
+
+/** A director's private message or button press; true when it was theirs to handle. */
+export type DirectorControls = (token: string, update: TelegramUpdate) => Promise<boolean>;
 
 /**
  * The debtors bot the owner named, @eduwayerpbot. A group form links to it even
@@ -39,11 +47,30 @@ const LANGUAGE_PICKER: InlineKeyboard = {
   ],
 };
 
+/** Who sent something, as Telegram describes them. */
+export interface TelegramSender {
+  id: number;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+}
+
 /** The parts of a Telegram update this handles. */
 export interface TelegramUpdate {
-  message?: { message_id: number; chat?: { id: number; type?: string }; text?: string; reply_to_message?: { message_id: number } };
+  message?: {
+    message_id: number;
+    chat?: { id: number; type?: string };
+    from?: TelegramSender;
+    text?: string;
+    reply_to_message?: { message_id: number };
+  };
   edited_message?: TelegramUpdate['message'];
-  callback_query?: { id: string; data?: string; message?: { chat?: { id: number } } };
+  callback_query?: {
+    id: string;
+    data?: string;
+    from?: TelegramSender;
+    message?: { message_id?: number; chat?: { id: number } };
+  };
 }
 
 /**
@@ -57,7 +84,32 @@ export interface TelegramUpdate {
  */
 @Injectable()
 export class TelegramBotsService {
-  constructor(private readonly telegram: TelegramService) {}
+  private director: DirectorControls | null = null;
+  private readonly settings;
+
+  constructor(
+    private readonly telegram: TelegramService,
+    repos: TenantRepositoryFactory,
+    private readonly tenant: TenantContext,
+  ) {
+    this.settings = repos.forEntity(Settings);
+  }
+
+  /**
+   * The centre director's controls (the debtors module) see a private message
+   * or a button press first. Registered from there, so this module does not
+   * have to import the one that already imports it.
+   */
+  useDirectorControls(controls: DirectorControls): void {
+    this.director = controls;
+  }
+
+  /** The time the caller's centre posts its lists; the default outside one. */
+  async centreTime(): Promise<string> {
+    if (!this.tenant.organizationId) return DEBTORS_TIME;
+    const row = await this.settings.findOne({ where: {} });
+    return row?.debtorsTime ?? DEBTORS_TIME;
+  }
 
   async slots(baseUrl: string): Promise<TelegramBotsDto> {
     const config = await this.telegram.config();
@@ -135,6 +187,7 @@ export class TelegramBotsService {
    * it is only there to post the morning's list. True when handled.
    */
   async handleDebtorsUpdate(token: string, update: TelegramUpdate): Promise<boolean> {
+    if (this.director && (await this.director(token, update))) return true;
     const query = update.callback_query;
     if (query) {
       const language = query.data?.startsWith('lang:') ? query.data.slice(5) : null;

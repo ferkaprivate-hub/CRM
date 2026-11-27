@@ -8,6 +8,6 @@ import { TelegramBotsService } from '../integrations/telegram/telegram-bots.serv
 @Module({
   controllers: [ChatController, TelegramController],
   providers: [ChatService, TelegramService, TelegramBotsService],
-  exports: [ChatService, TelegramService],
+  exports: [ChatService, TelegramService, TelegramBotsService],
 })
 export class ChatModule {}

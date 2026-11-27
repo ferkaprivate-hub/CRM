@@ -853,7 +853,7 @@ bot to the group's Telegram chat and type that chat's id — found with @userinf
 on the group form, where a blue *Botni ishga tushirish* button opens the bot —
 @eduwayerpbot (`DEFAULT_DEBTORS_BOT`) until a debtors bot is saved, so it is always
 there. In
-groups it says nothing. **Every day at `DEBTORS_TIME` (10:00, `APP_TIMEZONE`)**
+groups it says nothing. **Every day at the centre's time (`settings.debtors_time`, 10:00 until its director changes it, `APP_TIMEZONE`)**
 `DebtorsTelegramSweep` posts each centre group's `GET /debtors/warnings` list to its
 chat: "Qarzdorlar / Должники", the group, then *name — month(s) in one word — sum
 so'm* (the owner's format; plain text, never phone numbers). A group nobody owes
@@ -863,6 +863,26 @@ back and a restart never sends twice; a group is done once Telegram has answered
 even with a refusal, and only a request that got no answer is tried again.
 Changing a group's chat clears the stamp. **Course centres only**: a school's group
 has no Telegram field (the owner's decision).
+
+**A centre's director runs the bot from Telegram** (`DebtorsBotDirectorService`, the
+owner's decisions of 2026-11-27). In their profile window (director of a course centre
+only; `DirectorBotPanel`, `GET/PATCH /debtors-bot`, `POST /debtors-bot/code`,
+`DELETE /debtors-bot/link`) they take a one-time code — 8 characters, 10 minutes, stored
+hashed in `debtors_bot_links`, dead once used — and send it to the bot, or open the
+`t.me/<bot>?start=<code>` link that fills it in. That Telegram account then speaks for
+the centre: one account per centre (linking again replaces it; a Telegram account speaks
+for one centre), checked again on every message and button — still the active director
+of an active centre, or the chat is anyone's. The bot gives it a menu: post a group's
+list in that group's chat now, or every group's (the same list as the automatic one,
+which keeps its own daily stamp); the sending time, as hour buttons 07:00–21:00 or any
+`HH:MM` typed as a message, and the on/off switch for the automatic lists
+(`settings.debtors_time` / `debtors_auto`, one for the whole centre, also editable in the
+profile window — last change wins; the sweep posts a centre's lists once its time has
+come, and not at all while switched off); and statistics — a month (this one first,
+stepping back) by student: paid in full, partly, not at all, with billed, collected and
+owed sums from the timeline engine, plus "so far": what Debtors' Jami shows. The bot
+registers these controls with `TelegramBotsService.useDirectorControls`, which sees a
+private message or a `d:` button first; everyone else still gets the language buttons.
 
 ## Deployment
 

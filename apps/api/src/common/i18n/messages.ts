@@ -1100,25 +1100,118 @@ export const MESSAGES = {
   'telegramBot.instructions': {
     en:
       'Hello! I am the EduWay debtors bot.\n\n' +
-      'Every day at {time} I post the students whose payment is overdue into your group’s Telegram chat.\n\n' +
+      'Every day — at {time} unless your centre’s director chooses another time — I post the students whose payment is overdue into your group’s Telegram chat.\n\n' +
       'To connect a group:\n' +
       '1. Add me to that Telegram group.\n' +
       '2. In EduWay, open the group’s edit window and enter this Telegram group’s ID in the “Telegram group ID” field.\n\n' +
-      'To find the ID, open @userinfobot in Telegram and start it. Among its buttons choose groups, then pick your group from the list: the bot sends you its ID, for example -1001234567890. Enter it with the minus sign.',
+      'To find the ID, open @userinfobot in Telegram and start it. Among its buttons choose groups, then pick your group from the list: the bot sends you its ID, for example -1001234567890. Enter it with the minus sign.\n\n' +
+      'Are you the centre’s director? Open your profile on the EduWay website (top right) and press “Connect Telegram” to choose the sending time, send a list whenever you want and see payment statistics here.',
     uz:
       'Assalomu alaykum! Men EduWay qarzdorlar botiman.\n\n' +
-      'Har kuni soat {time} da guruhingizning Telegram guruhiga to‘lov muddati o‘tgan o‘quvchilar ro‘yxatini yuboraman.\n\n' +
+      'Har kuni — markaz direktori boshqa vaqt tanlamagan bo‘lsa, soat {time} da — guruhingizning Telegram guruhiga to‘lov muddati o‘tgan o‘quvchilar ro‘yxatini yuboraman.\n\n' +
       'Guruhni ulash uchun:\n' +
       '1. Meni o‘sha Telegram guruhga qo‘shing.\n' +
       '2. EduWay’da guruhni tahrirlash oynasini oching va «Telegram guruh ID» maydoniga shu Telegram guruhning ID raqamini kiriting.\n\n' +
-      'ID raqamni bilish uchun Telegram’da @userinfobot ni oching va ishga tushiring. Uning tugmalaridan guruhlarni tanlang, so‘ng ro‘yxatdan kerakli guruhni tanlang: bot o‘sha guruhning ID raqamini yuboradi, masalan -1001234567890. Uni minus belgisi bilan birga kiriting.',
+      'ID raqamni bilish uchun Telegram’da @userinfobot ni oching va ishga tushiring. Uning tugmalaridan guruhlarni tanlang, so‘ng ro‘yxatdan kerakli guruhni tanlang: bot o‘sha guruhning ID raqamini yuboradi, masalan -1001234567890. Uni minus belgisi bilan birga kiriting.\n\n' +
+      'Markaz direktorimisiz? EduWay saytida profilingizni oching (yuqori o‘ng burchak) va «Telegramni ulash» tugmasini bosing: shu yerda yuborish vaqtini tanlaysiz, ro‘yxatni xohlagan paytda yuborasiz va to‘lovlar statistikasini ko‘rasiz.',
     ru:
       'Здравствуйте! Я бот должников EduWay.\n\n' +
-      'Каждый день в {time} я отправляю в Telegram-чат вашей группы список учеников, у которых прошёл срок оплаты.\n\n' +
+      'Каждый день — в {time}, если директор центра не выбрал другое время, — я отправляю в Telegram-чат вашей группы список учеников, у которых прошёл срок оплаты.\n\n' +
       'Чтобы подключить группу:\n' +
       '1. Добавьте меня в этот Telegram-чат.\n' +
       '2. В EduWay откройте окно редактирования группы и введите ID этого чата в поле «ID группы Telegram».\n\n' +
-      'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.',
+      'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.\n\n' +
+      'Вы директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram»: здесь вы сможете выбрать время отправки, отправлять список когда угодно и смотреть статистику оплат.',
+  },
+  'debtorsBot.badTime': {
+    en: 'Enter the time as HH:MM, for example 09:30.',
+    uz: 'Vaqtni SS:DD ko‘rinishida kiriting, masalan 09:30.',
+    ru: 'Введите время в виде ЧЧ:ММ, например 09:30.',
+  },
+  'debtorsBot.codeBad': {
+    en: 'This code is not valid or has expired. Get a new one in your profile on the EduWay website.',
+    uz: 'Bu kod noto‘g‘ri yoki muddati o‘tgan. EduWay saytida profilingizdan yangisini oling.',
+    ru: 'Этот код неверен или устарел. Получите новый в своём профиле на сайте EduWay.',
+  },
+  'debtorsBot.notLinked': {
+    en: 'This Telegram account no longer controls a centre. Connect it again from your profile on the EduWay website.',
+    uz: 'Bu Telegram hisobi endi hech qaysi markazni boshqarmaydi. EduWay saytida profilingizdan qayta ulang.',
+    ru: 'Этот аккаунт Telegram больше не управляет центром. Подключите его снова в профиле на сайте EduWay.',
+  },
+  'debtorsBot.linked': {
+    en: 'Connected! This Telegram account now controls the debtors bot for {centre}.',
+    uz: 'Ulandi! Endi bu Telegram hisobi {centre} uchun qarzdorlar botini boshqaradi.',
+    ru: 'Подключено! Теперь этот аккаунт Telegram управляет ботом должников центра {centre}.',
+  },
+  'debtorsBot.menuOn': {
+    en: '{centre}\nThe debtors lists go out every day at {time}.\n\nWhat would you like to do?',
+    uz: '{centre}\nQarzdorlar ro‘yxati har kuni soat {time} da yuboriladi.\n\nNima qilamiz?',
+    ru: '{centre}\nСписки должников отправляются каждый день в {time}.\n\nЧто сделать?',
+  },
+  'debtorsBot.menuOff': {
+    en: '{centre}\nAutomatic debtors lists are off; you can still send one from here.\n\nWhat would you like to do?',
+    uz: '{centre}\nAvtomatik qarzdorlar ro‘yxati o‘chirilgan; uni shu yerdan istalgan payt yuborishingiz mumkin.\n\nNima qilamiz?',
+    ru: '{centre}\nАвтоматические списки должников выключены; отправить список можно отсюда.\n\nЧто сделать?',
+  },
+  'debtorsBot.btnSend': { en: '📋 Send a debtors list now', uz: '📋 Qarzdorlar ro‘yxatini hozir yuborish', ru: '📋 Отправить список должников сейчас' },
+  'debtorsBot.btnTime': { en: '⏰ Sending time', uz: '⏰ Yuborish vaqti', ru: '⏰ Время отправки' },
+  'debtorsBot.btnStats': { en: '📊 Statistics', uz: '📊 Statistika', ru: '📊 Статистика' },
+  'debtorsBot.btnMenu': { en: '« Menu', uz: '« Menyu', ru: '« Меню' },
+  'debtorsBot.btnAll': { en: 'All groups', uz: 'Barcha guruhlar', ru: 'Все группы' },
+  'debtorsBot.btnAutoOff': { en: 'Turn automatic lists off', uz: 'Avtomatik yuborishni o‘chirish', ru: 'Выключить автоотправку' },
+  'debtorsBot.btnAutoOn': { en: 'Turn automatic lists on', uz: 'Avtomatik yuborishni yoqish', ru: 'Включить автоотправку' },
+  'debtorsBot.btnTotal': { en: 'So far (all months)', uz: 'Hozirgacha (barcha oylar)', ru: 'На сегодня (все месяцы)' },
+  'debtorsBot.btnThisMonth': { en: 'This month', uz: 'Shu oy', ru: 'Этот месяц' },
+  'debtorsBot.pickGroup': {
+    en: 'Which group’s debtors list should I post in its Telegram chat now?',
+    uz: 'Qaysi guruhning qarzdorlar ro‘yxatini uning Telegram guruhiga hozir yuboray?',
+    ru: 'Список должников какой группы отправить в её Telegram-чат сейчас?',
+  },
+  'debtorsBot.noGroups': {
+    en: 'No group has a Telegram chat yet. Enter one in “Telegram group ID” on the group form on the website.',
+    uz: 'Hali hech bir guruhda Telegram guruhi yo‘q. Saytda guruh oynasidagi «Telegram guruh ID» maydonini to‘ldiring.',
+    ru: 'Ни у одной группы ещё нет Telegram-чата. Укажите его в поле «ID группы Telegram» в форме группы на сайте.',
+  },
+  'debtorsBot.sentOne': { en: '✅ {group}: posted.', uz: '✅ {group}: yuborildi.', ru: '✅ {group}: отправлено.' },
+  'debtorsBot.emptyOne': {
+    en: '— {group}: nobody owes, nothing posted.',
+    uz: '— {group}: qarzdor yo‘q, hech narsa yuborilmadi.',
+    ru: '— {group}: должников нет, ничего не отправлено.',
+  },
+  'debtorsBot.failedOne': {
+    en: '⚠️ {group}: Telegram refused ({reason}). Is the bot still in that group?',
+    uz: '⚠️ {group}: Telegram rad etdi ({reason}). Bot o‘sha guruhda bormi?',
+    ru: '⚠️ {group}: Telegram отказал ({reason}). Бот всё ещё в этой группе?',
+  },
+  'debtorsBot.sentAll': {
+    en: 'Posted in {sent} group(s); {empty} with nobody owing; {failed} refused.',
+    uz: '{sent} ta guruhga yuborildi; {empty} tasida qarzdor yo‘q; {failed} tasi rad etildi.',
+    ru: 'Отправлено в {sent} групп(ы); в {empty} должников нет; {failed} — отказ.',
+  },
+  'debtorsBot.timePrompt': {
+    en: 'The lists go out every day at {time}. Pick an hour, or type any time as a message, e.g. 09:30.',
+    uz: 'Ro‘yxatlar har kuni soat {time} da yuboriladi. Soatni tanlang yoki istalgan vaqtni xabar qilib yozing, masalan 09:30.',
+    ru: 'Списки уходят каждый день в {time}. Выберите час или напишите любое время сообщением, например 09:30.',
+  },
+  'debtorsBot.timeSet': {
+    en: 'Done: the lists will go out every day at {time}.',
+    uz: 'Tayyor: ro‘yxatlar har kuni soat {time} da yuboriladi.',
+    ru: 'Готово: списки будут уходить каждый день в {time}.',
+  },
+  'debtorsBot.autoIsOff': {
+    en: 'Automatic lists are off. Pick an hour (or type a time like 09:30) to turn them back on.',
+    uz: 'Avtomatik yuborish o‘chirilgan. Qayta yoqish uchun soatni tanlang (yoki 09:30 kabi vaqtni yozing).',
+    ru: 'Автоотправка выключена. Выберите час (или напишите время, например 09:30), чтобы включить её снова.',
+  },
+  'debtorsBot.statsMonth': {
+    en: '📊 {month}\n\nPaid in full: {full}\nPaid partly: {partial}\nNot paid: {none}\n\nBilled: {billed}\nCollected: {collected}\nStill owed: {owed}',
+    uz: '📊 {month}\n\nTo‘liq to‘lagan: {full}\nQisman to‘lagan: {partial}\nTo‘lamagan: {none}\n\nHisoblangan: {billed}\nYig‘ilgan: {collected}\nQarz qolgan: {owed}',
+    ru: '📊 {month}\n\nОплатили полностью: {full}\nОплатили частично: {partial}\nНе оплатили: {none}\n\nНачислено: {billed}\nСобрано: {collected}\nОсталось долга: {owed}',
+  },
+  'debtorsBot.statsTotal': {
+    en: '📊 So far (all months)\n\nStudents who owe: {students}\nTotal owed: {owed}',
+    uz: '📊 Hozirgacha (barcha oylar)\n\nQarzdor o‘quvchilar: {students}\nJami qarz: {owed}',
+    ru: '📊 На сегодня (все месяцы)\n\nУчеников с долгом: {students}\nВсего долга: {owed}',
   },
   'group.startDateRequired': {
     en: 'Enter the date the group starts.',

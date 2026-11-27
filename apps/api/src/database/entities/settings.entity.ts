@@ -43,6 +43,18 @@ export class Settings extends TimestampedOrgOwnedEntity {
   @Column({ type: 'varchar', length: 10, default: 'monthly' })
   billingType: BillingType;
 
+  /**
+   * Course centres: when the debtors bot posts each group's list, `HH:MM` in
+   * `APP_TIMEZONE`, and whether it posts by itself at all. One time for the
+   * whole centre, set by its director from the bot or the profile window (the
+   * owner's decisions of 2026-11-27).
+   */
+  @Column({ type: 'varchar', length: 5, default: '10:00' })
+  debtorsTime: string;
+
+  @Column({ type: 'boolean', default: true })
+  debtorsAuto: boolean;
+
   /** Private schools: timetable days, ISO numbers (1 = Monday). Mon–Sat by default. */
   @Column({ type: 'smallint', array: true, default: () => `'{1,2,3,4,5,6}'::smallint[]` })
   workingDays: number[];

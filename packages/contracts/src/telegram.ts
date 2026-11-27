@@ -67,3 +67,28 @@ export interface DebtorsBotDto {
   /** When the lists go out each day, in the organization's time zone. */
   time: string;
 }
+
+/** A course centre director's control of the debtors bot, as their profile window shows it. */
+export interface DirectorBotDto {
+  /** The bot's @name, for the "open the bot" link. */
+  botUsername: string;
+  /** The Telegram account in control, or null while none is linked. */
+  linked: { username: string | null; name: string | null; linkedAt: string } | null;
+  /** When the automatic lists go out, `HH:MM`. */
+  time: string;
+  /** False: no automatic lists; the director can still send one from the bot. */
+  auto: boolean;
+}
+
+/** A fresh one-time code: shown once, valid until `expiresAt`. */
+export interface DirectorBotCodeDto {
+  code: string;
+  /** Opens the bot with the code already filled in. */
+  link: string;
+  expiresAt: string;
+}
+
+export interface UpdateDirectorBotDto {
+  time?: string;
+  auto?: boolean;
+}

@@ -8,6 +8,9 @@ import type {
   DebtorRowDto,
   DebtorsMode,
   DebtorsResponseDto,
+  DirectorBotCodeDto,
+  DirectorBotDto,
+  UpdateDirectorBotDto,
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
@@ -374,6 +377,15 @@ export const adminApi = {
 export const telegramApi = {
   /** The debtors bot's @name, for the "start the bot" link on a group's form. */
   debtorsBot: () => http.get<DebtorsBotDto>('/integrations/telegram/debtors-bot'),
+};
+
+/** A course centre director's control of the debtors bot (their profile window). */
+export const directorBotApi = {
+  status: () => http.get<DirectorBotDto>('/debtors-bot'),
+  /** A fresh one-time code — no popup: the code itself is what appears. */
+  code: () => http.post<DirectorBotCodeDto>('/debtors-bot/code'),
+  disconnect: announce('saved', () => http.delete<DirectorBotDto>('/debtors-bot/link')),
+  update: announce('saved', (body: UpdateDirectorBotDto) => http.patch<DirectorBotDto>('/debtors-bot', body)),
 };
 
 export const publicApi = {
