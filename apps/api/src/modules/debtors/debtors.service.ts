@@ -118,15 +118,20 @@ export class DebtorsService {
       ? this.clock.currentMonthKey()
       : (options.month ?? this.clock.currentMonthKey());
 
-    // Jami at a course centre counts this month from its 1st: a student is a
-    // debtor from the start of the month and overdue after the 5th (the
-    // owner's decision). A school counts only months past their due date.
+    // A month is owed only once its due date has passed. At a course centre
+    // that is the 5th — "they pay, then study", so days 1–5 are for paying and
+    // nobody is a debtor for the month yet — or, for a student who started
+    // after the 5th, their 3rd lesson (the owner's decisions of 2026-11-27,
+    // superseding "from the 1st"); in both views, so earlier months still owed
+    // show on days 1–5 while the new one does not. A school's Jami counts the
+    // same way; its Oylik still shows the month before it is due.
     const centre = this.tenant.orgType === 'course_center';
+    const due = (e: MonthEntry) => (e.dueDate ?? lastDayOfMonth(e.monthKey)) < today;
     const counts = !total
-      ? (e: MonthEntry) => e.monthKey === targetMonth
-      : centre
-        ? (e: MonthEntry) => e.monthKey <= targetMonth
-        : (e: MonthEntry) => (e.dueDate ?? lastDayOfMonth(e.monthKey)) < today;
+      ? centre
+        ? (e: MonthEntry) => e.monthKey === targetMonth && due(e)
+        : (e: MonthEntry) => e.monthKey === targetMonth
+      : due;
 
     const timelines = await this.timelines.build(
       options.courseId ? { courseId: options.courseId } : {},

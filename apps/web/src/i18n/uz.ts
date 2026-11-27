@@ -696,7 +696,7 @@ export const uz: Dictionary = {
     modeMonth: 'Oylik',
     modeTotal: 'Jami',
     totalHint: 'To‘lov muddati o‘tgan barcha oylar, har bir o‘quvchi bo‘yicha jamlangan. Oylarni ko‘rish uchun o‘quvchini bosing.',
-    totalHintCentre: 'Joriy oygacha bo‘lgan barcha to‘lanmagan oylar, joriy oy 1-sanadan hisoblanadi; 5-sanadan keyin muddati o‘tgan bo‘ladi. Oylarni ko‘rish uchun o‘quvchini bosing.',
+    totalHintCentre: 'To‘lov muddati o‘tgan barcha to‘lanmagan oylar, o‘quvchi bo‘yicha: muddat — oyning 5-sanasi, 5-sanadan keyin boshlagan o‘quvchi uchun esa uning 3-darsi. 1–5-sanalarda joriy oy hali qarz hisoblanmaydi. Oylarni ko‘rish uchun o‘quvchini bosing.',
     allGroups: 'Barcha guruhlar',
     searchPlaceholder: 'O‘quvchi, guruh yoki telefon bo‘yicha qidirish',
     truncated:

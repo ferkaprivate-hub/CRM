@@ -156,11 +156,20 @@ which rolls back a day east of UTC — every due date was one day early.
   brought back while a newer one is active — both used to bill twice.
 - The dashboard's "overdue" is Debtors' (owed after the due date, every month), not the
   rows whose saved status says so; a partly paid month keeps "partial" past its due date.
-- Debtors counts two ways (the owner's decision): **Oylik** is one billing month, the
-  current one included before it is due; **Jami** sums every month per student — at a
-  school only months past their due date, at a course centre every month up to this
-  one, counted from its 1st. `GET /debtors` pages by student, never by month, so a
-  person's total is never split across pages.
+- Debtors counts two ways (the owner's decision): **Oylik** is one billing month; **Jami**
+  sums every month per student. **A month is owed only once its due date has passed**
+  (the owner's decision of 2026-11-27, replacing "a centre counts from the 1st"): at a
+  course centre students "pay, then study", so on the 1st–5th nobody is a debtor for the
+  new month (earlier months still owed show as before), in both views, the dashboard, the
+  bot and the morning lists alike. A school's Jami counts the same way; its Oylik still
+  shows the month before it is due. `GET /debtors` pages by student, never by month, so
+  a person's total is never split across pages.
+- **A centre student who starts after the 5th owes their first month after their 3rd
+  lesson** (`PaymentTimelineService.firstMonthDues` → the engine's `firstMonthDueDate`):
+  the group's real lessons from their start (`LessonCalendarService`, a moved lesson on
+  its new day), held whether or not they came; a group with no schedule counts its lesson
+  days, one with neither falls due on the start day. Owed from the day after. Only the
+  first month moves; the rest fall due on the 5th.
 
 **A course centre bills Oylik or Kunlik — one switch for the whole centre**
 (`settings.billing_type`, Settings → Funksiyalar; a school is always `monthly`). Oylik is

@@ -712,7 +712,7 @@ export const en = {
     modeMonth: 'Monthly',
     modeTotal: 'Total',
     totalHint: 'Every month past its due date, added up per student. Click a student to see the months.',
-    totalHintCentre: 'Every unpaid month up to this one, counted from the 1st; after the 5th a month is overdue. Click a student to see the months.',
+    totalHintCentre: 'Every month still unpaid after its due date, added up per student: the 5th, or for a student who started after the 5th, their 3rd lesson. On the 1st–5th this month is not owed yet. Click a student to see the months.',
     allGroups: 'All groups',
     searchPlaceholder: 'Search by student, group or phone',
     truncated:

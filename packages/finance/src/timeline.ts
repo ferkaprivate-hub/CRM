@@ -90,6 +90,13 @@ export interface TimelineOptions {
   /** Today. Together with `dueDay`, a month still wholly unpaid after its due date is `overdue`. */
   today?: DateOnly | null;
   /**
+   * When the enrolment's first billed month falls due, if not on `dueDay`: a
+   * course centre student who starts after the 5th owes their first month after
+   * their 3rd lesson (the owner's decision of 2026-11-27), worked out by the
+   * caller from the group's calendar.
+   */
+  firstMonthDueDate?: DateOnly | null;
+  /**
    * The dates of this student's lessons in this group marked "to'lanmaydi",
    * one entry per lesson (a day with two such lessons appears twice). Only a
    * daily group reads them.
@@ -261,6 +268,9 @@ export function buildPaymentTimeline(
   // centre's, whose fee falls due on a day of the month and who is told so.
   const pastDue = (dueDate: DateOnly | null) =>
     Boolean(options.dueDay && options.today && dueDate && dueDate < options.today);
+  // The first month may fall due later than the others (a mid-month start).
+  const firstDue = (month: MonthKey): DateOnly | null =>
+    month === startMonth && options.firstMonthDueDate ? options.firstMonthDueDate : null;
 
   const entries: MonthEntry[] = [];
   let cursor = startMonth;
@@ -274,8 +284,10 @@ export function buildPaymentTimeline(
     if (payment) {
       const amount = toAmount(payment.amount);
       const amountPaid = toAmount(payment.amountPaid);
+      const dueDate = firstDue(cursor) ?? payment.dueDate;
       let status = statusOf(payment);
-      if (status === 'unpaid' && pastDue(payment.dueDate)) status = 'overdue';
+      if (status === 'overdue' && firstDue(cursor) && !pastDue(dueDate)) status = 'unpaid';
+      if (status === 'unpaid' && pastDue(dueDate)) status = 'overdue';
       entries.push({
         monthKey: cursor,
         status,
@@ -289,12 +301,12 @@ export function buildPaymentTimeline(
         lessons: charge.lessons,
         paymentId: payment.id,
         paymentMethod: payment.paymentMethod,
-        dueDate: payment.dueDate,
+        dueDate,
       });
     } else if (!isFuture || courseEndMonth) {
       // A future month is only shown when the course has a known end date;
       // otherwise there is nothing to project onto and the timeline just stops.
-      const dueDate = dueDateOf(cursor, options.dueDay);
+      const dueDate = firstDue(cursor) ?? dueDateOf(cursor, options.dueDay);
       const status: MonthStatus = isFuture ? 'upcoming' : pastDue(dueDate) ? 'overdue' : 'unpaid';
       entries.push({
         monthKey: cursor,
