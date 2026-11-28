@@ -1,6 +1,8 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
+import { requestHost } from '../../common/http/request-host';
 import { CreateRegistrationDto } from './dto/registration.dto';
 import { RegistrationsService } from './registrations.service';
 
@@ -17,8 +19,8 @@ export class RegistrationsController {
   @Throttle({ default: { limit: 3, ttl: 3_600_000 } })
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() dto: CreateRegistrationDto) {
-    const request = await this.service.create(dto);
+  async create(@Body() dto: CreateRegistrationDto, @Req() req: Request) {
+    const request = await this.service.create(dto, requestHost(req));
     // Only what the submitter needs to see; nothing about review state.
     return { id: request.id, status: request.status, createdAt: request.createdAt };
   }

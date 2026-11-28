@@ -24,6 +24,7 @@ import { escapeLike, paginate } from '../../common/dto/pagination.dto';
 import { msg } from '../../common/i18n';
 import { Admin, AdminRole, Lead, LeadCampaign, LeadComment, LeadStatus } from '../../database/entities';
 import { TelegramService } from '../integrations/telegram/telegram.service';
+import { newLeadMessage, ORG_LABEL } from '../integrations/telegram/leads-group.messages';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrganizationProvisioningService } from '../admin/organization-provisioning.service';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
@@ -44,7 +45,6 @@ const REPEAT_WINDOW_MS = 10 * 60 * 1000;
 /** No O/0 or I/l/1: the code ends up in links people read out and retype. */
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
-const ORG_LABEL = { private_school: 'Private school', course_center: 'Course centre' } as const;
 
 /**
  * The platform's sales pipeline.
@@ -486,7 +486,7 @@ export class CrmService {
    * and are not awaited — an outage at Telegram must not make a customer who
    * has just filled in a form see an error.
    */
-  async intake(dto: PublicLeadDto): Promise<void> {
+  async intake(dto: PublicLeadDto, site = ''): Promise<void> {
     if (dto.website && dto.website.trim() !== '') return;
 
     const phone = normalizePhone(dto.phone);
@@ -514,7 +514,7 @@ export class CrmService {
       }),
     );
 
-    void this.announce(lead, campaign).catch((error: Error) =>
+    void this.announce(lead, campaign, site).catch((error: Error) =>
       this.log.warn(`New-lead announcement failed: ${error.message}`),
     );
   }
@@ -533,7 +533,7 @@ export class CrmService {
       .getMany();
   }
 
-  private async announce(lead: Lead, campaign: LeadCampaign | null): Promise<void> {
+  private async announce(lead: Lead, campaign: LeadCampaign | null, site: string): Promise<void> {
     const owners = await this.activeOwners();
     await Promise.all(
       owners.map((o) =>
@@ -548,15 +548,7 @@ export class CrmService {
       ),
     );
 
-    const text =
-      `New lead\n` +
-      `Type: ${ORG_LABEL[lead.orgType]}\n` +
-      `Name: ${lead.name}\n` +
-      `Position: ${lead.position}\n` +
-      `Phone: ${lead.phone}\n` +
-      (campaign ? `Campaign: ${campaign.name} (${campaign.source})\n` : '') +
-      `\n${lead.message}`;
-    await this.telegram.sendToLeadsGroup(text);
+    await this.telegram.sendToLeadsGroup(newLeadMessage(lead, campaign, site));
   }
 
   /** Used by the team service to see who can be assigned. */

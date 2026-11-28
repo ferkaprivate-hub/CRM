@@ -1,6 +1,8 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
+import { requestHost } from '../../common/http/request-host';
 import { CrmService } from './crm.service';
 import { PublicLeadDto } from './dto/crm.dto';
 
@@ -22,8 +24,8 @@ export class LeadsPublicController {
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() dto: PublicLeadDto): Promise<{ ok: true }> {
-    await this.crm.intake(dto);
+  async create(@Body() dto: PublicLeadDto, @Req() req: Request): Promise<{ ok: true }> {
+    await this.crm.intake(dto, requestHost(req));
     return { ok: true };
   }
 }

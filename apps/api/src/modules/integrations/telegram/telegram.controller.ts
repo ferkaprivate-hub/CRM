@@ -6,6 +6,7 @@ import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { TELEGRAM_JOBS, type DebtorsBotDto, type TelegramJob } from '@edu/contracts';
 import { Public } from '../../../common/decorators/public.decorator';
 import { AnyUser } from '../../../common/decorators/access.decorator';
+import { requestHost } from '../../../common/http/request-host';
 import { PlatformAdminGuard } from '../../../common/guards/platform-admin.guard';
 import { ChatService } from '../../chat/chat.service';
 import { DEFAULT_DEBTORS_BOT, TelegramBotsService, type TelegramUpdate } from './telegram-bots.service';
@@ -26,8 +27,7 @@ const JOBS = Object.fromEntries(TELEGRAM_JOBS.map((job) => [job, job])) as Recor
  */
 function baseUrlOf(req: Request): string {
   const proto = String(req.headers['x-forwarded-proto'] ?? req.protocol).split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
-  return `${proto}://${host}`;
+  return `${proto}://${requestHost(req)}`;
 }
 
 @Controller('integrations/telegram')

@@ -834,7 +834,12 @@ plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
 message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
 on the Telegram tab (`TELEGRAM_LEADS_CHAT_ID` is only the fallback), with the
 leads bot (see **Telegram bots**). The support webhook ignores anything said in
-that group.
+that group. **A website sign-up (`POST /api/registrations`) is posted to the same
+group** (the owner's request of 2026-11-28), though it stays a registration
+request and does not become a lead. Both messages are built in
+`integrations/telegram/leads-group.messages.ts` and open with a `Source:` line:
+the advert and campaign, or "Website sign-up form", plus the site it arrived on
+(`requestHost`), because test and production may post with the same bot.
 
 ## Telegram bots
 

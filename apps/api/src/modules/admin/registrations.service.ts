@@ -6,6 +6,8 @@ import type { Paginated, RegistrationStatus } from '@edu/contracts';
 import { paginate } from '../../common/dto/pagination.dto';
 import { Admin, Organization, RegistrationRequest, User } from '../../database/entities';
 import { RefreshTokenService } from '../auth/refresh-token.service';
+import { newRegistrationMessage } from '../integrations/telegram/leads-group.messages';
+import { TelegramService } from '../integrations/telegram/telegram.service';
 import { OrganizationProvisioningService } from './organization-provisioning.service';
 import type { CreateRegistrationDto } from './dto/registration.dto';
 import { msg } from '../../common/i18n';
@@ -32,10 +34,16 @@ export class RegistrationsService {
     @InjectDataSource('admin') private readonly ds: DataSource,
     private readonly refreshTokens: RefreshTokenService,
     private readonly provisioning: OrganizationProvisioningService,
+    private readonly telegram: TelegramService,
   ) {}
 
-  /** Public submission. */
-  async create(dto: CreateRegistrationDto): Promise<RegistrationRequest> {
+  /**
+   * Public submission. The leads group hears of it too, like an advert lead,
+   * once the row is saved and without waiting: an outage at Telegram must not
+   * make someone who has just signed up see an error. `site` is the address
+   * the form was on, named in the message.
+   */
+  async create(dto: CreateRegistrationDto, site = ''): Promise<RegistrationRequest> {
     const phone = normalizePhone(dto.phone);
     const repo = this.ds.getRepository(RegistrationRequest);
 
@@ -44,7 +52,7 @@ export class RegistrationsService {
       throw new ConflictException(msg('registration.pendingExists'));
     }
 
-    return repo.save(
+    const saved = await repo.save(
       repo.create({
         orgType: dto.orgType,
         fullName: dto.fullName,
@@ -55,6 +63,10 @@ export class RegistrationsService {
         status: 'pending',
       }),
     );
+    void this.telegram
+      .sendToLeadsGroup(newRegistrationMessage(saved, site))
+      .catch((error: Error) => this.logger.warn(`New-registration announcement failed: ${error.message}`));
+    return saved;
   }
 
   async list(
