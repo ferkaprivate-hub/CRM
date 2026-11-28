@@ -55,6 +55,15 @@ export class SchoolAccessService {
     if (!assigned) throw new ForbiddenException(msg('school.notYourClass'));
   }
 
+  /** The subjects a teacher account teaches in a class; null for anyone unrestricted. */
+  async subjectsTaught(classId: string): Promise<Set<string> | null> {
+    if (!this.isTeacher) return null;
+    const teacher = await this.teachers.findOne({ where: { userId: this.actor().id } });
+    if (!teacher) return new Set();
+    const rows = await this.assignments.find({ where: { classId, teacherId: teacher.id } });
+    return new Set(rows.map((row) => row.subjectId));
+  }
+
   async requireYear(id: string): Promise<AcademicYear> {
     const year = await this.years.findOneById(id);
     if (!year) throw new NotFoundException(msg('notFound.academicYear'));

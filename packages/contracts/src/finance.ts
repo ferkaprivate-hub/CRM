@@ -15,8 +15,16 @@ export interface MonthEntry {
   /** What is billed for this month, after discounts. */
   amount: number;
   amountPaid: number;
-  /** `amount - amountPaid`. */
+  /** `amount - amountPaid`, never below zero. */
   owed: number;
+  /**
+   * What was paid beyond the month's amount. Only a Kunlik month can have it:
+   * a lesson marked "to'lanmaydi" after the month was paid lowers the amount
+   * under what was handed over. Staff settle it by hand.
+   */
+  overpaid: number;
+  /** A Kunlik month: the lessons it charges for out of the month's lessons. Null otherwise. */
+  lessons: { charged: number; total: number } | null;
   /** The undiscounted monthly fee this month was derived from. */
   baseFee: number;
   discountAmount: number;
@@ -34,6 +42,8 @@ export interface TimelineSummary {
   unpaid: number;
   overdue: number;
   upcoming: number;
+  /** Months that cost nothing. */
+  free: number;
   totalOwed: number;
   totalBilled: number;
   totalPaid: number;
@@ -71,6 +81,7 @@ export interface RecordPaymentDto {
   notes?: string | null;
 }
 
+/** One unpaid month of one student in one group. */
 export interface DebtorRowDto {
   studentId: string;
   studentName: string;
@@ -78,8 +89,6 @@ export interface DebtorRowDto {
   guardianPhone: string | null;
   courseId: string;
   courseName: string;
-  officeId: string | null;
-  officeName: string | null;
   monthKey: MonthKey;
   status: MonthStatus;
   amount: number;
@@ -88,6 +97,63 @@ export interface DebtorRowDto {
   dueDate: DateOnly | null;
   /** Null when no `payments` row backs this month yet. */
   paymentId: string | null;
+}
+
+/**
+ * How the Debtors page counts.
+ *
+ * `month` (Oylik): what is unpaid for one billing month, the current one
+ * included before its due date. `total` (Jami): every month whose due date has
+ * already passed, added up per student.
+ */
+export type DebtorsMode = 'month' | 'total';
+
+/** A student and their unpaid months: the unit the Debtors page lists and pages by. */
+export interface DebtorStudentDto {
+  studentId: string;
+  studentName: string;
+  studentPhone: string | null;
+  guardianPhone: string | null;
+  /** The sum of `rows[].owed`. */
+  owed: number;
+  /** Oldest month first. */
+  rows: DebtorRowDto[];
+}
+
+/**
+ * Who a course centre's overdue warning is for: students with a month still
+ * owed after its due date (the 5th), per group, with the group's Telegram
+ * chat. Worked out now; sending it through the bot comes later.
+ */
+export interface DebtorWarningsDto {
+  today: DateOnly;
+  groups: {
+    courseId: string;
+    courseName: string;
+    /** Where the warning will go. Null: the group has not named its chat yet. */
+    telegramChatId: string | null;
+    owed: number;
+    students: {
+      studentId: string;
+      studentName: string;
+      studentPhone: string | null;
+      guardianPhone: string | null;
+      owed: number;
+      months: { monthKey: MonthKey; owed: number; dueDate: DateOnly | null }[];
+    }[];
+  }[];
+}
+
+export interface DebtorsResponseDto {
+  summary: { students: number; entries: number; totalOwed: number };
+  items: DebtorStudentDto[];
+  page: number;
+  pageSize: number;
+  /** Students, not months. */
+  total: number;
+  totalPages: number;
+  /** True when the expansion hit its cap and the list is incomplete. */
+  truncated: boolean;
 }
 
 export interface DebtorsSummaryDto {

@@ -25,23 +25,36 @@ export const ORG_PERMISSION_CATALOG = {
   contracts: ['create', 'update', 'delete'],
   teachers: ['create', 'update', 'delete', 'accounts'],
   staff: ['create', 'update', 'delete'],
-  groups: ['create', 'update', 'delete', 'enroll'],
+  groups: ['create', 'update', 'delete', 'enroll', 'schedules', 'attendance'],
   cameras: ['manage'],
   payments: ['create', 'update', 'delete'],
   debtors: [],
   expenses: ['create', 'update', 'delete'],
-  myLessons: [],
+  myLessons: ['attendance'],
   curriculum: ['create', 'update', 'delete'],
   classes: ['create', 'update', 'delete', 'members'],
   schedule: ['create', 'update', 'delete'],
   journal: ['update'],
   grades: ['create', 'update', 'delete', 'finals'],
   monitoring: [],
-  settings: ['update'],
+  settings: ['update', 'billing'],
 } as const;
 
 /** Menus only a private school has. A course centre's role editor omits them. */
-export const SCHOOL_MENUS = ['myLessons', 'curriculum', 'classes', 'schedule', 'journal', 'grades', 'monitoring'] as const;
+export const SCHOOL_MENUS = ['curriculum', 'classes', 'schedule', 'journal', 'grades', 'monitoring'] as const;
+
+/**
+ * Actions only a course centre has. A private school plans lessons on its
+ * timetable and takes attendance in the journal, and always bills a whole
+ * month, so its role editor omits these. `settings.billing` switches the
+ * centre between Oylik and Kunlik.
+ */
+export const CENTRE_ONLY_PERMISSIONS = [
+  'groups.schedules',
+  'groups.attendance',
+  'myLessons.attendance',
+  'settings.billing',
+] as const;
 
 /** Platform menus — the admin dashboard's tabs. */
 export const PLATFORM_PERMISSION_CATALOG = {
@@ -49,7 +62,8 @@ export const PLATFORM_PERMISSION_CATALOG = {
   requests: ['approve'],
   organizations: ['update'],
   analytics: [],
-  liveChat: ['update'],
+  // Bot settings are the owner's alone, on the Telegram tab.
+  liveChat: [],
   crm: ['viewAll', 'update', 'comment', 'assign', 'delete', 'statuses', 'campaigns'],
   team: ['create', 'update'],
 } as const;

@@ -2,10 +2,11 @@ import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import type { Weekday } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { Course } from './course.entity';
+import type { CourseSchedule } from './course-schedule.entity';
 import type { Room } from './room.entity';
 
 /**
- * One weekly slot of a group: "Monday 15:00–16:30 in room 3".
+ * One weekly slot of a schedule: "Monday 15:00–16:30 in room 3".
  *
  * This replaces the free-text `courses.schedule`, which no program could read.
  * The room lives here rather than on the course because a group genuinely
@@ -23,6 +24,13 @@ export class CourseSession extends TimestampedOrgOwnedEntity {
   @ManyToOne(() => Course, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'course_id' })
   course: Course;
+
+  @Column({ type: 'uuid' })
+  scheduleId: string;
+
+  @ManyToOne('CourseSchedule', (schedule: CourseSchedule) => schedule.sessions, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'schedule_id' })
+  schedule: CourseSchedule;
 
   /** ISO weekday: 1 = Monday … 7 = Sunday. */
   @Column({ type: 'smallint' })

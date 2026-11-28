@@ -1,50 +1,47 @@
 import {
-  Body, Controller, Get, Headers, HttpCode, HttpStatus, Patch, Post, UseGuards,
+  Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseEnumPipe, Post, Put, Req, UseGuards,
 } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import type { Request } from 'express';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { TELEGRAM_JOBS, type DebtorsBotDto, type TelegramJob } from '@edu/contracts';
 import { Public } from '../../../common/decorators/public.decorator';
-import { validationMessage } from '../../../common/i18n';
+import { AnyUser } from '../../../common/decorators/access.decorator';
 import { PlatformAdminGuard } from '../../../common/guards/platform-admin.guard';
-import { PlatformPermissionOf } from '../../../common/decorators/access.decorator';
 import { ChatService } from '../../chat/chat.service';
+import { DEFAULT_DEBTORS_BOT, TelegramBotsService, type TelegramUpdate } from './telegram-bots.service';
 import { TelegramService } from './telegram.service';
 
-class UpdateTelegramDto {
-  /** Write-only. Never returned by any endpoint. */
-  @IsOptional() @IsString() @MaxLength(200) botToken?: string;
-  @IsOptional() @IsString() @MaxLength(50) groupChatId?: string;
-  /** A group's id is a negative number, e.g. -1001234567890. */
-  @IsOptional() @IsString() @Matches(/^-?\d{5,20}$/, { message: validationMessage('validation.chatId') }) leadsChatId?: string;
-  @IsOptional() @IsString() @MaxLength(200) webhookSecret?: string;
-  @IsOptional() @IsString() @MaxLength(400) webhookUrl?: string;
+class UpdateTelegramBotBody {
+  /** Write-only. Never returned by any endpoint; empty keeps the token there is. */
+  @IsOptional() @IsString() @MaxLength(200) token?: string;
+  /** Support and leads: a group's id, a negative number such as -1001234567890. Empty clears it. */
+  @IsOptional() @IsString() @MaxLength(50) chatId?: string | null;
 }
 
-class TestTelegramDto {
-  @IsIn(['support', 'leads'])
-  target: 'support' | 'leads';
-}
+const JOBS = Object.fromEntries(TELEGRAM_JOBS.map((job) => [job, job])) as Record<TelegramJob, TelegramJob>;
 
-interface TelegramMessage {
-  message_id: number;
-  chat?: { id: number };
-  text?: string;
-  reply_to_message?: { message_id: number };
-}
-
-interface TelegramUpdate {
-  message?: TelegramMessage;
-  edited_message?: TelegramMessage;
+/**
+ * This server's own address, as the browser reached it: the address Telegram
+ * is told to deliver to. Caddy passes the Host header and the scheme through.
+ */
+function baseUrlOf(req: Request): string {
+  const proto = String(req.headers['x-forwarded-proto'] ?? req.protocol).split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
+  return `${proto}://${host}`;
 }
 
 @Controller('integrations/telegram')
 export class TelegramController {
   constructor(
     private readonly telegram: TelegramService,
+    private readonly bots: TelegramBotsService,
     private readonly chat: ChatService,
   ) {}
 
   /**
-   * Telegram's webhook.
+   * Telegram's webhook, one address per bot (`/webhook/<bot id>`), so a bot
+   * that does several jobs is handled as each of them. The bare `/webhook` is
+   * the address the live-chat bot was registered on before there were slots.
    *
    * Public by necessity, so the shared secret is the only thing standing
    * between the internet and the ability to inject fabricated staff replies
@@ -57,20 +54,41 @@ export class TelegramController {
   @Public()
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
-  async webhook(
+  legacyWebhook(
     @Headers('x-telegram-bot-api-secret-token') secret: string | undefined,
     @Body() update: TelegramUpdate,
   ): Promise<{ ok: boolean }> {
+    return this.receive(null, secret, update);
+  }
+
+  @Public()
+  @Post('webhook/:botId')
+  @HttpCode(HttpStatus.OK)
+  webhook(
+    @Param('botId') botId: string,
+    @Headers('x-telegram-bot-api-secret-token') secret: string | undefined,
+    @Body() update: TelegramUpdate,
+  ): Promise<{ ok: boolean }> {
+    return this.receive(botId, secret, update);
+  }
+
+  private async receive(botId: string | null, secret: string | undefined, update: TelegramUpdate): Promise<{ ok: boolean }> {
     const config = await this.telegram.config();
-    if (!this.telegram.verifySecret(secret, config.webhookSecret)) {
-      return { ok: true };
+    if (!this.telegram.verifySecret(secret, config.webhookSecret)) return { ok: true };
+
+    const id = botId ?? (config.botToken ? TelegramService.botIdOf(config.botToken) : null);
+    const jobs = this.telegram.jobsOf(id, config);
+
+    if (jobs.includes('debtors') && config.debtorsBotToken) {
+      if (await this.bots.handleDebtorsUpdate(config.debtorsBotToken, update)) return { ok: true };
     }
+    if (botId !== null && !jobs.includes('support')) return { ok: true };
 
     const message = update.message ?? update.edited_message;
     if (!message?.text) return { ok: true };
 
-    // The bot sits in two groups: support, and new sales leads. Nothing said in
-    // the leads group is ever a reply to a customer, whatever it looks like.
+    // The bot may sit in the leads group too. Nothing said there is ever a
+    // reply to a customer, whatever it looks like.
     const leadsChat = config.leadsChatId;
     if (leadsChat && message.chat && String(message.chat.id) === leadsChat) return { ok: true };
 
@@ -84,45 +102,39 @@ export class TelegramController {
     return { ok: true };
   }
 
-  /** Status only. The token and secret are never serialized. */
+  // ── The owner's bot slots ─────────────────────────────────────────────
+  // No `@PlatformPermissionOf`: an undeclared platform route is the owner's
+  // alone, and tokens are not something a role should be able to hand out.
+
   @UseGuards(PlatformAdminGuard)
-  @PlatformPermissionOf('liveChat.view')
-  @Get()
-  async status() {
-    const c = await this.telegram.config();
-    return {
-      configured: Boolean(c.botToken && c.groupChatId),
-      groupChatId: c.groupChatId,
-      leadsChatId: c.leadsChatId,
-      webhookUrl: c.webhookUrl,
-      webhookSecretSet: Boolean(c.webhookSecret),
-    };
+  @Get('bots')
+  slots(@Req() req: Request) {
+    return this.bots.slots(baseUrlOf(req));
   }
 
   @UseGuards(PlatformAdminGuard)
-  @PlatformPermissionOf('liveChat.update')
-  @Patch()
-  async update(@Body() dto: UpdateTelegramDto) {
-    await this.telegram.saveConfig(dto);
-    return this.status();
+  @Put('bots/:job')
+  save(
+    @Param('job', new ParseEnumPipe(JOBS)) job: TelegramJob,
+    @Body() body: UpdateTelegramBotBody,
+    @Req() req: Request,
+  ) {
+    return this.bots.save(job, body, baseUrlOf(req));
   }
 
   @UseGuards(PlatformAdminGuard)
-  @PlatformPermissionOf('liveChat.update')
-  @Post('test')
+  @Post('bots/:job/test')
   @HttpCode(HttpStatus.OK)
-  test(@Body() dto: TestTelegramDto) {
-    return this.telegram.testSend(dto.target);
+  test(@Param('job', new ParseEnumPipe(JOBS)) job: TelegramJob) {
+    return this.telegram.testSend(job);
   }
 
-  @UseGuards(PlatformAdminGuard)
-  @PlatformPermissionOf('liveChat.update')
-  @Post('register-webhook')
-  async register() {
-    const c = await this.telegram.config();
-    if (!c.webhookUrl || !c.webhookSecret) {
-      return { ok: false, description: 'Set webhookUrl and webhookSecret first.' };
-    }
-    return this.telegram.registerWebhook(c.webhookUrl, c.webhookSecret);
+  /** The debtors bot's @name, for the link on a group's form. Public knowledge. */
+  @AnyUser()
+  @Get('debtors-bot')
+  async debtorsBot(): Promise<DebtorsBotDto> {
+    const config = await this.telegram.config();
+    const saved = config.debtorsBotToken ? config.debtorsBotUsername : null;
+    return { username: saved ?? DEFAULT_DEBTORS_BOT, time: await this.bots.centreTime() };
   }
 }

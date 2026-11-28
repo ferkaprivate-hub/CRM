@@ -12,6 +12,7 @@ import { useAcademicYears, useSchoolClasses, useSchoolSubjects } from '@/queries
 import { CONTRACT_KEYS } from '@/queries/keys';
 import { useI18n } from '@/i18n';
 import { TargetLine } from '@/components/ContractTargetLine';
+import { ask, notify } from '@/lib/feedback';
 
 /** "38 KB", "1.2 MB" — templates are small, so kilobytes are the usual answer. */
 function size(bytes: number): string {
@@ -51,7 +52,7 @@ export function Contracts() {
     return (templates ?? []).filter((tpl) => !term || tpl.name.toLowerCase().includes(term));
   }, [templates, search]);
 
-  const fail = (err: unknown) => window.alert(err instanceof ApiError ? err.message : t.contracts.failed);
+  const fail = (err: unknown) => notify.error(err instanceof ApiError ? err.message : t.contracts.failed);
 
   const downloadSample = async () => {
     try {
@@ -70,7 +71,7 @@ export function Contracts() {
   };
 
   const remove = async (tpl: ContractTemplateDto) => {
-    if (!window.confirm(t.contracts.confirmDelete(tpl.name))) return;
+    if (!(await ask({ message: t.contracts.confirmDelete(tpl.name), action: 'delete' }))) return;
     try {
       await contractsApi.removeTemplate(tpl.id);
       await refresh();

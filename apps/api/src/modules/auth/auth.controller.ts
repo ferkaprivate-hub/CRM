@@ -28,10 +28,12 @@ import { CookieService, REFRESH_COOKIE } from './cookie.service';
 import type { AuthenticatedPrincipal } from './jwt.types';
 import { PasswordService } from './password.service';
 import { ChangePasswordDto, LoginDto, SetupDto, UpdateMeDto } from './dto/auth.dto';
+import { assertSafePassword } from './password-rules';
 import { msg } from '../../common/i18n';
-import { AnyUser } from '../../common/decorators/access.decorator';
+import { AnyActor, AnyUser } from '../../common/decorators/access.decorator';
 
 @AnyUser()
+@AnyActor()
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -213,6 +215,7 @@ export class AuthController {
       throw new BadRequestException(msg('auth.invalidSetupToken'));
     }
 
+    assertSafePassword(dto.password, dto.phone);
     const repo = this.adminDataSource.getRepository(Admin);
     const admin = repo.create({
       phone: normalizePhone(dto.phone),

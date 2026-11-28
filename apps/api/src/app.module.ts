@@ -22,12 +22,14 @@ import { SmsModule } from './modules/integrations/sms/sms.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { CamerasModule } from './modules/cameras/cameras.module';
+import { SchedulesModule } from './modules/schedules/schedules.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DebtorsModule } from './modules/debtors/debtors.module';
+import { ScheduleModule } from '@nestjs/schedule';
 import { FinanceModule } from './modules/finance/finance.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SearchModule } from './modules/search/search.module';
@@ -57,6 +59,8 @@ const isProduction = process.env.NODE_ENV === 'production';
     NotificationsModule,
     StorageModule,
     EventEmitterModule.forRoot(),
+    // The timers: hourly overdue tasks, and the morning debtor lists.
+    ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     HealthModule,
     FinanceModule,
@@ -65,6 +69,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     TeachersModule,
     StudentsModule,
     CoursesModule,
+    SchedulesModule,
     CamerasModule,
     TasksModule,
     CrmModule,

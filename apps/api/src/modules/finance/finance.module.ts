@@ -1,5 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ClockService } from '../../common/services/clock.service';
+import { BillingTypeController } from './billing-type.controller';
+import { BillingTypeService } from './billing-type.service';
 import { PaymentTimelineService } from './payment-timeline.service';
 import { TimelineInputLoader } from './timeline-input.loader';
 
@@ -10,7 +12,8 @@ import { TimelineInputLoader } from './timeline-input.loader';
  */
 @Global()
 @Module({
-  providers: [ClockService, TimelineInputLoader, PaymentTimelineService],
-  exports: [ClockService, TimelineInputLoader, PaymentTimelineService],
+  controllers: [BillingTypeController],
+  providers: [ClockService, BillingTypeService, TimelineInputLoader, PaymentTimelineService],
+  exports: [ClockService, BillingTypeService, TimelineInputLoader, PaymentTimelineService],
 })
 export class FinanceModule {}

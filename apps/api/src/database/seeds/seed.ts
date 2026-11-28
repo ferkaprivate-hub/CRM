@@ -256,7 +256,7 @@ const SPEC_A = {
   ],
   courses: [
     { name: 'English B1 Morning', subject: 'English', level: 'Intermediate', fee: 450000, startDate: '2026-03-01', endDate: null },
-    { name: 'Mathematics Foundation', subject: 'Mathematics', level: 'Beginner', fee: 380000, startDate: '2026-03-01', endDate: '2026-12-31' },
+    { name: 'Mathematics Foundation', subject: 'Mathematics', level: 'Beginner', fee: 380000, startDate: '2026-03-01', endDate: null },
   ],
   students: [
     { first: 'Jasur', last: 'Normatov', phone: '935000001', guardian: 'Nodira Normatova', guardianPhone: '935100001' },

@@ -3,50 +3,46 @@ import type { CameraTestResultDto, CameraLiveDto, LiveRoomDto, RoomOccupancyDto,
 import { currentTime, currentWeekday } from '@edu/core';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { CourseSession, Room } from '../../database/entities';
+import { Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
+import { LessonCalendarService, type Occurrence } from '../schedules/lesson-calendar.service';
 import { CameraGatewayService } from './camera-gateway.service';
 import { RoomsService } from './rooms.service';
-
-const hhmm = (t: string): string => t.slice(0, 5);
 
 /**
  * What is happening in each room, and the picture from it.
  *
  * Nothing here is stored. "Which lesson is live" is a question about the
  * current minute, and the answer would be stale before it finished being
- * written — so it is derived on every request from the weekly sessions, using
- * the organization's own clock rather than the viewer's.
+ * written — so it is derived on every request from today's real lessons, using
+ * the organization's own clock rather than the viewer's. A lesson moved to
+ * another date, hour or room shows there.
  */
 @Injectable()
 export class CamerasService {
   private readonly rooms: TenantRepository<Room>;
-  private readonly sessions: TenantRepository<CourseSession>;
 
   constructor(
     repos: TenantRepositoryFactory,
     private readonly clock: ClockService,
     private readonly gateway: CameraGatewayService,
     private readonly roomsService: RoomsService,
+    private readonly calendar: LessonCalendarService,
   ) {
     this.rooms = repos.forEntity(Room);
-    this.sessions = repos.forEntity(CourseSession);
   }
 
   async live(): Promise<CameraLiveDto> {
     const time = currentTime(this.clock.timeZone);
     const weekday = currentWeekday(this.clock.timeZone) as Weekday;
 
-    const [rooms, today] = await Promise.all([
+    const date = this.clock.today();
+    const [rooms, { lessons: today }] = await Promise.all([
       this.rooms.find({ where: { isActive: true }, relations: { office: true }, order: { name: 'ASC' } }),
-      this.sessions.find({
-        where: { dayOfWeek: weekday },
-        relations: { course: { teacher: true } },
-        order: { startTime: 'ASC' },
-      }),
+      this.calendar.between(date, date),
     ]);
 
-    const byRoom = new Map<string, CourseSession[]>();
+    const byRoom = new Map<string, Occurrence[]>();
     for (const s of today) {
       if (!s.roomId) continue;
       byRoom.set(s.roomId, [...(byRoom.get(s.roomId) ?? []), s]);
@@ -54,10 +50,10 @@ export class CamerasService {
 
     const list: LiveRoomDto[] = rooms.map((room) => {
       const slots = byRoom.get(room.id) ?? [];
-      const now = slots.find((s) => hhmm(s.startTime) <= time && time < hhmm(s.endTime)) ?? null;
+      const now = slots.find((s) => s.startTime <= time && time < s.endTime) ?? null;
       // "Next" means next today. A room free for the rest of the day says so,
       // rather than pointing at tomorrow and reading as if it were imminent.
-      const next = slots.find((s) => hhmm(s.startTime) > time) ?? null;
+      const next = slots.find((s) => s.startTime > time) ?? null;
       return {
         roomId: room.id,
         roomName: room.name,
@@ -71,14 +67,13 @@ export class CamerasService {
     return { time, weekday, gatewayConfigured: this.gateway.configured, rooms: list };
   }
 
-  private occupancy(s: CourseSession): RoomOccupancyDto {
-    const teacher = s.course?.teacher;
+  private occupancy(s: Occurrence): RoomOccupancyDto {
     return {
       courseId: s.courseId,
-      courseName: s.course?.name ?? '',
-      teacherName: teacher ? `${teacher.firstName} ${teacher.lastName}`.trim() : null,
-      startTime: hhmm(s.startTime),
-      endTime: hhmm(s.endTime),
+      courseName: s.courseName,
+      teacherName: s.teacherName,
+      startTime: s.startTime,
+      endTime: s.endTime,
     };
   }
 

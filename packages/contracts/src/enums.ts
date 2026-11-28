@@ -62,6 +62,19 @@ export type UserStatus = (typeof USER_STATUSES)[number];
 export const DISCOUNT_TYPES = ['amount', 'percent'] as const;
 export type DiscountType = (typeof DISCOUNT_TYPES)[number];
 
+/**
+ * How a course centre's group bills a month. `monthly` (Oylik): the whole month
+ * whatever day a student starts. `daily` (Kunlik): the month's fee divided by
+ * its lessons, for the lessons a student is there for — from the day they
+ * start to the day they leave, less the missed lessons marked "to'lanmaydi".
+ * A private school's groups are always `monthly`.
+ */
+export const BILLING_TYPES = ['monthly', 'daily'] as const;
+export type BillingType = (typeof BILLING_TYPES)[number];
+
+/** The day of the month a course centre's fee falls due. */
+export const CENTRE_DUE_DAY = 5;
+
 export const DISCOUNT_APPLY_TO = ['all_months', 'specific_month'] as const;
 export type DiscountApplyTo = (typeof DISCOUNT_APPLY_TO)[number];
 
@@ -72,6 +85,8 @@ export const MONTH_STATUSES = [
   'overdue',
   'upcoming',
   'not_enrolled',
+  // A month that costs nothing: a group fee of 0, a full scholarship, a 100% discount.
+  'free',
 ] as const;
 export type MonthStatus = (typeof MONTH_STATUSES)[number];
 

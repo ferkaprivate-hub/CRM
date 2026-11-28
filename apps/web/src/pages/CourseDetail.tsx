@@ -1,19 +1,28 @@
 import { useState } from 'react';
 import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
-import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useStudents } from '@/queries/hooks';
+import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useSettings, useStudents, useTimeline } from '@/queries/hooks';
+import { currentDate, formatContactPhone } from '@edu/core';
+import { GroupFullNote } from '@/components/GroupFullNote';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
-import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { CameraView } from '@/components/CameraView';
-import { scheduleSummary } from '@/lib/sessions';
+import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
+import { ScheduleManager, type ManagerIntent } from '@/components/schedule/ScheduleManager';
+import { GroupWeek } from '@/components/school/GroupWeek';
+import { useAuth } from '@/lib/auth';
+import { dotClass, roomsOf, scheduleTitle } from '@/lib/schedule';
+import { shortDay } from '@/lib/sessions';
+import { GroupStateBadge } from '@/components/GroupStateBadge';
+import { useSchedules } from '@/queries/schedules';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { buildPaymentTimeline } from '@/lib/paymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 interface CourseDetailProps {
   courseId: string;
@@ -36,6 +45,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const { data: studentData } = useStudents({ status: 'active', pageSize: 200 });
   const allStudents = (studentData?.items ?? []) as unknown as Student[];
   const { data: discountData } = useDiscounts({ pageSize: 100 });
+  const { data: settings } = useSettings();
   const discounts = (discountData?.items ?? []) as unknown as Discount[];
   const refresh = useRefresh(FINANCE_KEYS);
   // Which room this group is in *right now*, decided by the server's clock.
@@ -44,10 +54,23 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // Watching a classroom is the Cameras menu's; nobody else asks.
   const { data: live } = useCameraLive(can('cameras.view'));
 
+  // A private school's groups keep a plain weekly list: no schedules, no calendar.
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
+  const { data: scheduleData } = useSchedules(courseId, !isSchool);
+  const [manager, setManager] = useState<ManagerIntent | null>(null);
+
   const [cameraOpen, setCameraOpen] = useState(false);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState('');
+  // A course centre may give a discount as the student joins; whether it covers
+  // the month they join is ticked by default (the owner's decision).
+  const [enrollDiscountId, setEnrollDiscountId] = useState('');
+  // A centre asks for the day the student starts; their first month is counted from it.
+  const [enrollStart, setEnrollStart] = useState('');
+  const [discountThisMonth, setDiscountThisMonth] = useState(true);
+  const [enrollError, setEnrollError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Action menu
@@ -68,8 +91,17 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [discountError, setDiscountError] = useState<string | null>(null);
 
-  // Timeline modal
+  // Timeline modal. The months come from the server, which knows a Kunlik
+  // group's lessons, its missed lessons and the due day; the browser does not.
   const [timelineEnrollment, setTimelineEnrollment] = useState<Enrollment | null>(null);
+  const { data: timelineData, isLoading: timelineLoading } = useTimeline(
+    { studentId: timelineEnrollment?.studentId, courseId },
+    Boolean(timelineEnrollment) && can('payments.view'),
+  );
+  // "This month" for each student comes from the same engine as Debtors, so a
+  // month that costs nothing says so instead of "unpaid", and a Kunlik share,
+  // a discount or a partial payment all show as they really are.
+  const { data: groupTimelines } = useTimeline({ courseId }, can('payments.view'));
 
   const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
   const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
@@ -80,26 +112,46 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // into a 0 so'm fee on screen.
   const feeOf = (e: Enrollment) => Number(e.individualMonthlyFee ?? course?.monthlyFee ?? 0);
 
+  const offerDiscount = !isSchool && can('students.update');
+
+  const openAddStudent = () => {
+    setSelectedStudent('');
+    setEnrollDiscountId('');
+    setEnrollStart('');
+    setDiscountThisMonth(true);
+    setEnrollError(null);
+    setAddStudentOpen(true);
+  };
+
   const handleEnroll = async () => {
     if (!selectedStudent || !course) return;
+    if (!isSchool && !enrollStart) {
+      setEnrollError(t.groupDetail.startDateRequired);
+      return;
+    }
     setSaving(true);
-    const _student = allStudents.find((s) => s.id === selectedStudent);
-    // Auto-set individualMonthlyFee from course fee
-    await enrollmentsApi.create({
-      studentId: selectedStudent,
-      courseId,
-      enrollmentDate: new Date().toISOString().slice(0, 10),
-      status: 'active',
-      individualMonthlyFee: null,
-    });
-    setSaving(false);
-    setSelectedStudent('');
-    setAddStudentOpen(false);
-    void refresh();
+    setEnrollError(null);
+    try {
+      await enrollmentsApi.create({
+        studentId: selectedStudent,
+        courseId,
+        enrollmentDate: isSchool ? currentDate('Asia/Tashkent') : enrollStart,
+        status: 'active',
+        individualMonthlyFee: null,
+        ...(offerDiscount && enrollDiscountId ? { discountId: enrollDiscountId, discountThisMonth } : {}),
+      });
+      setSelectedStudent('');
+      setAddStudentOpen(false);
+      void refresh();
+    } catch (err) {
+      setEnrollError(err instanceof ApiError ? err.message : t.groupDetail.saveFailed);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleRemove = async (enrollment: Enrollment) => {
-    if (!confirm(t.groupDetail.confirmRemove)) return;
+    if (!(await ask({ message: t.groupDetail.confirmRemove, action: 'remove' }))) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     void refresh();
   };
@@ -160,7 +212,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   };
 
   const handleRemoveDiscount = async (sd: StudentDiscount) => {
-    if (!confirm(t.groupDetail.confirmRemoveDiscount)) return;
+    if (!(await ask({ message: t.groupDetail.confirmRemoveDiscount, action: 'remove' }))) return;
     await studentDiscountsApi.remove(sd.id);
     void refresh();
   };
@@ -168,6 +220,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const getStudentDiscounts = (studentId: string) => studentDiscounts.filter((sd) => sd.studentId === studentId);
 
   const currentMonthKey = getMonthKey(new Date());
+
+  const thisMonthOf = (enrollmentId: string) =>
+    groupTimelines?.find((tl) => tl.enrollmentId === enrollmentId)?.entries.find((m) => m.monthKey === currentMonthKey) ?? null;
 
   const isPaidThisMonth = (studentId: string): boolean => {
     const studentPayments = payments.filter((p) => p.studentId === studentId && p.paymentType === 'monthly' && p.billingMonth.slice(0, 7) === currentMonthKey);
@@ -182,7 +237,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // button appears when the lesson starts and goes when it ends.
   const liveRoom = live?.rooms.find((r) => r.now?.courseId === course.id) ?? null;
   const nextRoom = live?.rooms.find((r) => r.next?.courseId === course.id) ?? null;
-  const scheduleLines = scheduleSummary(t, course.sessions ?? []);
+  // Running schedules, each on its own line; the next one's while none has started.
+  const schedules = scheduleData?.schedules ?? [];
+  const running = schedules.filter((s) => s.status === 'running');
+  const scheduleLines = running.length ? running : schedules.filter((s) => s.status === 'upcoming');
+  const today = scheduleData?.today;
 
   const totalExpected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
   const totalCollected = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
@@ -204,14 +263,15 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
         <ArrowLeft size={16} /> {t.groupDetail.back}
       </button>
 
-      {/* Group header */}
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {/* Group card, with a centre's calendar on its right. It drops underneath on narrow screens. */}
+      <div className={isSchool ? 'mb-6' : 'mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(24rem,1fr)]'}>
+      <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-bold text-slate-900">{course.name}</h1>
               {course.subject && <Badge status="active" label={course.subject} />}
-              {!course.isActive && <Badge status="inactive" />}
+              <GroupStateBadge course={course} />
             </div>
             {course.description && <p className="mt-2 max-w-2xl text-sm text-slate-500">{course.description}</p>}
           </div>
@@ -244,16 +304,72 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <InfoItem label={t.common.teacher} value={course.teacherName} />
-          <InfoItem label={t.common.subject} value={course.subject} />
-          <InfoItem label={t.groupDetail.schedule} value={scheduleLines.join(' · ') || course.schedule} />
-          <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
-          <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${formatDate(course.endDate)}` : null} />
-          <InfoItem label={t.common.office} value={course.officeName ?? null} />
-        </div>
+        {isSchool ? (
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <InfoItem label={t.common.teacher} value={course.teacherName} />
+            <InfoItem label={t.common.subject} value={course.subject} />
+            <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
+            <InfoItem label={t.common.office} value={course.officeName ?? null} />
+            <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.groups.noEndYet}` : null} />
+            {course.schedule && <InfoItem label={t.groupDetail.schedule} value={course.schedule} />}
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {scheduleLines.length === 0 && <InfoItem label={t.common.teacher} value={course.teacherName} />}
+            {scheduleLines.length === 0 && <InfoItem label={t.common.subject} value={course.subject} />}
+            {scheduleLines.length === 0 && <InfoItem label={t.groupDetail.schedule} value={course.schedule} />}
+            <InfoItem label={t.groupDetail.defaultFee} value={formatCurrency(Number(course.monthlyFee))} />
+            <InfoItem label={t.common.office} value={course.officeName ?? null} />
+            <InfoItem label={t.groupDetail.duration} value={course.startDate ? `${formatDate(course.startDate)} — ${course.endDate ? formatDate(course.endDate) : t.schedules.noEnd}` : null} />
+            <InfoItem
+              label={t.groupDetail.billing}
+              value={settings?.billingType === 'daily' ? t.groups.billingDaily : t.groups.billingMonthly}
+            />
+            <InfoItem
+              label={t.groupDetail.lessonDays}
+              value={course.billingWeekdays.map((d) => shortDay(t, d)).join(', ') || null}
+            />
+          </div>
+        )}
+        {/* Under Kunlik a group with no lesson days bills the whole month: said here, not hidden. */}
+        {!isSchool && settings?.billingType === 'daily' && course.billingWeekdays.length === 0 && (
+          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <span className="font-medium">{t.groups.noLessonDays}.</span> {t.groups.noLessonDaysHint}
+          </p>
+        )}
 
-        <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
+        {scheduleLines.length > 0 && (
+          <div className="mt-5">
+            <p className="text-xs font-medium text-slate-400">{t.groupDetail.schedule}</p>
+            <div className="mt-1.5 space-y-2">
+              {scheduleLines.map((schedule) => (
+                <div key={schedule.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(schedule.color)}`} />
+                      {scheduleTitle(t, schedule.slots)}
+                    </p>
+                    <p className="mt-0.5 truncate pl-[1.125rem] text-sm text-slate-500">
+                      {[schedule.teacherName, roomsOf(schedule.slots)].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  {schedule.nextLesson && (
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs text-slate-400">{t.schedules.nextLesson}</p>
+                      <p className="text-sm font-medium text-slate-900">
+                        {schedule.nextLesson.date === today ? t.schedules.today : formatDayMonth(schedule.nextLesson.date)}, {schedule.nextLesson.startTime}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            {course.schedule && <p className="mt-2 text-xs text-slate-500">{course.schedule}</p>}
+          </div>
+        )}
+
+        <div className="mt-auto pt-6">
+        <div className="grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
           <div>
             <p className="text-xs text-slate-400">{t.common.enrolled}</p>
             <p className="mt-1 text-lg font-bold text-slate-900">
@@ -272,7 +388,21 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             </div>
           )}
         </div>
+        </div>
       </div>
+      {!isSchool && (
+        <AttendanceCalendar
+          courseId={course.id}
+          onManage={() => setManager({ kind: 'list' })}
+          onAdd={() => setManager({ kind: 'add' })}
+          onMoveLesson={(lesson) => setManager({ kind: 'move', lesson })}
+        />
+      )}
+      </div>
+
+      {isSchool && <GroupWeek courseId={course.id} />}
+
+      {manager && <ScheduleManager course={course} intent={manager} onClose={() => setManager(null)} />}
 
       <Modal
         open={cameraOpen && Boolean(liveRoom)}
@@ -284,12 +414,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       </Modal>
 
       {/* Tabs */}
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
               tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -311,7 +441,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               <span className="text-sm text-rose-500">{t.groupDetail.groupFull}</span>
             )}
             {can('groups.enroll') && (
-              <Button size="sm" onClick={() => setAddStudentOpen(true)} disabled={isFull || availableStudents.length === 0}>
+              <Button size="sm" onClick={openAddStudent} disabled={isFull || availableStudents.length === 0}>
                 <UserPlus size={16} /> {t.groupDetail.addStudent}
               </Button>
             )}
@@ -319,7 +449,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           {enrollments.length === 0 ? (
             <EmptyState icon={<Users size={32} />} title={t.groupDetail.noStudentsTitle} description={t.groupDetail.noStudentsBody} />
           ) : (
-            <div className="overflow-visible rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:overflow-visible">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -347,7 +477,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                             <span className="font-medium text-slate-900">{e.studentName}</span>
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-sm text-slate-600">{''}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600">{formatContactPhone(e.studentPhone) || '—'}</td>
                         <td className="px-6 py-4">
                           <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(feeOf(e))}</span>
                           {feeDiffers && <span className="ml-1 text-xs text-slate-400">({t.common.custom})</span>}
@@ -362,6 +492,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                   <Gift size={10} />
                                   {sd.discountName}
                                   {sd.applyTo === 'specific_month' && sd.targetMonth && ` (${sd.targetMonth.slice(0, 7)})`}
+                                  {sd.applyTo === 'all_months' && sd.fromMonth && ` (${t.groupDetail.discountFrom(formatMonth(sd.fromMonth.slice(0, 7)))})`}
                                   {can('students.update') && <button onClick={() => handleRemoveDiscount(sd)} className="ml-0.5 text-amber-400 hover:text-rose-500"><X size={10} /></button>}
                                 </span>
                               ))}
@@ -369,7 +500,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                           )}
                         </td>
                         <td className="px-6 py-4">
-                          {e.status === 'active' ? (
+                          {e.status === 'active' && thisMonthOf(e.id) ? (
+                            <Badge status={thisMonthOf(e.id)!.status} />
+                          ) : e.status === 'active' ? (
                             isPaidThisMonth(e.studentId) ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                                 <CheckCircle size={12} /> {t.status.paid}
@@ -502,9 +635,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {/* Payment timeline modal */}
       <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title={t.timeline.title} size="xl">
         {timelineEnrollment && course && (() => {
-          const studentPayments = payments.filter((p) => p.studentId === timelineEnrollment.studentId);
-          const sDiscounts = studentDiscounts.filter((sd) => sd.studentId === timelineEnrollment.studentId && sd.courseId === courseId);
-          const entries = buildPaymentTimeline(timelineEnrollment, course, studentPayments, currentMonthKey, sDiscounts);
+          const entries = (timelineData ?? []).find((tl) => tl.studentId === timelineEnrollment.studentId)?.entries ?? [];
           const hasEndDate = !!course.endDate;
           return (
             <div className="space-y-4">
@@ -517,7 +648,11 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                   <p className="text-sm text-slate-500">{course.name} — {formatCurrency(feeOf(timelineEnrollment))}{t.common.perMonth}</p>
                 </div>
               </div>
-              <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
+              {timelineLoading ? (
+                <Spinner />
+              ) : (
+                <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
+              )}
             </div>
           );
         })()}
@@ -532,11 +667,50 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
             ))}
           </Select>
+          {!isSchool && (
+            <div>
+              <Input
+                label={`${t.groupDetail.startDate} *`}
+                type="date"
+                required
+                min={course?.startDate ?? undefined}
+                value={enrollStart}
+                onChange={(e) => setEnrollStart(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
+            </div>
+          )}
+          <GroupFullNote course={course ?? undefined} />
           {course && (
             <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-700">
               {t.groupDetail.defaultFeeNote(formatCurrency(Number(course.monthlyFee)))}
             </div>
           )}
+          {offerDiscount && activeDiscounts.length > 0 && (
+            <div className="space-y-2">
+              <Select label={t.groupDetail.discountOptional} value={enrollDiscountId} onChange={(e) => setEnrollDiscountId(e.target.value)}>
+                <option value="">{t.groupDetail.noDiscount}</option>
+                {activeDiscounts.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name} — {d.type === 'percent' ? `${d.value}%` : formatCurrency(d.value)}</option>
+                ))}
+              </Select>
+              {enrollDiscountId && (
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={discountThisMonth}
+                    onChange={(e) => setDiscountThisMonth(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>
+                    {t.groupDetail.discountThisMonth}
+                    <span className="block text-xs text-slate-500">{t.groupDetail.discountThisMonthHint}</span>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+          {enrollError && <p className="text-sm text-rose-600">{enrollError}</p>}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setAddStudentOpen(false)}>{t.common.cancel}</Button>
             <Button onClick={handleEnroll} disabled={saving || !selectedStudent}>{saving ? t.groupDetail.adding : t.groupDetail.addToGroup}</Button>

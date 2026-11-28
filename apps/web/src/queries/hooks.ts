@@ -30,6 +30,8 @@ import {
   studentsApi,
   tasksApi,
   teachersApi,
+  telegramApi,
+  directorBotApi,
   type ListParams,
 } from '@/api/resources';
 import { FINANCE_KEYS, qk } from './keys';
@@ -199,6 +201,17 @@ export const useLead = (id: string | null) =>
     refetchInterval: 20_000,
   });
 
+/** The owner's Telegram bot slots. */
+export const useTelegramBots = () => useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegramBots });
+
+/** The debtors bot's @name for a group form's link; it changes only when the owner saves a bot. */
+export const useDebtorsBot = (enabled = true) =>
+  useQuery({ queryKey: qk.telegram.debtorsBot, queryFn: telegramApi.debtorsBot, enabled, staleTime: 5 * 60_000 });
+
+/** `poll` re-asks every few seconds while a code waits to be used, so "connected" shows by itself. */
+export const useDirectorBot = (enabled = true, poll = false) =>
+  useQuery({ queryKey: qk.telegram.director, queryFn: directorBotApi.status, enabled, refetchInterval: poll ? 4000 : false });
+
 export const useTeam = (enabled = true) =>
   useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });
 
@@ -236,6 +249,18 @@ export const useExpenses = (params: ListParams = {}) =>
 
 export const useEnrollments = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.enrollments.list(params), queryFn: () => enrollmentsApi.list(params), ...listOptions });
+
+/**
+ * How many students a group has now (one row is fetched; `total` is the count).
+ * Inside the enrollments family, so adding someone refreshes it.
+ */
+export const useActiveCount = (courseId: string) =>
+  useQuery({
+    queryKey: qk.enrollments.list({ courseId, status: 'active', pageSize: 1 }),
+    queryFn: () => enrollmentsApi.list({ courseId, status: 'active', pageSize: 1 }),
+    enabled: courseId !== '',
+    ...listOptions,
+  });
 
 export const usePayments = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.payments.list(params), queryFn: () => paymentsApi.list(params), ...listOptions });
@@ -308,9 +333,6 @@ export const useRegistrations = (params: ListParams = {}) =>
 
 export const useAdminOrganizations = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.admin.organizations(params), queryFn: () => adminApi.organizations(params), ...listOptions });
-
-export const useTelegramSettings = () =>
-  useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegram });
 
 // ── Mutations ───────────────────────────────────────────────────────────────
 

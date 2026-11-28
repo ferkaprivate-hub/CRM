@@ -1,12 +1,22 @@
-import type { DateOnly, MonthEntry, MonthKey, MonthStatus, TimelineSummary } from '@edu/contracts';
-import { addMonths, diffMonths, lastDayOfMonth, monthKeyOf, toAmount } from '@edu/core';
+import type { BillingType, DateOnly, MonthEntry, MonthKey, MonthStatus, TimelineSummary } from '@edu/contracts';
+import {
+  addMonths,
+  datesOnWeekdays,
+  daysInMonth,
+  diffMonths,
+  firstDayOfMonth,
+  lastDayOfMonth,
+  monthKeyOf,
+  toAmount,
+} from '@edu/core';
 
 /**
  * The billing engine.
  *
  * Pure functions, no I/O, no clock, no locale. "Now" arrives as `currentMonthKey`
- * so the caller decides the timezone; the browser and the API pass the same
- * value and therefore agree on which months are unpaid rather than upcoming.
+ * (and, where it matters, `today`) so the caller decides the timezone; the
+ * browser and the API pass the same values and therefore agree on which months
+ * are unpaid rather than upcoming.
  *
  * Inputs are declared structurally and minimally so a TypeORM entity, a plain
  * row and a test fixture all satisfy them without conversion.
@@ -26,6 +36,12 @@ export interface TimelineStudentDiscount {
   courseId: string;
   applyTo: 'all_months' | 'specific_month';
   targetMonth: string | null;
+  /**
+   * An every-month discount starts with this month (its first day); null or
+   * absent means from the first month billed. "Not the month they joined" is a
+   * discount that starts the month after.
+   */
+  fromMonth?: string | null;
   discount?: TimelineDiscount | null;
 }
 
@@ -33,6 +49,10 @@ export interface TimelineCourse {
   monthlyFee: number | string;
   startDate: DateOnly | null;
   endDate: DateOnly | null;
+  /** Absent or `monthly`: the whole month. `daily`: by lessons, see `chargeForMonth`. */
+  billingType?: BillingType | null;
+  /** ISO weekdays (1 = Monday) a daily group meets on: what "the month's lessons" counts. */
+  billingWeekdays?: readonly number[] | null;
 }
 
 export interface TimelineEnrollment {
@@ -47,6 +67,8 @@ export interface TimelineEnrollment {
    * amount. Nullable plus `??` is what makes zero expressible.
    */
   individualMonthlyFee: number | string | null;
+  /** The day the student left. A daily group bills up to it; a monthly one ignores it. */
+  endedOn?: DateOnly | null;
 }
 
 export interface TimelinePayment {
@@ -60,6 +82,26 @@ export interface TimelinePayment {
   status: 'pending' | 'partial' | 'paid' | 'overdue';
   paymentType: 'monthly' | 'one_time';
   paymentMethod: string | null;
+}
+
+export interface TimelineOptions {
+  /** The day of the month a fee falls due (a course centre's 5th). Absent: the month's last day. */
+  dueDay?: number | null;
+  /** Today. Together with `dueDay`, a month still wholly unpaid after its due date is `overdue`. */
+  today?: DateOnly | null;
+  /**
+   * When the enrolment's first billed month falls due, if not on `dueDay`: a
+   * course centre student who starts after the 5th owes their first month after
+   * their 3rd lesson (the owner's decision of 2026-11-27), worked out by the
+   * caller from the group's calendar.
+   */
+  firstMonthDueDate?: DateOnly | null;
+  /**
+   * The dates of this student's lessons in this group marked "to'lanmaydi",
+   * one entry per lesson (a day with two such lessons appears twice). Only a
+   * daily group reads them.
+   */
+  unchargedDates?: readonly DateOnly[];
 }
 
 /** Value of one discount against a base fee, in whole so'm. */
@@ -80,6 +122,97 @@ export function resolveBaseFee(enrollment: TimelineEnrollment, course: TimelineC
     : toAmount(override);
 }
 
+/** When a month's fee falls due: the given day of that month, or its last day. */
+export function dueDateOf(monthKey: MonthKey, dueDay?: number | null): DateOnly {
+  if (!dueDay) return lastDayOfMonth(monthKey);
+  const day = Math.min(dueDay, daysInMonth(monthKey));
+  return `${monthKey}-${String(day).padStart(2, '0')}`;
+}
+
+/** Whether a group bills by lessons. One with no weekdays has no lessons to count, so it bills monthly. */
+export const billsDaily = (course: Pick<TimelineCourse, 'billingType' | 'billingWeekdays'>): boolean =>
+  course.billingType === 'daily' && (course.billingWeekdays?.length ?? 0) > 0;
+
+function discountsFor(
+  enrollment: TimelineEnrollment,
+  monthKey: MonthKey,
+  studentDiscounts: readonly TimelineStudentDiscount[],
+): TimelineStudentDiscount[] {
+  return studentDiscounts.filter((sd) => {
+    if (sd.studentId !== enrollment.studentId || sd.courseId !== enrollment.courseId) return false;
+    if (sd.applyTo === 'all_months') {
+      return !sd.fromMonth || monthKeyOf(sd.fromMonth) <= monthKey;
+    }
+    if (sd.applyTo === 'specific_month' && sd.targetMonth) {
+      return monthKeyOf(sd.targetMonth) === monthKey;
+    }
+    return false;
+  });
+}
+
+/** What one month is worth before anything is paid. */
+export interface MonthCharge {
+  /** The monthly fee it was derived from (the group's, or the student's own). */
+  baseFee: number;
+  discountAmount: number;
+  discountName: string | null;
+  /** What is billed: the fee (or a daily month's share of it) less discounts, never below zero. */
+  amount: number;
+  /** A daily month: lessons charged out of the month's lessons. Null for a monthly group. */
+  lessons: { charged: number; total: number } | null;
+}
+
+/**
+ * What a month is worth, from the fee, the discounts and — for a daily group —
+ * the lessons.
+ *
+ * A daily month is the fee divided by the month's lessons (the group's
+ * weekdays, counted across the whole month) times the lessons the student is
+ * there for: from the later of their start and the group's, to the earlier of
+ * the day they left and the group's end, less each lesson marked
+ * "to'lanmaydi". A percent discount is taken of that share; a fixed sum comes
+ * off in full (the owner's decision), never below zero.
+ */
+export function chargeForMonth(
+  enrollment: TimelineEnrollment,
+  course: TimelineCourse,
+  monthKey: MonthKey,
+  studentDiscounts: readonly TimelineStudentDiscount[] = [],
+  unchargedDates: readonly DateOnly[] = [],
+): MonthCharge {
+  const baseFee = resolveBaseFee(enrollment, course);
+
+  let billable = baseFee;
+  let lessons: MonthCharge['lessons'] = null;
+  if (billsDaily(course)) {
+    const all = datesOnWeekdays(monthKey, course.billingWeekdays ?? []);
+    let from = firstDayOfMonth(monthKey);
+    for (const d of [enrollment.enrollmentDate, course.startDate]) if (d && d > from) from = d;
+    let to = lastDayOfMonth(monthKey);
+    for (const d of [enrollment.endedOn, course.endDate]) if (d && d < to) to = d;
+    const present = all.filter((d) => d >= from && d <= to).length;
+    const missed = unchargedDates.filter((d) => d >= from && d <= to).length;
+    const charged = Math.max(0, present - missed);
+    lessons = { charged, total: all.length };
+    billable = Math.round((baseFee * charged) / all.length);
+  }
+
+  const applicable = discountsFor(enrollment, monthKey, studentDiscounts);
+  const discountAmount = Math.min(
+    billable,
+    applicable.reduce((sum, sd) => (sd.discount ? sum + computeDiscountAmount(billable, sd.discount) : sum), 0),
+  );
+  const names = applicable.map((sd) => sd.discount?.name).filter((n): n is string => Boolean(n));
+
+  return {
+    baseFee,
+    discountAmount,
+    discountName: names.length > 0 ? names.join(', ') : null,
+    amount: billable - discountAmount,
+    lessons,
+  };
+}
+
 function statusOf(payment: TimelinePayment): MonthStatus {
   if (payment.status === 'paid') return 'paid';
   if (payment.status === 'partial') return 'partial';
@@ -91,7 +224,7 @@ function statusOf(payment: TimelinePayment): MonthStatus {
  * Expand one enrolment into a month-by-month billing history.
  *
  * Months with a `payments` row report that row's real figures. Months without
- * one are "virtual": they are computed from the fee and discounts, carry a null
+ * one are "virtual": they are computed by `chargeForMonth`, carry a null
  * `paymentId`, and are what the debtors view bills against.
  */
 export function buildPaymentTimeline(
@@ -100,10 +233,11 @@ export function buildPaymentTimeline(
   payments: readonly TimelinePayment[],
   currentMonthKey: MonthKey,
   studentDiscounts: readonly TimelineStudentDiscount[] = [],
+  options: TimelineOptions = {},
 ): MonthEntry[] {
   if (!course) return [];
 
-  const baseFee = resolveBaseFee(enrollment, course);
+  const unchargedDates = options.unchargedDates ?? [];
 
   // Billing starts at the enrolment, or the course start if that is later.
   const enrollMonth = monthKeyOf(enrollment.enrollmentDate);
@@ -115,8 +249,11 @@ export function buildPaymentTimeline(
 
   // An open-ended course is only billed up to the present; a course with an end
   // date is projected to that end, which is what produces 'upcoming' months.
+  // A daily group's student who has left is billed up to the month they left.
   const courseEndMonth = course.endDate ? monthKeyOf(course.endDate) : null;
-  const endMonth = courseEndMonth ?? currentMonthKey;
+  let endMonth = courseEndMonth ?? currentMonthKey;
+  const leftMonth = billsDaily(course) && enrollment.endedOn ? monthKeyOf(enrollment.endedOn) : null;
+  if (leftMonth && diffMonths(leftMonth, endMonth) < 0) endMonth = leftMonth;
 
   if (diffMonths(startMonth, endMonth) > 0) return [];
 
@@ -127,17 +264,13 @@ export function buildPaymentTimeline(
       p.paymentType === 'monthly',
   );
 
-  const applicableTo = (monthKey: MonthKey) =>
-    studentDiscounts.filter((sd) => {
-      if (sd.studentId !== enrollment.studentId || sd.courseId !== enrollment.courseId) {
-        return false;
-      }
-      if (sd.applyTo === 'all_months') return true;
-      if (sd.applyTo === 'specific_month' && sd.targetMonth) {
-        return monthKeyOf(sd.targetMonth) === monthKey;
-      }
-      return false;
-    });
+  // A month still wholly unpaid after its due date is overdue: a course
+  // centre's, whose fee falls due on a day of the month and who is told so.
+  const pastDue = (dueDate: DateOnly | null) =>
+    Boolean(options.dueDay && options.today && dueDate && dueDate < options.today);
+  // The first month may fall due later than the others (a mid-month start).
+  const firstDue = (month: MonthKey): DateOnly | null =>
+    month === startMonth && options.firstMonthDueDate ? options.firstMonthDueDate : null;
 
   const entries: MonthEntry[] = [];
   let cursor = startMonth;
@@ -146,49 +279,59 @@ export function buildPaymentTimeline(
   while (diffMonths(cursor, endMonth) <= 0 && count < MAX_TIMELINE_MONTHS) {
     const payment = monthlyPayments.find((p) => monthKeyOf(p.billingMonth) === cursor);
     const isFuture = diffMonths(cursor, currentMonthKey) > 0;
-
-    const applicable = applicableTo(cursor);
-    const discountAmount = applicable.reduce(
-      (sum, sd) => (sd.discount ? sum + computeDiscountAmount(baseFee, sd.discount) : sum),
-      0,
-    );
-    const effectiveFee = Math.max(0, baseFee - discountAmount);
-    const discountNames = applicable
-      .map((sd) => sd.discount?.name)
-      .filter((n): n is string => Boolean(n));
-    const discountName = discountNames.length > 0 ? discountNames.join(', ') : null;
+    const charge = chargeForMonth(enrollment, course, cursor, studentDiscounts, unchargedDates);
 
     if (payment) {
       const amount = toAmount(payment.amount);
       const amountPaid = toAmount(payment.amountPaid);
+      const dueDate = firstDue(cursor) ?? payment.dueDate;
+      let status = statusOf(payment);
+      if (status === 'overdue' && firstDue(cursor) && !pastDue(dueDate)) status = 'unpaid';
+      if (status === 'unpaid' && pastDue(dueDate)) status = 'overdue';
+      // Nothing billed and nothing paid: not "unpaid", there is nothing to pay.
+      if (amount === 0 && amountPaid === 0) status = 'free';
       entries.push({
         monthKey: cursor,
-        status: statusOf(payment),
+        status,
         amount,
         amountPaid,
-        owed: amount - amountPaid,
-        baseFee,
-        discountAmount,
-        discountName,
+        owed: Math.max(0, amount - amountPaid),
+        overpaid: Math.max(0, amountPaid - amount),
+        baseFee: charge.baseFee,
+        discountAmount: charge.discountAmount,
+        discountName: charge.discountName,
+        lessons: charge.lessons,
         paymentId: payment.id,
         paymentMethod: payment.paymentMethod,
-        dueDate: payment.dueDate,
+        dueDate,
       });
     } else if (!isFuture || courseEndMonth) {
       // A future month is only shown when the course has a known end date;
       // otherwise there is nothing to project onto and the timeline just stops.
+      const dueDate = firstDue(cursor) ?? dueDateOf(cursor, options.dueDay);
+      // A month that costs nothing (a fee of 0, a full scholarship, a 100%
+      // discount) is neither paid nor unpaid: there is nothing to pay.
+      const status: MonthStatus = isFuture
+        ? 'upcoming'
+        : charge.amount === 0
+          ? 'free'
+          : pastDue(dueDate)
+            ? 'overdue'
+            : 'unpaid';
       entries.push({
         monthKey: cursor,
-        status: isFuture ? 'upcoming' : 'unpaid',
-        amount: effectiveFee,
+        status,
+        amount: charge.amount,
         amountPaid: 0,
-        owed: effectiveFee,
-        baseFee,
-        discountAmount,
-        discountName,
+        owed: charge.amount,
+        overpaid: 0,
+        baseFee: charge.baseFee,
+        discountAmount: charge.discountAmount,
+        discountName: charge.discountName,
+        lessons: charge.lessons,
         paymentId: null,
         paymentMethod: null,
-        dueDate: lastDayOfMonth(cursor),
+        dueDate,
       });
     }
 
@@ -206,6 +349,7 @@ export function summarizeTimeline(entries: readonly MonthEntry[]): TimelineSumma
     unpaid: 0,
     overdue: 0,
     upcoming: 0,
+    free: 0,
     totalOwed: 0,
     totalBilled: 0,
     totalPaid: 0,
@@ -218,6 +362,7 @@ export function summarizeTimeline(entries: readonly MonthEntry[]): TimelineSumma
     else if (e.status === 'unpaid') summary.unpaid++;
     else if (e.status === 'overdue') summary.overdue++;
     else if (e.status === 'upcoming') summary.upcoming++;
+    else if (e.status === 'free') summary.free++;
 
     summary.totalOwed += e.owed;
     summary.totalBilled += e.amount;

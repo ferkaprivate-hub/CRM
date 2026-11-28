@@ -11,6 +11,8 @@ const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React
   overdue: { color: 'text-rose-700', bg: 'bg-rose-100 border-rose-300', icon: <AlertCircle size={16} /> },
   upcoming: { color: 'text-slate-500', bg: 'bg-slate-50 border-slate-200', icon: <Clock size={16} /> },
   not_enrolled: { color: 'text-slate-400', bg: 'bg-slate-50 border-slate-200', icon: <Calendar size={16} /> },
+  // A month that costs nothing: neither paid nor owed.
+  free: { color: 'text-slate-500', bg: 'bg-slate-50 border-slate-200', icon: <MinusCircle size={16} /> },
 };
 
 interface PaymentTimelineProps {
@@ -127,9 +129,20 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                         <span className="text-amber-600">-{formatCurrency(entry.discountAmount)}</span>
                       ) : '—'}
                     </td>
-                    <td className="px-3 py-3 text-sm text-slate-600 whitespace-nowrap">{formatCurrency(entry.amount)}</td>
+                    <td className="px-3 py-3 text-sm text-slate-600 whitespace-nowrap">
+                      {formatCurrency(entry.amount)}
+                      {/* A Kunlik month: how many of its lessons it charges for. */}
+                      {entry.lessons && (
+                        <span className="block text-xs text-slate-400">{t.timeline.lessons(entry.lessons.charged, entry.lessons.total)}</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-sm text-emerald-600 whitespace-nowrap">{formatCurrency(entry.amountPaid)}</td>
-                    <td className={`px-3 py-3 text-sm font-medium whitespace-nowrap ${entry.owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{formatCurrency(entry.owed)}</td>
+                    <td className={`px-3 py-3 text-sm font-medium whitespace-nowrap ${entry.owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>
+                      {formatCurrency(entry.owed)}
+                      {entry.overpaid > 0 && (
+                        <span className="block text-xs font-medium text-violet-700">{t.timeline.overpaid(formatCurrency(entry.overpaid))}</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-sm text-slate-500 whitespace-nowrap">{formatDate(entry.dueDate)}</td>
                     <td className="px-3 py-3 text-sm capitalize text-slate-500 whitespace-nowrap">{labelOf(t.paymentMethods, entry.paymentMethod)}</td>
                   </tr>

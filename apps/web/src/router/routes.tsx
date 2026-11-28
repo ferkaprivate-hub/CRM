@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
-import { Navigate, Outlet, createBrowserRouter } from 'react-router-dom';
+import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom';
 import { RequireDirector, RequirePermission } from '@/router/guards';
 import { useAuth } from '@/lib/auth';
+import { firstAllowedPath } from '@/lib/permissions';
 import { Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { MarketingPage } from '@/pages/MarketingPage';
@@ -19,6 +20,7 @@ const Dashboard = lazyPage(() => import('@/pages/Dashboard').then((m) => m.Dashb
 const Debtors = lazyPage(() => import('@/pages/Debtors').then((m) => m.Debtors));
 const Expenses = lazyPage(() => import('@/pages/Expenses').then((m) => m.Expenses));
 const LeadForm = lazyPage(() => import('@/pages/LeadForm').then((m) => m.LeadForm));
+const MyLessons = lazyPage(() => import('@/pages/MyLessons').then((m) => m.MyLessons));
 const Login = lazyPage(() => import('@/pages/Login').then((m) => m.Login));
 const Payments = lazyPage(() => import('@/pages/Payments').then((m) => m.Payments));
 const PrivateSchool = lazyPage(() => import('@/pages/PrivateSchool').then((m) => m.PrivateSchool));
@@ -50,6 +52,15 @@ function FullPageSpinner() {
 }
 
 /**
+ * Off to sign in, remembering where the person was going, so a bookmark or a
+ * shared link opens that page once they are in (`Login` reads `state.from`).
+ */
+function ToLogin() {
+  const location = useLocation();
+  return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+}
+
+/**
  * Gate for the signed-in area.
  *
  * Renders a spinner while the session is still being resolved rather than
@@ -59,14 +70,14 @@ function FullPageSpinner() {
 function RequireAuth() {
   const { user, loading } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   return <Outlet />;
 }
 
 function RequirePlatformAdmin() {
   const { user, loading, isPlatformAdmin } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   if (!isPlatformAdmin) return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }
@@ -79,8 +90,19 @@ function RequirePlatformAdmin() {
 function RequireSchool() {
   const { user, loading } = useAuth();
   if (loading) return <FullPageSpinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <ToLogin />;
   if (user.organization?.type !== 'private_school') return <Navigate to="/dashboard" replace />;
+  return <Outlet />;
+}
+
+/** A course centre's own screens. A private school has its timetable and journal instead. */
+function RequireCentre() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullPageSpinner />;
+  if (!user) return <ToLogin />;
+  if (user.organization?.type === 'private_school') {
+    return <Navigate to={firstAllowedPath(user.grants, { isSchool: true, isTeacherAccount: user.role === 'teacher' })} replace />;
+  }
   return <Outlet />;
 }
 
@@ -179,6 +201,10 @@ export const router = createBrowserRouter([
                   { path: '/school/schedule', element: <RequirePermission any={['schedule.view']}><SchoolSchedule /></RequirePermission> },
                   { path: '/school/monitoring', element: <RequirePermission any={['monitoring.view']}><SchoolMonitoring /></RequirePermission> },
                 ],
+              },
+              {
+                element: <RequireCentre />,
+                children: [{ path: '/my-lessons', element: <RequirePermission any={['myLessons.view']}><MyLessons /></RequirePermission> }],
               },
               { path: '/dashboard', element: <RequirePermission any={['dashboard.view']}><Dashboard /></RequirePermission> },
               { path: '/students', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },

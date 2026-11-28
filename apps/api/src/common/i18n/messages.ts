@@ -94,6 +94,11 @@ export const MESSAGES = {
     uz: 'Bu bo‘lim faqat platforma administratorlari uchun.',
     ru: 'Этот раздел доступен только администраторам платформы.',
   },
+  'auth.organizationOnly': {
+    en: 'This area belongs to organization accounts.',
+    uz: 'Bu bo‘lim tashkilot hisoblari uchun.',
+    ru: 'Этот раздел предназначен для учётных записей организаций.',
+  },
   'auth.badCredentials': {
     en: 'Incorrect phone number or password.',
     uz: 'Telefon raqami yoki parol noto‘g‘ri.',
@@ -136,10 +141,50 @@ export const MESSAGES = {
     uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',
     ru: 'Введите корректный номер телефона, например: +998 90 123 45 67.',
   },
+  'validation.contactPhone': {
+    en: 'Enter the phone with + and the country code, e.g. +998 90 123 45 67 or +7 912 345 67 89.',
+    uz: 'Telefonni + va mamlakat kodi bilan kiriting, masalan: +998 90 123 45 67 yoki +7 912 345 67 89.',
+    ru: 'Введите телефон с + и кодом страны, например: +998 90 123 45 67 или +7 912 345 67 89.',
+  },
+  'validation.guardianPhone': {
+    en: 'Enter the guardian’s phone with + and the country code, e.g. +998 90 123 45 67.',
+    uz: 'Ota-ona telefonini + va mamlakat kodi bilan kiriting, masalan: +998 90 123 45 67.',
+    ru: 'Введите телефон родителя с + и кодом страны, например: +998 90 123 45 67.',
+  },
+  'office.hasRooms': {
+    en: 'This branch has {count} room(s). Move them to another branch or delete them in Settings → Rooms first.',
+    uz: 'Bu filialda {count} ta xona bor. Avval ularni boshqa filialga o‘tkazing yoki Sozlamalar → Xonalar bo‘limida o‘chiring.',
+    ru: 'В этом филиале {count} комнат(ы). Сначала перенесите их в другой филиал или удалите в Настройки → Комнаты.',
+  },
+  'settings.emptyEntry': {
+    en: 'A list entry is empty. Type a name or remove the line.',
+    uz: 'Ro‘yxatda bo‘sh qator bor. Nom yozing yoki qatorni o‘chiring.',
+    ru: 'В списке есть пустая строка. Введите название или удалите строку.',
+  },
   'validation.passwordLength': {
     en: 'Choose a password of at least 10 characters.',
     uz: 'Parol kamida 10 ta belgidan iborat bo‘lsin.',
     ru: 'Пароль должен содержать не менее 10 символов.',
+  },
+  'validation.passwordRepeated': {
+    en: 'A password made of one repeated character is too easy to guess.',
+    uz: 'Bir xil belgidan iborat parolni topish juda oson.',
+    ru: 'Пароль из одного повторяющегося символа слишком легко угадать.',
+  },
+  'validation.passwordRun': {
+    en: 'A run like 1234567890 or qwertyuiop is too easy to guess.',
+    uz: '1234567890 yoki qwertyuiop kabi ketma-ketlikni topish juda oson.',
+    ru: 'Последовательность вроде 1234567890 или qwertyuiop слишком легко угадать.',
+  },
+  'validation.passwordIsPhone': {
+    en: 'Do not use your phone number as your password.',
+    uz: 'Telefon raqamingizni parol sifatida ishlatmang.',
+    ru: 'Не используйте свой номер телефона как пароль.',
+  },
+  'auth.signInPaused': {
+    en: 'Too many wrong passwords for this phone number. Try again in {minutes} min.',
+    uz: 'Bu telefon raqami uchun noto‘g‘ri parol juda ko‘p kiritildi. {minutes} daqiqadan keyin qayta urinib ko‘ring.',
+    ru: 'Слишком много неверных паролей для этого номера. Попробуйте снова через {minutes} мин.',
   },
 
   // ── Not found ────────────────────────────────────────────────────────────
@@ -242,6 +287,41 @@ export const MESSAGES = {
     uz: 'Bu o‘quvchi allaqachon shu guruhda o‘qiydi.',
     ru: 'Этот ученик уже записан в эту группу.',
   },
+  'enrollment.beforeGroupStart': {
+    en: 'The start date can’t be before the group starts ({date}).',
+    uz: 'Boshlanish sanasi guruh boshlanishidan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Дата начала не может быть раньше начала группы ({date}).',
+  },
+  'enrollment.hasPayments': {
+    en: 'This student has paid for this group, so the enrolment can’t be deleted. Withdraw the student instead.',
+    uz: 'O‘quvchi bu guruh uchun to‘lov qilgan, shuning uchun yozuvni o‘chirib bo‘lmaydi. Uning o‘rniga o‘quvchini guruhdan chiqaring.',
+    ru: 'Ученик уже платил за эту группу, поэтому запись удалить нельзя. Вместо этого выведите ученика из группы.',
+  },
+  'student.hasPayments': {
+    en: 'This student has payments, so they can’t be deleted. Withdraw them from their groups instead.',
+    uz: 'Bu o‘quvchining to‘lovlari bor, shuning uchun uni o‘chirib bo‘lmaydi. Uning o‘rniga guruhlardan chiqaring.',
+    ru: 'У этого ученика есть платежи, поэтому его нельзя удалить. Вместо этого выведите его из групп.',
+  },
+  'group.hasPayments': {
+    en: 'Payments have been made in this group, so it can’t be deleted. It ends on its own when its lessons end.',
+    uz: 'Bu guruhda to‘lovlar qilingan, shuning uchun uni o‘chirib bo‘lmaydi. Darslari tugaganda guruh o‘zi yakunlanadi.',
+    ru: 'В этой группе есть платежи, поэтому её нельзя удалить. Она завершится сама, когда закончатся занятия.',
+  },
+  'teacher.stillTeaching': {
+    en: 'This teacher still has lessons that have not ended. Give those lessons another teacher first.',
+    uz: 'Bu o‘qituvchining hali tugamagan darslari bor. Avval bu darslarni boshqa o‘qituvchiga bering.',
+    ru: 'У этого преподавателя есть незавершённые занятия. Сначала передайте их другому преподавателю.',
+  },
+  'discount.inUse': {
+    en: '{count} student(s) have this discount. Remove it from them first, so their bills don’t change without anyone noticing.',
+    uz: 'Bu chegirma {count} ta o‘quvchida bor. Hisoblari bilinmasdan o‘zgarmasligi uchun avval uni ulardan olib tashlang.',
+    ru: 'Эта скидка есть у {count} учеников. Сначала снимите её с них, чтобы их счета не изменились незаметно.',
+  },
+  'discount.alreadyGiven': {
+    en: 'This student already has this discount in this group.',
+    uz: 'Bu o‘quvchida shu guruhda bu chegirma allaqachon bor.',
+    ru: 'У этого ученика уже есть эта скидка в этой группе.',
+  },
   'storage.noFile': {
     en: 'No file was uploaded.',
     uz: 'Fayl yuklanmadi.',
@@ -299,6 +379,26 @@ export const MESSAGES = {
     uz: '{month} uchun hisob — {amount}, {paid} miqdoridagi to‘lov undan oshib ketadi.',
     ru: 'Начисление за {month} — {amount}, платёж {paid} превышает его.',
   },
+  'payment.amountPositive': {
+    en: 'Enter an amount greater than zero.',
+    uz: 'Noldan katta summa kiriting.',
+    ru: 'Введите сумму больше нуля.',
+  },
+  'payment.monthOutOfRange': {
+    en: 'A payment for {month} is not possible: this student’s months run from {from} to {to}.',
+    uz: '{month} uchun to‘lov qilib bo‘lmaydi: bu o‘quvchining oylari {from} dan {to} gacha.',
+    ru: 'Платёж за {month} невозможен: месяцы этого ученика — с {from} по {to}.',
+  },
+  'payment.monthTooFar': {
+    en: 'A payment for {month} is too far ahead: the latest month is {to}.',
+    uz: '{month} uchun to‘lov juda oldindan: eng so‘nggi oy — {to}.',
+    ru: 'Платёж за {month} слишком далеко вперёд: последний возможный месяц — {to}.',
+  },
+  'payment.paidOverAmount': {
+    en: 'Paid ({paid}) cannot be more than the amount ({amount}).',
+    uz: 'To‘langan summa ({paid}) hisobdan ({amount}) ko‘p bo‘lishi mumkin emas.',
+    ru: 'Оплачено ({paid}) не может быть больше суммы ({amount}).',
+  },
 
   // ── Database constraints (see pg-error.mapper) ───────────────────────────
   'db.paymentDuplicate': {
@@ -317,9 +417,9 @@ export const MESSAGES = {
     ru: 'Настройки этой организации уже существуют.',
   },
   'db.paymentAmounts': {
-    en: 'The amount paid cannot be negative or exceed the amount owed.',
-    uz: 'To‘langan summa manfiy yoki qarzdan ko‘p bo‘lishi mumkin emas.',
-    ru: 'Оплаченная сумма не может быть отрицательной или превышать долг.',
+    en: 'A payment amount cannot be negative.',
+    uz: 'To‘lov summasi manfiy bo‘lishi mumkin emas.',
+    ru: 'Сумма платежа не может быть отрицательной.',
   },
   'db.billingMonthFirst': {
     en: 'A billing month must be the first day of the month.',
@@ -406,6 +506,31 @@ export const MESSAGES = {
     uz: 'Qiymat kutilgan formatda emas.',
     ru: 'Значение в неверном формате.',
   },
+  'db.tooLong': {
+    en: 'A value is too long.',
+    uz: 'Qiymat juda uzun.',
+    ru: 'Значение слишком длинное.',
+  },
+  'db.numberTooLarge': {
+    en: 'A number is too large.',
+    uz: 'Son juda katta.',
+    ru: 'Число слишком большое.',
+  },
+  'db.badDate': {
+    en: 'That date does not exist.',
+    uz: 'Bunday sana mavjud emas.',
+    ru: 'Такой даты не существует.',
+  },
+  'validation.badCharacter': {
+    en: 'The text contains a character that cannot be saved. Retype it instead of pasting.',
+    uz: 'Matnda saqlab bo‘lmaydigan belgi bor. Uni nusxalab qo‘ymasdan, qaytadan yozing.',
+    ru: 'В тексте есть символ, который нельзя сохранить. Наберите текст вручную, а не вставляйте.',
+  },
+  'validation.bodyShape': {
+    en: 'The request was not in the expected form.',
+    uz: 'So‘rov kutilgan ko‘rinishda emas.',
+    ru: 'Запрос в неожиданном виде.',
+  },
 
   // ── Private schools ──────────────────────────────────────────────────
   'auth.teacherForbidden': {
@@ -417,6 +542,11 @@ export const MESSAGES = {
     en: 'This feature is available to private schools only.',
     uz: 'Bu imkoniyat faqat xususiy maktablar uchun.',
     ru: 'Эта функция доступна только частным школам.',
+  },
+  'school.onlyCentres': {
+    en: 'This feature is available to course centres only.',
+    uz: 'Bu imkoniyat faqat o‘quv markazlari uchun.',
+    ru: 'Эта функция доступна только учебным центрам.',
   },
   'notFound.academicYear': {
     en: 'Academic year not found.',
@@ -487,6 +617,16 @@ export const MESSAGES = {
     en: 'The academic year must end after it starts.',
     uz: 'O‘quv yili boshlanganidan keyin tugashi kerak.',
     ru: 'Учебный год должен заканчиваться позже начала.',
+  },
+  'school.yearOverlaps': {
+    en: 'These dates overlap the academic year “{name}”. Two years can’t share a day.',
+    uz: 'Bu sanalar “{name}” o‘quv yiliga to‘g‘ri keladi. Ikki o‘quv yili bir kunni bo‘lisha olmaydi.',
+    ru: 'Эти даты пересекаются с учебным годом «{name}». Два учебных года не могут иметь общих дней.',
+  },
+  'school.subjectNotTaught': {
+    en: 'This class does not study that subject, so it can’t get marks in it. Add the subject to the class in the curriculum first.',
+    uz: 'Bu sinf bu fanni o‘qimaydi, shuning uchun undan baho qo‘yib bo‘lmaydi. Avval fanni o‘quv rejasida sinfga qo‘shing.',
+    ru: 'Этот класс не изучает этот предмет, поэтому оценки по нему ставить нельзя. Сначала добавьте предмет классу в учебном плане.',
   },
   'school.yearInUse': {
     en: 'This academic year already has classes or records and can’t be deleted.',
@@ -861,6 +1001,249 @@ export const MESSAGES = {
     ru: 'Занятие должно заканчиваться позже начала.',
   },
 
+  // ── Schedules and lessons ──────────────────────────────────────────────────
+  'notFound.schedule': {
+    en: 'Schedule not found.',
+    uz: 'Jadval topilmadi.',
+    ru: 'Расписание не найдено.',
+  },
+  'notFound.groupLesson': {
+    en: 'Lesson not found.',
+    uz: 'Dars topilmadi.',
+    ru: 'Занятие не найдено.',
+  },
+  'schedule.noSlots': {
+    en: 'Add at least one weekly lesson.',
+    uz: 'Kamida bitta haftalik dars qo‘shing.',
+    ru: 'Добавьте хотя бы одно занятие в неделю.',
+  },
+  'schedule.noLessons': {
+    en: 'These dates contain no lessons on the chosen days.',
+    uz: 'Bu sanalar orasida tanlangan kunlarda dars yo‘q.',
+    ru: 'В эти даты нет занятий в выбранные дни.',
+  },
+  'schedule.dateOrder': {
+    en: 'The end date cannot be before the start date.',
+    uz: 'Tugash sanasi boshlanish sanasidan oldin bo‘lishi mumkin emas.',
+    ru: 'Дата окончания не может быть раньше даты начала.',
+  },
+  'schedule.outsideGroup': {
+    en: 'A schedule cannot start before the group does ({from}).',
+    uz: 'Jadval guruh boshlanishidan ({from}) oldin boshlanmaydi.',
+    ru: 'Расписание не может начаться раньше группы ({from}).',
+  },
+  'schedule.started': {
+    en: 'This schedule has already started, so it can no longer be edited freely. Change it from a date instead.',
+    uz: 'Bu jadval allaqachon boshlangan, uni erkin tahrirlab bo‘lmaydi. O‘rniga biror sanadan boshlab o‘zgartiring.',
+    ru: 'Это расписание уже началось, его нельзя свободно редактировать. Вместо этого измените его с нужной даты.',
+  },
+  'schedule.cannotDelete': {
+    en: 'This schedule has lessons on record, so it cannot be deleted.',
+    uz: 'Bu jadvalda qayd etilgan darslar bor, uni o‘chirib bo‘lmaydi.',
+    ru: 'В этом расписании есть записанные занятия, его нельзя удалить.',
+  },
+  'schedule.notRunning': {
+    en: 'Only a running schedule can be changed from a date.',
+    uz: 'Faqat davom etayotgan jadvalni sanadan boshlab o‘zgartirish mumkin.',
+    ru: 'С определённой даты можно изменить только текущее расписание.',
+  },
+  'schedule.changeBeforeAttendance': {
+    en: 'Attendance is already taken up to {date}. The change must start after that.',
+    uz: 'Davomat {date} gacha olingan. O‘zgarish undan keyin boshlanishi kerak.',
+    ru: 'Посещаемость уже отмечена по {date}. Изменение должно начинаться позже.',
+  },
+  'schedule.changeOutside': {
+    en: 'The change must start while this schedule is running.',
+    uz: 'O‘zgarish shu jadval davom etayotgan vaqtda boshlanishi kerak.',
+    ru: 'Изменение должно начинаться в период действия этого расписания.',
+  },
+  'schedule.clash.teacher': {
+    en: 'On {date} at {time}, {teacher} teaches group “{group}”.',
+    uz: '{date} kuni {time} da {teacher} «{group}» guruhida dars o‘tadi.',
+    ru: '{date} в {time} {teacher} ведёт занятие в группе «{group}».',
+  },
+  'schedule.clash.room': {
+    en: 'On {date} at {time}, {room} is taken by group “{group}”.',
+    uz: '{date} kuni {time} da {room} «{group}» guruhi bilan band.',
+    ru: '{date} в {time} {room} занят группой «{group}».',
+  },
+  'schedule.clash.group': {
+    en: 'This group already has a lesson on {date} at {time}.',
+    uz: 'Bu guruhda {date} kuni {time} da dars bor.',
+    ru: 'У этой группы уже есть занятие {date} в {time}.',
+  },
+  'lesson.hasAttendance': {
+    en: 'Attendance is already taken for this lesson, so it stays where it happened.',
+    uz: 'Bu dars uchun davomat olingan, shuning uchun u ko‘chirilmaydi.',
+    ru: 'По этому занятию уже отмечена посещаемость, поэтому его нельзя перенести.',
+  },
+  'lesson.scheduleNotStarted': {
+    en: 'This schedule has not started. Edit the schedule instead.',
+    uz: 'Bu jadval hali boshlanmagan. O‘rniga jadvalni tahrirlang.',
+    ru: 'Это расписание ещё не началось. Вместо этого отредактируйте его.',
+  },
+  'lesson.scheduleEnded': {
+    en: 'This schedule has ended, so its lessons stay as they are.',
+    uz: 'Bu jadval tugagan, uning darslari o‘zgarmaydi.',
+    ru: 'Это расписание завершено, его занятия не меняются.',
+  },
+  'lesson.outsideGroup': {
+    en: 'A lesson must stay inside the group’s dates.',
+    uz: 'Dars guruh sanalari ichida bo‘lishi kerak.',
+    ru: 'Занятие должно быть в пределах дат группы.',
+  },
+  'telegram.badToken': {
+    en: 'Telegram did not accept this token: {reason}',
+    uz: 'Telegram bu tokenni qabul qilmadi: {reason}',
+    ru: 'Telegram не принял этот токен: {reason}',
+  },
+  'telegramBot.instructions': {
+    en:
+      'Hello! I am the EduWay debtors bot.\n\n' +
+      'Every day — at {time} unless your centre’s director chooses another time — I post the students whose payment is overdue into your group’s Telegram chat.\n\n' +
+      'To connect a group:\n' +
+      '1. Add me to that Telegram group.\n' +
+      '2. In EduWay, open the group’s edit window and enter this Telegram group’s ID in the “Telegram group ID” field.\n\n' +
+      'To find the ID, open @userinfobot in Telegram and start it. Among its buttons choose groups, then pick your group from the list: the bot sends you its ID, for example -1001234567890. Enter it with the minus sign.\n\n' +
+      'Are you the centre’s director? Open your profile on the EduWay website (top right) and press “Connect Telegram” to choose the sending time, send a list whenever you want and see payment statistics here.',
+    uz:
+      'Assalomu alaykum! Men EduWay qarzdorlar botiman.\n\n' +
+      'Har kuni — markaz direktori boshqa vaqt tanlamagan bo‘lsa, soat {time} da — guruhingizning Telegram guruhiga to‘lov muddati o‘tgan o‘quvchilar ro‘yxatini yuboraman.\n\n' +
+      'Guruhni ulash uchun:\n' +
+      '1. Meni o‘sha Telegram guruhga qo‘shing.\n' +
+      '2. EduWay’da guruhni tahrirlash oynasini oching va «Telegram guruh ID» maydoniga shu Telegram guruhning ID raqamini kiriting.\n\n' +
+      'ID raqamni bilish uchun Telegram’da @userinfobot ni oching va ishga tushiring. Uning tugmalaridan guruhlarni tanlang, so‘ng ro‘yxatdan kerakli guruhni tanlang: bot o‘sha guruhning ID raqamini yuboradi, masalan -1001234567890. Uni minus belgisi bilan birga kiriting.\n\n' +
+      'Markaz direktorimisiz? EduWay saytida profilingizni oching (yuqori o‘ng burchak) va «Telegramni ulash» tugmasini bosing: shu yerda yuborish vaqtini tanlaysiz, ro‘yxatni xohlagan paytda yuborasiz va to‘lovlar statistikasini ko‘rasiz.',
+    ru:
+      'Здравствуйте! Я бот должников EduWay.\n\n' +
+      'Каждый день — в {time}, если директор центра не выбрал другое время, — я отправляю в Telegram-чат вашей группы список учеников, у которых прошёл срок оплаты.\n\n' +
+      'Чтобы подключить группу:\n' +
+      '1. Добавьте меня в этот Telegram-чат.\n' +
+      '2. В EduWay откройте окно редактирования группы и введите ID этого чата в поле «ID группы Telegram».\n\n' +
+      'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.\n\n' +
+      'Вы директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram»: здесь вы сможете выбрать время отправки, отправлять список когда угодно и смотреть статистику оплат.',
+  },
+  'debtorsBot.badTime': {
+    en: 'Enter the time as HH:MM, for example 09:30.',
+    uz: 'Vaqtni SS:DD ko‘rinishida kiriting, masalan 09:30.',
+    ru: 'Введите время в виде ЧЧ:ММ, например 09:30.',
+  },
+  'debtorsBot.codeBad': {
+    en: 'This code is not valid or has expired. Get a new one in your profile on the EduWay website.',
+    uz: 'Bu kod noto‘g‘ri yoki muddati o‘tgan. EduWay saytida profilingizdan yangisini oling.',
+    ru: 'Этот код неверен или устарел. Получите новый в своём профиле на сайте EduWay.',
+  },
+  'debtorsBot.notLinked': {
+    en: 'This Telegram account no longer controls a centre. Connect it again from your profile on the EduWay website.',
+    uz: 'Bu Telegram hisobi endi hech qaysi markazni boshqarmaydi. EduWay saytida profilingizdan qayta ulang.',
+    ru: 'Этот аккаунт Telegram больше не управляет центром. Подключите его снова в профиле на сайте EduWay.',
+  },
+  'debtorsBot.linked': {
+    en: 'Connected! This Telegram account now controls the debtors bot for {centre}.',
+    uz: 'Ulandi! Endi bu Telegram hisobi {centre} uchun qarzdorlar botini boshqaradi.',
+    ru: 'Подключено! Теперь этот аккаунт Telegram управляет ботом должников центра {centre}.',
+  },
+  'debtorsBot.menuOn': {
+    en: '{centre}\nThe debtors lists go out every day at {time}.\n\nWhat would you like to do?',
+    uz: '{centre}\nQarzdorlar ro‘yxati har kuni soat {time} da yuboriladi.\n\nNima qilamiz?',
+    ru: '{centre}\nСписки должников отправляются каждый день в {time}.\n\nЧто сделать?',
+  },
+  'debtorsBot.menuOff': {
+    en: '{centre}\nAutomatic debtors lists are off; you can still send one from here.\n\nWhat would you like to do?',
+    uz: '{centre}\nAvtomatik qarzdorlar ro‘yxati o‘chirilgan; uni shu yerdan istalgan payt yuborishingiz mumkin.\n\nNima qilamiz?',
+    ru: '{centre}\nАвтоматические списки должников выключены; отправить список можно отсюда.\n\nЧто сделать?',
+  },
+  'debtorsBot.btnSend': { en: '📋 Send a debtors list now', uz: '📋 Qarzdorlar ro‘yxatini hozir yuborish', ru: '📋 Отправить список должников сейчас' },
+  'debtorsBot.btnTime': { en: '⏰ Sending time', uz: '⏰ Yuborish vaqti', ru: '⏰ Время отправки' },
+  'debtorsBot.btnStats': { en: '📊 Statistics', uz: '📊 Statistika', ru: '📊 Статистика' },
+  'debtorsBot.btnMenu': { en: '« Menu', uz: '« Menyu', ru: '« Меню' },
+  'debtorsBot.btnAll': { en: 'All groups', uz: 'Barcha guruhlar', ru: 'Все группы' },
+  'debtorsBot.btnAutoOff': { en: 'Turn automatic lists off', uz: 'Avtomatik yuborishni o‘chirish', ru: 'Выключить автоотправку' },
+  'debtorsBot.btnAutoOn': { en: 'Turn automatic lists on', uz: 'Avtomatik yuborishni yoqish', ru: 'Включить автоотправку' },
+  'debtorsBot.btnTotal': { en: 'So far (all months)', uz: 'Hozirgacha (barcha oylar)', ru: 'На сегодня (все месяцы)' },
+  'debtorsBot.btnThisMonth': { en: 'This month', uz: 'Shu oy', ru: 'Этот месяц' },
+  'debtorsBot.pickGroup': {
+    en: 'Which group’s debtors list should I post in its Telegram chat now?',
+    uz: 'Qaysi guruhning qarzdorlar ro‘yxatini uning Telegram guruhiga hozir yuboray?',
+    ru: 'Список должников какой группы отправить в её Telegram-чат сейчас?',
+  },
+  'debtorsBot.noGroups': {
+    en: 'No group has a Telegram chat yet. Enter one in “Telegram group ID” on the group form on the website.',
+    uz: 'Hali hech bir guruhda Telegram guruhi yo‘q. Saytda guruh oynasidagi «Telegram guruh ID» maydonini to‘ldiring.',
+    ru: 'Ни у одной группы ещё нет Telegram-чата. Укажите его в поле «ID группы Telegram» в форме группы на сайте.',
+  },
+  'debtorsBot.sentOne': { en: '✅ {group}: posted.', uz: '✅ {group}: yuborildi.', ru: '✅ {group}: отправлено.' },
+  'debtorsBot.emptyOne': {
+    en: '— {group}: nobody owes, nothing posted.',
+    uz: '— {group}: qarzdor yo‘q, hech narsa yuborilmadi.',
+    ru: '— {group}: должников нет, ничего не отправлено.',
+  },
+  'debtorsBot.failedOne': {
+    en: '⚠️ {group}: Telegram refused ({reason}). Is the bot still in that group?',
+    uz: '⚠️ {group}: Telegram rad etdi ({reason}). Bot o‘sha guruhda bormi?',
+    ru: '⚠️ {group}: Telegram отказал ({reason}). Бот всё ещё в этой группе?',
+  },
+  'debtorsBot.sentAll': {
+    en: 'Posted in {sent} group(s); {empty} with nobody owing; {failed} refused.',
+    uz: '{sent} ta guruhga yuborildi; {empty} tasida qarzdor yo‘q; {failed} tasi rad etildi.',
+    ru: 'Отправлено в {sent} групп(ы); в {empty} должников нет; {failed} — отказ.',
+  },
+  'debtorsBot.timePrompt': {
+    en: 'The lists go out every day at {time}. Pick an hour, or type any time as a message, e.g. 09:30.',
+    uz: 'Ro‘yxatlar har kuni soat {time} da yuboriladi. Soatni tanlang yoki istalgan vaqtni xabar qilib yozing, masalan 09:30.',
+    ru: 'Списки уходят каждый день в {time}. Выберите час или напишите любое время сообщением, например 09:30.',
+  },
+  'debtorsBot.timeSet': {
+    en: 'Done: the lists will go out every day at {time}.',
+    uz: 'Tayyor: ro‘yxatlar har kuni soat {time} da yuboriladi.',
+    ru: 'Готово: списки будут уходить каждый день в {time}.',
+  },
+  'debtorsBot.autoIsOff': {
+    en: 'Automatic lists are off. Pick an hour (or type a time like 09:30) to turn them back on.',
+    uz: 'Avtomatik yuborish o‘chirilgan. Qayta yoqish uchun soatni tanlang (yoki 09:30 kabi vaqtni yozing).',
+    ru: 'Автоотправка выключена. Выберите час (или напишите время, например 09:30), чтобы включить её снова.',
+  },
+  'debtorsBot.statsMonth': {
+    en: '📊 {month}\n\nPaid in full: {full}\nPaid partly: {partial}\nNot paid: {none}\n\nBilled: {billed}\nCollected: {collected}\nStill owed: {owed}',
+    uz: '📊 {month}\n\nTo‘liq to‘lagan: {full}\nQisman to‘lagan: {partial}\nTo‘lamagan: {none}\n\nHisoblangan: {billed}\nYig‘ilgan: {collected}\nQarz qolgan: {owed}',
+    ru: '📊 {month}\n\nОплатили полностью: {full}\nОплатили частично: {partial}\nНе оплатили: {none}\n\nНачислено: {billed}\nСобрано: {collected}\nОсталось долга: {owed}',
+  },
+  'debtorsBot.statsTotal': {
+    en: '📊 So far (all months)\n\nStudents who owe: {students}\nTotal owed: {owed}',
+    uz: '📊 Hozirgacha (barcha oylar)\n\nQarzdor o‘quvchilar: {students}\nJami qarz: {owed}',
+    ru: '📊 На сегодня (все месяцы)\n\nУчеников с долгом: {students}\nВсего долга: {owed}',
+  },
+  'group.startDateRequired': {
+    en: 'Enter the date the group starts.',
+    uz: 'Guruhning boshlanish sanasini kiriting.',
+    ru: 'Укажите дату начала группы.',
+  },
+  'billing.dailyWeekdays': {
+    en: 'Choose at least one lesson day for the group.',
+    uz: 'Guruh uchun kamida bitta dars kunini tanlang.',
+    ru: 'Выберите хотя бы один день занятий группы.',
+  },
+  'billing.notDaily': {
+    en: 'A missed lesson can be marked paid or unpaid only while the centre bills by lessons (Kunlik) and the group has lesson days.',
+    uz: 'Qoldirilgan darsni to‘lanadi yoki to‘lanmaydi deb belgilash faqat markaz Kunlik hisoblaganda va guruhda dars kunlari tanlangan bo‘lsa mumkin.',
+    ru: 'Отметить пропуск как оплачиваемый или нет можно, только когда центр считает оплату по занятиям (Kunlik) и у группы выбраны дни занятий.',
+  },
+  'billing.notMissed': {
+    en: 'Only a missed lesson (absent or excused) can be marked paid or unpaid.',
+    uz: 'Faqat qoldirilgan darsni (kelmadi yoki sababli) to‘lanadi yoki to‘lanmaydi deb belgilash mumkin.',
+    ru: 'Оплачиваемым или нет можно отметить только пропуск (не пришёл или по уважительной причине).',
+  },
+  'lesson.futureAttendance': {
+    en: 'This lesson has not happened yet. Attendance is taken on the day.',
+    uz: 'Bu dars hali bo‘lmagan. Davomat o‘sha kuni olinadi.',
+    ru: 'Это занятие ещё не состоялось. Посещаемость отмечается в день занятия.',
+  },
+  'lesson.studentNotInGroup': {
+    en: 'This student was not in the group on that date.',
+    uz: 'Bu o‘quvchi o‘sha kuni guruhda bo‘lmagan.',
+    ru: 'Этого ученика не было в группе в тот день.',
+  },
+
   // ── SMS ──────────────────────────────────────────────────────────────────
   // ── Contracts ──────────────────────────────────────────────────────────────
   'notFound.contractTemplate': {
@@ -964,6 +1347,21 @@ export const MESSAGES = {
     en: 'Only the director can change the director’s account or password.',
     uz: 'Direktor hisobi va parolini faqat direktorning o‘zi o‘zgartira oladi.',
     ru: 'Учётную запись и пароль директора может менять только сам директор.',
+  },
+  'role.strongerThanYours': {
+    en: 'The role “{role}” allows more than your own role does, so you cannot give it.',
+    uz: '“{role}” roli sizning rolingizdan ko‘proq huquq beradi, shuning uchun uni bera olmaysiz.',
+    ru: 'Роль «{role}» даёт больше прав, чем ваша, поэтому вы не можете её назначить.',
+  },
+  'role.personStronger': {
+    en: 'This person’s role allows more than yours, so only someone with at least their rights can change their account.',
+    uz: 'Bu xodimning roli sizning rolingizdan kuchliroq, uning hisobini kamida shunday huquqi bor kishi o‘zgartira oladi.',
+    ru: 'Роль этого сотрудника даёт больше прав, чем ваша; изменить его учётную запись может только тот, у кого прав не меньше.',
+  },
+  'role.notYourOwn': {
+    en: 'You cannot change your own role. Ask the director.',
+    uz: 'O‘z rolingizni o‘zgartira olmaysiz. Direktorga murojaat qiling.',
+    ru: 'Нельзя менять собственную роль. Обратитесь к директору.',
   },
   'role.directorCannotBeDisabled': {
     en: 'The director account cannot be disabled.',

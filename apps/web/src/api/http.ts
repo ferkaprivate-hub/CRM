@@ -1,5 +1,6 @@
 import type { ApiErrorBody, ApiErrorCode, ApiErrorDetail } from '@edu/contracts';
 import { currentLanguage } from '@/i18n/language';
+import { notify, type DoneKey } from '@/lib/feedback';
 
 const BASE = '/api';
 const CSRF_COOKIE = 'csrf_token';
@@ -193,4 +194,19 @@ export function qs(params: Record<string, unknown>): string {
   }
   const str = search.toString();
   return str ? `?${str}` : '';
+}
+
+/**
+ * A write whose success the person should see: once it resolves, the popup
+ * for `key` appears ("Saqlandi", "O‘chirildi"…). The API clients wrap each
+ * save, add and delete in this, so no screen has to remember to; previews,
+ * checks, sign-in and background calls are left unwrapped and stay silent. A
+ * failure throws as before and shows nothing here: the screen reports it.
+ */
+export function announce<A extends unknown[], R>(key: DoneKey, call: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return async (...args: A) => {
+    const result = await call(...args);
+    notify.done(key);
+    return result;
+  };
 }

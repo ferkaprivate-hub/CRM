@@ -28,6 +28,8 @@ import { Admin } from './admin.entity';
 import { ChatMessage } from './chat-message.entity';
 import { ChatThread } from './chat-thread.entity';
 import { Course } from './course.entity';
+import { CourseAttendance, CourseLesson } from './course-lesson.entity';
+import { CourseSchedule } from './course-schedule.entity';
 import { CourseSession } from './course-session.entity';
 import { Discount } from './discount.entity';
 import { Enrollment } from './enrollment.entity';
@@ -49,6 +51,7 @@ import { ContractTemplate, StudentContract } from './contract.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
+import { DebtorsBotLink } from './debtors-bot-link.entity';
 import { User } from './user.entity';
 
 export * from './base.entity';
@@ -74,6 +77,9 @@ export {
   ChatMessage,
   ChatThread,
   Course,
+  CourseAttendance,
+  CourseLesson,
+  CourseSchedule,
   CourseSession,
   Discount,
   Enrollment,
@@ -100,6 +106,7 @@ export {
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  DebtorsBotLink,
   User,
 };
 
@@ -125,6 +132,9 @@ export const entities = [
   ChatMessage,
   ChatThread,
   Course,
+  CourseAttendance,
+  CourseLesson,
+  CourseSchedule,
   CourseSession,
   Discount,
   Enrollment,
@@ -151,6 +161,7 @@ export const entities = [
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  DebtorsBotLink,
   User,
 ];
 

@@ -9,30 +9,49 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** `full` nearly fills the screen and leaves scrolling to its contents. */
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  subtitle?: string;
+  /** Beside the title: a coloured dot, say. */
+  leading?: ReactNode;
+  badge?: string;
 }
 
-export function Modal({ open, onClose, title, children, size = 'md' }: ModalProps) {
+export function Modal({ open, onClose, title, children, size = 'md', subtitle, leading, badge }: ModalProps) {
   if (!open) return null;
   const maxWidth = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-7xl' : 'max-w-xl';
+  const full = size === 'full';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center ${full ? 'sm:p-4' : 'p-4'}`}>
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className={`relative w-full ${maxWidth} max-h-[95vh] overflow-y-auto rounded-2xl bg-white shadow-2xl`}>
-        <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4 z-10">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+      <div
+        className={
+          full
+            ? 'relative flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[94vh] sm:max-w-[1500px] sm:rounded-2xl'
+            : `relative w-full ${maxWidth} max-h-[95vh] overflow-y-auto rounded-2xl bg-white shadow-2xl`
+        }
+      >
+        <div className="sticky top-0 flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-6 py-4 z-10">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              {leading}
+              <h2 className="truncate text-lg font-semibold text-slate-900">{title}</h2>
+              {badge && <span className="shrink-0 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{badge}</span>}
+            </div>
+            {subtitle && <p className="mt-0.5 truncate text-sm text-slate-500">{subtitle}</p>}
+          </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
           >
             <X size={20} />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className={full ? 'min-h-0 flex-1' : 'px-6 py-5'}>{children}</div>
       </div>
     </div>
   );
@@ -68,7 +87,11 @@ const badgeColors: Record<string, string> = {
   pending: 'bg-amber-50 text-amber-700 ring-amber-600/20',
   partial: 'bg-orange-50 text-orange-700 ring-orange-600/20',
   overdue: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+  free: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+  unpaid: 'bg-rose-50 text-rose-700 ring-rose-600/20',
   inactive: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+  notStarted: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+  ended: 'bg-slate-100 text-slate-600 ring-slate-500/20',
   withdrawn: 'bg-rose-50 text-rose-700 ring-rose-600/20',
   graduated: 'bg-violet-50 text-violet-700 ring-violet-600/20',
   beginner: 'bg-teal-50 text-teal-700 ring-teal-600/20',
@@ -90,9 +113,11 @@ export function Badge({ status, label }: { status: string; label?: string }) {
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
+  /** A short line under the field; an error takes its place. */
+  hint?: string;
 }
 
-export function Input({ label, error, className = '', ...props }: InputProps) {
+export function Input({ label, error, hint, className = '', ...props }: InputProps) {
   return (
     <div>
       {label && <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>}
@@ -100,7 +125,11 @@ export function Input({ label, error, className = '', ...props }: InputProps) {
         className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 ${error ? 'border-rose-400' : ''} ${className}`}
         {...props}
       />
-      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      {error ? (
+        <p className="mt-1 text-xs text-rose-600">{error}</p>
+      ) : (
+        hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>
+      )}
     </div>
   );
 }

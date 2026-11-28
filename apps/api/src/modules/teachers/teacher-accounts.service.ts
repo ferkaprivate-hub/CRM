@@ -8,15 +8,16 @@ import { TenantRepositoryFactory, type TenantRepository } from '../../common/ten
 import { Admin, Role, Teacher, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
+import { RolePowerService } from '../roles/role-power.service';
 import { TeachersService } from './teachers.service';
 
 /**
- * A teacher's own sign-in (private schools).
+ * A teacher's own sign-in.
  *
  * The account is an ordinary `users` row with role `teacher`, linked from the
- * teacher record. The role is what the access guard and the school services
- * key off: a teacher reaches only routes opened to teachers, and inside those
- * only the classes and subjects assigned to them.
+ * teacher record. That role is what the services key off: whatever menus its
+ * permissions open, a teacher works only with their own groups, and at a school
+ * with the classes and subjects assigned to them.
  */
 @Injectable()
 export class TeacherAccountsService {
@@ -29,6 +30,7 @@ export class TeacherAccountsService {
     private readonly teachers: TeachersService,
     private readonly passwords: PasswordService,
     private readonly refreshTokens: RefreshTokenService,
+    private readonly power: RolePowerService,
     /** Phone uniqueness spans every organization and the admins table. */
     @InjectDataSource('admin') private readonly adminDataSource: DataSource,
   ) {
@@ -38,14 +40,18 @@ export class TeacherAccountsService {
   }
 
   /**
-   * The role a new teacher sign-in gets: the one asked for, or the school's
-   * built-in Teacher role. A school that deleted it must say which role to use.
+   * The role a new teacher sign-in gets: the one asked for, or the
+   * organization's built-in Teacher role. One that deleted it must say which
+   * role to use.
    */
   private async roleFor(roleId?: string): Promise<string> {
     const role = roleId
       ? await this.roles.findOneById(roleId)
       : await this.roles.findOne({ where: { code: 'teacher' } });
     if (!role) throw new BadRequestException(msg(roleId ? 'notFound.role' : 'role.required'));
+    // A teacher sign-in is an account like any other: no role stronger than the
+    // caller's own, or "teachers.accounts" would hand out "Full access".
+    await this.power.assertMayGive(role.id);
     return role.id;
   }
 
@@ -87,6 +93,7 @@ export class TeacherAccountsService {
 
   async resetPassword(teacherId: string): Promise<TeacherAccountResultDto> {
     const user = await this.requireAccount(teacherId);
+    await this.power.assertMayManage(user);
     const tempPassword = this.passwords.generateTempPassword();
     await this.updateAndRevoke(user.id, {
       passwordHash: await this.passwords.hash(tempPassword),
@@ -97,6 +104,7 @@ export class TeacherAccountsService {
 
   async setStatus(teacherId: string, status: UserStatus): Promise<void> {
     const user = await this.requireAccount(teacherId);
+    await this.power.assertMayManage(user);
     // Disabling must end live sessions now, not when the access token expires.
     if (status === 'disabled') {
       await this.updateAndRevoke(user.id, { status } as Partial<User>);

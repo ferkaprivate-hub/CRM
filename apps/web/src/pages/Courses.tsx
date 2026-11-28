@@ -1,18 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { CourseSessionInput } from '@edu/contracts';
+import { useNavigate, useParams } from 'react-router-dom';
 import { coursesApi } from '@/api/resources';
-import { useCourses, useEnrollments, useOffices, useRefresh, useRooms, useSettings, useTeachers } from '@/queries/hooks';
+import { useCourses, useDebtorsBot, useEnrollments, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
-import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye } from 'lucide-react';
+import { BookPlus, CalendarDays, Search, Pencil, Trash2, BookOpen, Users, Eye, Send } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
-import { CourseSessionsEditor } from '@/components/CourseSessionsEditor';
-import { scheduleSummary } from '@/lib/sessions';
+import { GroupStateBadge } from '@/components/GroupStateBadge';
+import { scheduleSummary, shortDay } from '@/lib/sessions';
+import { weekdayLabel } from '@/lib/school';
 import type { Course, CourseInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
+import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 const emptyForm: CourseInsert = {
   name: '',
@@ -24,10 +27,12 @@ const emptyForm: CourseInsert = {
   capacity: null,
   monthlyFee: 0,
   startDate: '',
-  endDate: '',
-  isActive: true,
   officeId: null,
+  billingWeekdays: [],
+  telegramChatId: '',
 };
+
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
 interface CoursesProps {
   initialDetailId?: string | null;
@@ -37,6 +42,11 @@ interface CoursesProps {
 export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}) {
   const can = useCan();
   const { t } = useI18n();
+  // No group has an on/off switch or a typed end date. It runs from its start
+  // date to the end of its classes' school year at a school, or of its last
+  // schedule at a course centre, and its status follows from those dates.
+  const { organization } = useAuth();
+  const isSchool = organization?.type === 'private_school';
   const { data: courseData, isLoading: loading } = useCourses({ pageSize: 100 });
   const courses = courseData?.items ?? [];
   const { data: enrollmentData } = useEnrollments({ pageSize: 100 });
@@ -45,9 +55,9 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const offices = officeData?.items ?? [];
   const { data: teacherData } = useTeachers({ pageSize: 100 });
   const teachers = teacherData?.items ?? [];
-  const { data: roomData } = useRooms({ pageSize: 100 });
-  const rooms = roomData?.items ?? [];
   const { data: settings } = useSettings();
+  // The debtors bot a centre's group chat is linked through; a school has none.
+  const { data: debtorsBot } = useDebtorsBot(!isSchool);
   // A group's monthly fee is the base of every bill on it, so changing one
   // moves debtors and the dashboard as well as this list.
   const refresh = useRefresh(FINANCE_KEYS);
@@ -55,14 +65,19 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
   const [form, setForm] = useState<CourseInsert>(emptyForm);
-  // The schedule is edited beside the form rather than inside it: it is a list,
-  // and `setForm({ ...form, sessions })` on every keystroke of every row reads
-  // far worse than one piece of state that owns the rows.
-  const [sessions, setSessions] = useState<CourseSessionInput[]>([]);
+  // The fee is held as typed. A number field bound to a number cannot be
+  // emptied: clearing it turned into 0 at once, and the 0 could not be deleted.
+  const [fee, setFee] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [officeFilter, setOfficeFilter] = useState<string>('all');
+  const navigate = useNavigate();
+  const { id: routeId } = useParams<{ id: string }>();
+
+  useEffect(() => {
+    if (routeId) setDetailId(routeId);
+  }, [routeId]);
 
   useEffect(() => {
     if (initialDetailId) {
@@ -75,7 +90,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const openAdd = () => {
     setEditing(null);
     setForm(emptyForm);
-    setSessions([]);
+    setFee('');
     setError(null);
     setModalOpen(true);
   };
@@ -94,46 +109,50 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       capacity: c.capacity,
       monthlyFee: Number(c.monthlyFee),
       startDate: c.startDate ?? '',
-      endDate: c.endDate ?? '',
-      isActive: c.isActive,
       officeId: c.officeId,
+      billingWeekdays: c.billingWeekdays,
+      telegramChatId: c.telegramChatId ?? '',
     });
-    setSessions(
-      c.sessions.map((s) => ({
-        dayOfWeek: s.dayOfWeek,
-        startTime: s.startTime,
-        endTime: s.endTime,
-        roomId: s.roomId,
-      })),
-    );
+    setFee(String(Number(c.monthlyFee)));
     setError(null);
     setModalOpen(true);
   };
 
-  /**
-   * Moving a group to another branch takes its lessons with it.
-   *
-   * The rooms already picked are in the old building, so they are cleared
-   * rather than left to be saved and refused — the day and time are the part
-   * worth keeping.
-   */
-  const changeOffice = (officeId: string | null) => {
-    setForm({ ...form, officeId });
-    const kept = new Set(rooms.filter((r) => r.officeId === officeId).map((r) => r.id));
-    setSessions((rows) => rows.map((row) => (row.roomId && kept.has(row.roomId) ? row : { ...row, roomId: null })));
+  // Under Kunlik a group with no lesson days bills the whole month; it is pointed out.
+  const centreDaily = !isSchool && settings?.billingType === 'daily';
+
+  const toggleWeekday = (day: number) => {
+    const days = form.billingWeekdays ?? [];
+    setForm({
+      ...form,
+      billingWeekdays: days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b),
+    });
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    // A centre group's lesson days are asked for whatever the centre bills, so a
+    // switch to Kunlik later has them to count (the owner's decision).
+    if (!isSchool && (form.billingWeekdays ?? []).length === 0) {
+      setError(t.groups.billingWeekdaysRequired);
+      return;
+    }
+    // A centre group's status comes from its start date (the owner's decision).
+    if (!isSchool && !form.startDate) {
+      setError(t.groups.startDateRequired);
+      return;
+    }
     setSaving(true);
     setError(null);
 
-    const _selectedTeacher = teachers.find((teacher) => teacher.id === form.teacherId);
+    // The server sets the end date and the group follows its dates, so neither
+    // is sent. Lesson days and the Telegram chat are a centre's alone.
+    const { billingWeekdays, telegramChatId, ...rest } = form;
     const payload = {
-      ...form,
-      sessions,
+      ...rest,
+      ...(isSchool ? {} : { billingWeekdays, telegramChatId: telegramChatId?.trim() || null }),
+      monthlyFee: Number(fee),
       startDate: form.startDate || null,
-      endDate: form.endDate || null,
       description: form.description || null,
       teacherId: form.teacherId || null,
       subject: form.subject || null,
@@ -158,7 +177,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   };
 
   const handleDelete = async (c: Course) => {
-    if (!confirm(t.groups.confirmDelete)) return;
+    if (!(await ask({ message: t.groups.confirmDelete, action: 'delete' }))) return;
     await coursesApi.remove(c.id);
     void refresh();
   };
@@ -175,13 +194,138 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       (officeFilter === 'all' || c.officeId === officeFilter)
   );
 
+  const editModal = (
+  <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.groups.editTitle : t.groups.add} size="lg">
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <Input label={`${t.groups.name} *`} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      <Textarea label={t.common.description} rows={2} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Select label={t.common.subject} value={form.subject ?? ''} onChange={(e) => setForm({ ...form, subject: e.target.value || null, teacherId: null })}>
+          <option value="">{t.common.notSpecified}</option>
+          {settings?.subjects.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </Select>
+        <Select label={t.common.teacher} value={form.teacherId ?? ''} onChange={(e) => setForm({ ...form, teacherId: e.target.value || null })}>
+          <option value="">{t.groups.noTeacher}</option>
+          {teachers
+            .filter((teacher) => !form.subject || teacher.subjects.includes(form.subject))
+            .map((teacher) => (
+              <option key={teacher.id} value={teacher.id}>{teacher.firstName} {teacher.lastName}</option>
+            ))}
+        </Select>
+        <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
+        <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" inputMode="numeric" step="1" min={0} required value={fee} onChange={(e) => setFee(e.target.value)} />
+        <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
+          <option value="">{t.common.noOffice}</option>
+          {offices.map((o) => (
+            <option key={o.id} value={o.id}>{o.name}</option>
+          ))}
+        </Select>
+        <Input
+          label={isSchool ? t.groups.startDate : `${t.groups.startDate} *`}
+          type="date"
+          required={!isSchool}
+          value={form.startDate ?? ''}
+          onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+        />
+      </div>
+      <p className="text-xs text-slate-500">
+        {isSchool
+          ? editing?.endDate
+            ? t.groups.schoolEndsOn(formatDate(editing.endDate))
+            : t.groups.schoolEndHint
+          : editing?.endDate
+            ? t.groups.centreEndsOn(formatDate(editing.endDate))
+            : t.groups.centreEndHint}
+      </p>
+
+      {/* A course centre's lesson days, for money only. Oylik or Kunlik is the
+          centre's, in Settings → Funksiyalar; a school's groups are always monthly. */}
+      {!isSchool && (
+        <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <div>
+            <p className="mb-1.5 text-sm font-medium text-slate-700">{t.groups.billingWeekdays} *</p>
+            <div role="group" aria-label={t.groups.billingWeekdays} className="grid grid-cols-7 gap-1.5">
+              {WEEKDAYS.map((day) => {
+                const on = (form.billingWeekdays ?? []).includes(day);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    title={weekdayLabel(t, day)}
+                    aria-label={weekdayLabel(t, day)}
+                    aria-pressed={on}
+                    onClick={() => toggleWeekday(day)}
+                    className={`rounded-lg border py-2 text-sm font-medium transition ${
+                      on ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {shortDay(t, day)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500">{t.groups.billingWeekdaysHint}</p>
+          </div>
+
+          <div>
+            <Input
+              label={t.groups.telegramChatId}
+              inputMode="numeric"
+              placeholder="-1001234567890"
+              value={form.telegramChatId ?? ''}
+              onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
+            />
+            <p className="mt-1 text-xs text-slate-500">{t.groups.telegramChatIdHint(debtorsBot?.time ?? '10:00')}</p>
+            {debtorsBot && (
+              <a
+                href={`https://t.me/${debtorsBot.username}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-sky-700"
+              >
+                <Send size={15} /> {t.groups.startBot} — @{debtorsBot.username}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Only shown when there is one: a line the conversion could not read. */}
+      {form.schedule ? (
+        <div>
+          <Input
+            label={t.groups.oldSchedule}
+            value={form.schedule}
+            onChange={(e) => setForm({ ...form, schedule: e.target.value })}
+          />
+          <p className="mt-1 text-xs text-slate-500">{isSchool ? t.groups.oldScheduleHintSchool : t.groups.oldScheduleHint}</p>
+        </div>
+      ) : null}
+      {error && <p className="text-sm text-rose-600">{error}</p>}
+      <div className="flex justify-end gap-3 pt-2">
+        <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
+        <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.groups.add}</Button>
+      </div>
+    </form>
+  </Modal>
+  );
+
   if (detailId) {
     return (
-      <CourseDetail
-        courseId={detailId}
-        onBack={() => { setDetailId(null); void refresh(); }}
-        onEdit={(c) => openEdit(c)}
-      />
+      <>
+        <CourseDetail
+          courseId={detailId}
+          onBack={() => {
+            setDetailId(null);
+            if (routeId) navigate('/groups');
+            void refresh();
+          }}
+          onEdit={(c) => openEdit(c)}
+        />
+        {editModal}
+      </>
     );
   }
 
@@ -210,7 +354,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         <select
           value={officeFilter}
           onChange={(e) => setOfficeFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          className="max-w-[16rem] truncate rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.common.allOffices}</option>
           {offices.map((o) => (
@@ -249,7 +393,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                       {c.officeName && <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{c.officeName}</span>}
                     </div>
                   </div>
-                  {!c.isActive && <Badge status="inactive" />}
+                  <GroupStateBadge course={c} />
                 </div>
 
                 {c.description && <p className="mt-3 text-sm text-slate-500 line-clamp-2">{c.description}</p>}
@@ -277,7 +421,17 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                   <div>
-                    <p className="text-lg font-bold text-slate-900">{formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">{t.common.perMonth}</span></p>
+                    <p className="text-lg font-bold text-slate-900">
+                      {formatCurrency(Number(c.monthlyFee))}<span className="text-xs font-normal text-slate-400">{t.common.perMonth}</span>
+                      {centreDaily && c.billingWeekdays.length === 0 && (
+                        <span
+                          title={t.groups.noLessonDaysHint}
+                          className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 align-middle text-xs font-medium text-amber-700"
+                        >
+                          {t.groups.noLessonDays}
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-slate-500">
                       {t.groups.enrolledCount(count, c.capacity)} {full && <span className="text-rose-500">— {t.common.full}</span>}
                     </p>
@@ -304,65 +458,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.groups.editTitle : t.groups.add} size="lg">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input label={`${t.groups.name} *`} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <Textarea label={t.common.description} rows={2} value={form.description ?? ''} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select label={t.common.subject} value={form.subject ?? ''} onChange={(e) => setForm({ ...form, subject: e.target.value || null, teacherId: null })}>
-              <option value="">{t.common.notSpecified}</option>
-              {settings?.subjects.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </Select>
-            <Select label={t.common.teacher} value={form.teacherId ?? ''} onChange={(e) => setForm({ ...form, teacherId: e.target.value || null })}>
-              <option value="">{t.groups.noTeacher}</option>
-              {teachers
-                .filter((teacher) => !form.subject || teacher.subjects.includes(form.subject))
-                .map((teacher) => (
-                  <option key={teacher.id} value={teacher.id}>{teacher.firstName} {teacher.lastName}</option>
-                ))}
-            </Select>
-            <Input label={t.groups.capacity} type="number" min={0} value={form.capacity ?? ''} onChange={(e) => setForm({ ...form, capacity: e.target.value ? parseInt(e.target.value) : null })} />
-            <Input label={`${t.groups.monthlyFeeCurrency} *`} type="number" step="1" min={0} required value={form.monthlyFee} onChange={(e) => setForm({ ...form, monthlyFee: parseFloat(e.target.value) || 0 })} />
-            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => changeOffice(e.target.value || null)}>
-              <option value="">{t.common.noOffice}</option>
-              {offices.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </Select>
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
-                {t.groups.isActive}
-              </label>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label={t.groups.startDate} type="date" value={form.startDate ?? ''} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-            <Input label={t.groups.endDate} type="date" value={form.endDate ?? ''} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-          </div>
-
-          <CourseSessionsEditor value={sessions} onChange={setSessions} rooms={rooms} officeId={form.officeId ?? null} />
-
-          {/* Only shown when there is one: a line the conversion could not read. */}
-          {form.schedule ? (
-            <div>
-              <Input
-                label={t.groups.oldSchedule}
-                value={form.schedule}
-                onChange={(e) => setForm({ ...form, schedule: e.target.value })}
-              />
-              <p className="mt-1 text-xs text-slate-500">{t.groups.oldScheduleHint}</p>
-            </div>
-          ) : null}
-          {error && <p className="text-sm text-rose-600">{error}</p>}
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
-            <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.groups.add}</Button>
-          </div>
-        </form>
-      </Modal>
+      {editModal}
     </div>
   );
 }

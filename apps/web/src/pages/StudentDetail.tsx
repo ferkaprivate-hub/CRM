@@ -3,16 +3,20 @@ import { enrollmentsApi, financeApi, paymentsApi } from '@/api/resources';
 import { useCourses, useRefresh, useSettings, useStudentDetail, useTimeline } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
+import { currentDate, formatContactPhone } from '@edu/core';
+import { GroupFullNote } from '@/components/GroupFullNote';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
+import { StudentLessonsTab } from '@/components/schedule/StudentLessonsTab';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import { ArrowLeft, BookOpen, Calendar, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
-import type { Student, Course, Enrollment, Payment, ActionLog, PaymentStatus, PaymentType, Settings as SettingsType } from '@/types/database';
+import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
+import type { Student, Course, Enrollment, Payment, ActionLog, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useAuth } from '@/lib/auth';
 import { useStudentAcademic } from '@/queries/school';
+import { StudentCalendarTab } from '@/components/school/StudentWeek';
 import { studentNumber } from '@/lib/school';
 import {
   AcademicHistoryTab,
@@ -23,6 +27,7 @@ import {
 import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/components/StudentTasks';
 import { StudentContractButton, StudentContractList } from '@/components/StudentContracts';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 interface StudentDetailProps {
   studentId: string;
@@ -52,10 +57,23 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const refresh = useRefresh(FINANCE_KEYS);
 
   const [tab, setTab] = useState<
-    'groups' | 'payments' | 'months' | 'logs' | 'tasks' | 'contracts' | 'history' | 'schoolGrades' | 'attendance'
+    | 'groups'
+    | 'payments'
+    | 'months'
+    | 'logs'
+    | 'tasks'
+    | 'contracts'
+    | 'history'
+    | 'schoolGrades'
+    | 'attendance'
+    | 'calendar'
+    | 'lessons'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
+  // A centre asks for the day the student starts in the group; billing counts from it.
+  const [enrollStart, setEnrollStart] = useState('');
+  const [enrollError, setEnrollError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Payment modal
@@ -66,7 +84,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     amountPaid: 0,
     billingMonth: '',
     dueDate: '',
-    status: 'pending' as PaymentStatus,
     paymentType: 'monthly' as PaymentType,
     paymentMethod: 'cash',
     notes: '',
@@ -96,25 +113,41 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
   const handleEnroll = async () => {
     if (!selectedCourse || !student) return;
+    if (!isSchool && !enrollStart) {
+      setEnrollError(t.groupDetail.startDateRequired);
+      return;
+    }
     setSaving(true);
-    const _course = allCourses.find((c) => c.id === selectedCourse);
-    await enrollmentsApi.create({
-      studentId,
-      courseId: selectedCourse,
-      enrollmentDate: new Date().toISOString().slice(0, 10),
-      status: 'active',
-      // Null means "use the group fee", so a later fee change reaches this
-      // student. Copying the fee here would silently freeze it.
-      individualMonthlyFee: null,
-    });
-    setSaving(false);
+    setEnrollError(null);
+    try {
+      await enrollmentsApi.create({
+        studentId,
+        courseId: selectedCourse,
+        enrollmentDate: isSchool ? currentDate('Asia/Tashkent') : enrollStart,
+        status: 'active',
+        // Null means "use the group fee", so a later fee change reaches this
+        // student. Copying the fee here would silently freeze it.
+        individualMonthlyFee: null,
+      });
+      setSelectedCourse('');
+      setAddGroupOpen(false);
+      void refresh();
+    } catch (err) {
+      setEnrollError(err instanceof ApiError ? err.message : t.groupDetail.saveFailed);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openAddGroup = () => {
     setSelectedCourse('');
-    setAddGroupOpen(false);
-    void refresh();
+    setEnrollStart('');
+    setEnrollError(null);
+    setAddGroupOpen(true);
   };
 
   const handleWithdraw = async (enrollment: Enrollment) => {
-    if (!confirm(t.studentDetail.confirmWithdraw)) return;
+    if (!(await ask({ message: t.studentDetail.confirmWithdraw, action: 'remove' }))) return;
     await enrollmentsApi.update(enrollment.id, { status: 'withdrawn' });
     void refresh();
   };
@@ -128,7 +161,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       amountPaid: 0,
       billingMonth: monthKey,
       dueDate: '',
-      status: 'pending',
       paymentType: 'monthly',
       paymentMethod: settings?.paymentMethods[0] ?? 'cash',
       notes: '',
@@ -145,18 +177,17 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     }
     setSaving(true);
     setPayError(null);
+    // Exactly the fields the API accepts; the status follows the amounts on the server.
     const payload = {
       studentId: studentId,
       courseId: payForm.courseId,
       amount: payForm.amount,
       amountPaid: payForm.amountPaid,
-      billingMonth: `${payForm.billingMonth}-01`,
+      billingMonth: payForm.billingMonth.slice(0, 7),
       dueDate: payForm.dueDate || null,
-      status: payForm.status,
       paymentType: payForm.paymentType,
       paymentMethod: payForm.paymentMethod || null,
       notes: payForm.notes || null,
-      paidAt: payForm.status === 'paid' ? new Date().toISOString() : null,
     };
     try {
       await paymentsApi.create(payload);
@@ -244,6 +275,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             count: academic?.years.length ?? 0,
           },
           {
+            key: 'calendar' as const,
+            label: t.school.week.tab,
+            icon: <CalendarDays size={16} />,
+          },
+          {
             key: 'attendance' as const,
             label: t.school.attendance.tab,
             icon: <UserCheck size={16} />,
@@ -251,6 +287,8 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         ]
       : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
+    // A course centre student's lessons and marks; a school has its own attendance tab.
+    ...(isSchool ? [] : [{ key: 'lessons' as const, label: t.studentDetail.tabs.lessons, icon: <UserCheck size={16} /> }]),
     // Money is the Payments menu's to show; a role without it never sees these tabs.
     ...(can('payments.view')
       ? [
@@ -310,11 +348,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             />
           )}
           <InfoItem label={t.common.email} value={student.email} />
-          <InfoItem label={t.common.phone} value={student.phone} />
+          <InfoItem label={t.common.phone} value={formatContactPhone(student.phone) || null} />
           <InfoItem label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
           <InfoItem label={t.students.gender} value={student.gender ? t.gender[student.gender] : null} />
           <InfoItem label={t.studentDetail.guardian} value={student.guardianName} />
-          <InfoItem label={t.students.guardianPhone} value={student.guardianPhone} />
+          <InfoItem label={t.students.guardianPhone} value={formatContactPhone(student.guardianPhone) || null} />
           <InfoItem label={t.common.address} value={student.address} />
           <InfoItem label={t.common.subjects} value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
           <InfoItem label={t.common.office} value={student.officeName ?? null} />
@@ -340,32 +378,36 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       </div>
 
       {/* Tabs */}
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
               tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             {item.icon}
             {item.label}
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.count}</span>
+            {item.count !== undefined && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{item.count}</span>
+            )}
           </button>
         ))}
       </div>
 
       {tab === 'history' && <AcademicHistoryTab studentId={studentId} />}
       {tab === 'schoolGrades' && <SchoolGradesTab studentId={studentId} />}
+      {tab === 'calendar' && <StudentCalendarTab studentId={studentId} />}
       {tab === 'attendance' && <StudentAttendanceTab studentId={studentId} />}
+      {tab === 'lessons' && <StudentLessonsTab studentId={studentId} />}
 
       {/* Groups tab */}
       {tab === 'groups' && (
         <div>
           <div className="mb-3 flex justify-end">
             {can('groups.enroll') && (
-              <Button size="sm" onClick={() => setAddGroupOpen(true)} disabled={availableCourses.length === 0}>
+              <Button size="sm" onClick={openAddGroup} disabled={availableCourses.length === 0}>
                 <UserPlus size={16} /> {t.studentDetail.addToGroup}
               </Button>
             )}
@@ -589,6 +631,21 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
               <option key={c.id} value={c.id}>{c.name} — {formatCurrency(Number(c.monthlyFee))}{t.common.perMonth}</option>
             ))}
           </Select>
+          {!isSchool && (
+            <div>
+              <Input
+                label={`${t.groupDetail.startDate} *`}
+                type="date"
+                required
+                min={allCourses.find((c) => c.id === selectedCourse)?.startDate ?? undefined}
+                value={enrollStart}
+                onChange={(e) => setEnrollStart(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
+            </div>
+          )}
+          {selectedCourse && <GroupFullNote course={allCourses.find((c) => c.id === selectedCourse)} />}
+          {enrollError && <p className="text-sm text-rose-600">{enrollError}</p>}
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setAddGroupOpen(false)}>{t.common.cancel}</Button>
             <Button onClick={handleEnroll} disabled={saving || !selectedCourse}>{saving ? t.studentDetail.adding : t.studentDetail.enroll}</Button>
@@ -624,12 +681,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <Input label={t.common.dueDate} type="date" value={payForm.dueDate} onChange={(e) => setPayForm({ ...payForm, dueDate: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Select label={t.common.status} value={payForm.status} onChange={(e) => setPayForm({ ...payForm, status: e.target.value as PaymentStatus })}>
-              <option value="pending">{t.status.pending}</option>
-              <option value="partial">{t.status.partial}</option>
-              <option value="paid">{t.status.paid}</option>
-              <option value="overdue">{t.status.overdue}</option>
-            </Select>
             <Select label={t.common.paymentMethod} value={payForm.paymentMethod} onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}>
               {settings?.paymentMethods.map((m) => (
                 <option key={m} value={m}>{labelOf(t.paymentMethods, m)}</option>

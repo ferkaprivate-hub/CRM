@@ -1,5 +1,6 @@
 import type {
   CourseDto,
+  GroupPhase,
   CourseSessionDto,
   EnrollmentDto,
   ExpenseDto,
@@ -89,7 +90,9 @@ export function toTeacherDto(t: Teacher): TeacherDto {
   };
 }
 
-export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
+export function toCourseDto(c: Course, phase: GroupPhase, enrolledCount = 0): CourseDto {
+  const scheduled = (c.sessions ?? []).flatMap((s) => (s.schedule ? [s.schedule] : []));
+  const teacher = c.teacher ?? scheduled.find((s) => s.teacher)?.teacher ?? null;
   return {
     id: c.id,
     name: c.name,
@@ -99,7 +102,11 @@ export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
     teacherId: c.teacherId,
     // Derived from the relation. The old schema also stored a `teacher_name`
     // column, which went stale the moment a teacher was renamed.
-    teacherName: c.teacher ? name(c.teacher.firstName, c.teacher.lastName) : null,
+    // A group with no teacher of its own is taught by whoever its schedule names.
+    teacherName: teacher ? name(teacher.firstName, teacher.lastName) : null,
+    teacherIds: [
+      ...new Set([c.teacherId, ...scheduled.map((s) => s.teacherId)].filter((id): id is string => Boolean(id))),
+    ],
     schedule: c.schedule,
     // Ordered here rather than relied on from the relation: TypeORM gives no
     // ordering guarantee on a one-to-many, and a schedule in random order
@@ -112,6 +119,9 @@ export function toCourseDto(c: Course, enrolledCount = 0): CourseDto {
     startDate: c.startDate,
     endDate: c.endDate,
     isActive: c.isActive,
+    phase,
+    billingWeekdays: c.billingWeekdays ?? [],
+    telegramChatId: c.telegramChatId ?? null,
     officeId: c.officeId,
     officeName: c.office?.name ?? null,
     enrolledCount,
@@ -191,6 +201,7 @@ export function toEnrollmentDto(e: Enrollment): EnrollmentDto {
     id: e.id,
     studentId: e.studentId,
     studentName: e.student ? name(e.student.firstName, e.student.lastName) : '',
+    studentPhone: e.student ? (e.student.phone ?? e.student.guardianPhone ?? null) : null,
     courseId: e.courseId,
     courseName: e.course?.name ?? '',
     enrollmentDate: e.enrollmentDate,
@@ -264,6 +275,7 @@ export function toSettingsDto(s: Settings): SettingsDto {
     paymentMethods: s.paymentMethods ?? [],
     groupLevels: s.groupLevels ?? [],
     subjects: s.subjects ?? [],
+    billingType: s.billingType ?? 'monthly',
     updatedAt: s.updatedAt?.toISOString?.() ?? String(s.updatedAt),
   };
 }

@@ -9,7 +9,8 @@ import { formatDate } from '@/lib/format';
 import { periodLabel } from '@/lib/school';
 import { useAcademicYears } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
-import { SCHOOL_KEYS } from '@/queries/keys';
+import { SCHOOL_GROUP_KEYS } from '@/queries/keys';
+import { ask, notify } from '@/lib/feedback';
 
 const emptyForm = { name: '', startDate: '', endDate: '', periodType: 'quarter' as PeriodType, status: 'planned' as const };
 
@@ -23,7 +24,8 @@ const emptyForm = { name: '', startDate: '', endDate: '', periodType: 'quarter' 
 export function SchoolYearsSettings() {
   const { t } = useI18n();
   const { data: years, isLoading } = useAcademicYears();
-  const refresh = useRefresh(SCHOOL_KEYS);
+  // A year's end is where its groups' billing stops.
+  const refresh = useRefresh(SCHOOL_GROUP_KEYS);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AcademicYearDto | null>(null);
@@ -70,12 +72,12 @@ export function SchoolYearsSettings() {
   };
 
   const remove = async (y: AcademicYearDto) => {
-    if (!confirm(t.school.years.confirmDelete(y.name))) return;
+    if (!(await ask({ message: t.school.years.confirmDelete(y.name), action: 'delete' }))) return;
     try {
       await schoolApi.removeYear(y.id);
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.years.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.years.saveFailed);
     }
   };
 
@@ -84,7 +86,7 @@ export function SchoolYearsSettings() {
       await schoolApi.updatePeriod(period.id, patch);
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.years.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.years.saveFailed);
     }
   };
 

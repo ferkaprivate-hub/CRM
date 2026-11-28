@@ -1,8 +1,9 @@
 import { IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
-import { PAYMENT_STATUSES, PAYMENT_TYPES, type PaymentStatus, type PaymentType } from '@edu/contracts';
+import { PAYMENT_TYPES, type PaymentType } from '@edu/contracts';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 import { IsMonthKey } from '../../../common/validators/is-month-key.validator';
 
+/** The status is never sent: it follows the amounts (`PaymentsService.settle`). */
 export class CreatePaymentDto {
   @IsUUID() studentId: string;
   @IsUUID() courseId: string;
@@ -18,9 +19,6 @@ export class CreatePaymentDto {
 
   @IsOptional() @IsIsoDate()
   dueDate?: string | null;
-
-  @IsOptional() @IsIn(PAYMENT_STATUSES)
-  status?: PaymentStatus;
 
   @IsOptional() @IsIn(PAYMENT_TYPES)
   paymentType?: PaymentType;
@@ -41,9 +39,6 @@ export class UpdatePaymentDto {
 
   @IsOptional() @IsIsoDate()
   dueDate?: string | null;
-
-  @IsOptional() @IsIn(PAYMENT_STATUSES)
-  status?: PaymentStatus;
 
   @IsOptional() @IsString() @MaxLength(30)
   paymentMethod?: string | null;

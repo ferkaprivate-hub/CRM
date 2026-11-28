@@ -3,9 +3,10 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { NotificationsService } from './notifications.service';
-import { AnyUser } from '../../common/decorators/access.decorator';
+import { AnyActor, AnyUser } from '../../common/decorators/access.decorator';
 
 @AnyUser()
+@AnyActor()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly service: NotificationsService) {}

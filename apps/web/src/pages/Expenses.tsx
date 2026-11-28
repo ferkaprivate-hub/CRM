@@ -9,6 +9,7 @@ import { Receipt, Plus, Trash2, ChevronLeft, ChevronRight, TrendingDown } from '
 import type { Expense, ExpenseInsert, ExpenseCategory } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 /** Expenses feed the dashboard's net figures, so both families move together. */
 const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
@@ -74,7 +75,7 @@ export function Expenses() {
   };
 
   const handleDelete = async (e: Expense) => {
-    if (!confirm(t.expenses.confirmDelete)) return;
+    if (!(await ask({ message: t.expenses.confirmDelete, action: 'delete' }))) return;
     await expensesApi.remove(e.id);
     await refresh();
   };

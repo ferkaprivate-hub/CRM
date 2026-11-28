@@ -76,6 +76,12 @@ falls back to the status's generic sentence in Uzbek and Russian. The approval S
 sent in `registration_requests.language`, and its Uzbek text stays plain ASCII so the
 SMS remains GSM-7 (one `‘` switches it to UCS-2 and halves the segment length).
 
+**Bad input is a 400, never a 500.** `InputShapePipe` (before `ValidationPipe`) refuses a NUL
+character anywhere and a body that is not an object where a DTO is expected; `isDateOnly`
+checks the calendar (no 30 February); the Postgres mapper turns numeric overflow, bad
+dates, untranslatable characters and over-long text into keyed 400s; and body-parser's own
+refusals keep their status (413 for an oversized body).
+
 **Never write an audit row by hand.** Put `@AuditLog({...})` on the handler. The
 interceptor stages it in a per-request buffer that the transaction interceptor flushes
 just before COMMIT, so a rolled-back change cannot leave a log claiming it happened.
@@ -92,6 +98,27 @@ server must produce byte-identical output, which is why it lives in a shared pac
 Org users (`users`) and platform admins (`admins`) are **separate tables**, each owning
 its own credentials. Anything referencing "who" carries an `(actorType, actorId)` pair.
 An admin token has `orgId: null` and does **not** satisfy org routes.
+
+**Sign-in protection is two layers** (the owner's decisions of 2026-11-26): the throttler
+limits one address (5 a minute), and `LoginPauseService` limits one phone — 10 wrong
+passwords for it within 15 minutes pause it for 15 minutes, the right password included,
+whatever addresses the guesses come from. It is kept per phone as typed, accounts or not,
+so a pause reveals nothing, and in memory like the throttler. A password someone chooses
+(`assertSafePassword`) must be 10+ characters and not one repeated character, a plain run
+(1234567890, qwertyuiop) or their own phone; generated ones never go through it.
+"Sign out everywhere" bumps `tokenVersion` as a password change does, so other devices
+stop at once rather than when their access token expires.
+
+**A platform admin token passes only** public routes, its own (`PlatformAdminGuard`) and
+the few marked `@AnyActor()` — auth, notifications, chat, uploads. Every other route
+refuses it with 403 in `AccessGuard`; it used to slip through and die with a 500 for want
+of an organization.
+
+**Contact numbers are not sign-in phones.** A student's and a guardian's number is typed
+with `+` and the country code, checked strictly for that country (`parseContactPhone`,
+libphonenumber's full metadata, on the server), stored as E.164 and shown spaced for its
+country (`formatContactPhone`) — the owner's decision. A number saved before the rule is
+kept until someone changes it, so an old record can still be edited.
 
 Access + refresh JWTs live in httpOnly cookies. Refresh rotation is persisted with reuse
 detection and a 10-second grace window; the client's single-flight refresh in
@@ -118,6 +145,80 @@ which rolls back a day east of UTC — every due date was one day early.
   concurrent calls silently discard each other's money while returning 201.
 - `payment_method` is validated against the org's `settings.paymentMethods`, not a DB
   CHECK — the vocabulary is per-organization data.
+- **A payment's month runs from the student's start month to 12 months ahead**, never
+  after the group's end, and a payment of 0 is refused (`assertMonthAllowed`). **Editing a
+  payment follows recording**: paid can't exceed the amount, and the status is always
+  worked out from the amounts (`settle`), never sent — the forms no longer offer it.
+- **Nothing that money depends on is deleted** (the owner's decision): a discount students
+  hold, a student, group or enrolment with anything paid, a teacher with a schedule (or a
+  timetable lesson) that has not ended. Each refusal says what to do instead. The same
+  discount can't be given twice on one student and group, and an old enrolment can't be
+  brought back while a newer one is active — both used to bill twice.
+- The dashboard's "overdue" is Debtors' (owed after the due date, every month), not the
+  rows whose saved status says so; a partly paid month keeps "partial" past its due date.
+- A month that costs nothing (a group fee of 0, a full scholarship, a 100% discount) is
+  `free` — *To'lov yo'q* — never "unpaid"; it is not a debt and the bot's statistics
+  leave it out. A group's "this month" column reads the timeline, not payment rows.
+- Debtors counts two ways (the owner's decision): **Oylik** is one billing month; **Jami**
+  sums every month per student. **A month is owed only once its due date has passed**
+  (the owner's decision of 2026-11-27, replacing "a centre counts from the 1st"): at a
+  course centre students "pay, then study", so on the 1st–5th nobody is a debtor for the
+  new month (earlier months still owed show as before), in both views, the dashboard, the
+  bot and the morning lists alike. A school's Jami counts the same way; its Oylik still
+  shows the month before it is due. `GET /debtors` pages by student, never by month, so
+  a person's total is never split across pages.
+- **A centre student who starts after the 5th owes their first month after their 3rd
+  lesson** (`PaymentTimelineService.firstMonthDues` → the engine's `firstMonthDueDate`):
+  the group's real lessons from their start (`LessonCalendarService`, a moved lesson on
+  its new day), held whether or not they came; a group with no schedule counts its lesson
+  days, one with neither falls due on the start day. Owed from the day after. Only the
+  first month moves; the rest fall due on the 5th.
+
+**A course centre bills Oylik or Kunlik — one switch for the whole centre**
+(`settings.billing_type`, Settings → Funksiyalar; a school is always `monthly`). Oylik is
+the whole month whatever day a student starts. Kunlik (`chargeForMonth` in `@edu/finance`)
+is the fee ÷ the month's lessons × the lessons the student is there for: from their
+start to the day they leave, less each missed lesson marked *to'lanmaydi*. "The month's
+lessons" are counted on the group's lesson days (`courses.billing_weekdays`), boxes on
+the group form used **only for money** — deliberately not the group's schedules (the
+owner's decision, knowing the two can disagree). The form asks for them **whatever the
+type**, so a later switch has something to count; a group made before that has none and
+bills the whole month even under Kunlik, marked *Dars kunlari tanlanmagan* on its card
+and page. A group bills by lessons only when both hold (`BillingTypeService`, which the
+loader, the register and payments all ask). A percent discount is taken of that share;
+a fixed sum comes off in full. A student who left a group billed by lessons is still
+billed up to the day they left, so the loader includes that enrolment; a monthly
+group's leavers are not billed, as before.
+
+**Switching is `PUT /settings/billing-type`**, its own permission (`settings.billing`,
+centre-only, given to "Full access" but not "Staff member"), never the ordinary settings
+PATCH. It works **every recorded month out again, past ones included** (the owner's
+decision), at today's fee; each row keeps what was paid, so the difference shows as owed
+or overpaid. The screen asks `GET /settings/billing-type/preview` first and shows how
+many months will change before the person confirms. Missed lessons keep their default
+*to'lanadi*/*to'lanmaydi* under Oylik too, so a switch to Kunlik finds them marked.
+
+**A centre asks for the start date** whenever a student is added to a group (the group
+page, the student page and the new-student form), required and empty until typed: it is
+where the first month is counted from, so it can't be before the group starts. A school
+still enrols from today. Those forms warn when the group is at capacity but still let the
+student in (`GroupFullNote`; the owner's decision).
+
+- A centre's fee falls due on the **5th** (`CENTRE_DUE_DAY`) and a month still unpaid
+  after it is `overdue`; a school's falls due on the last day and is never marked so.
+  The engine takes `dueDay`/`today` as options and stays pure.
+- **A recorded Kunlik month follows its inputs.** A *to'lanmaydi* mark, a student leaving
+  or returning, or a fee/lesson-day change rewrites the payment row's `amount`
+  (`PaymentTimelineService.recalculate`) and keeps `amount_paid`, so the difference
+  shows: still owed, or *ortiqcha to'langan* (`MonthEntry.overpaid`), which staff settle
+  by hand. That is why `ck_payments_amounts` no longer requires paid ≤ amount;
+  recording a payment still refuses more than is owed.
+- When a student joins a centre group, a discount can be given in the same step;
+  "apply it to the month they join" is ticked by default, and unticked sets
+  `student_discounts.from_month` to the next month.
+- `GET /debtors/warnings` is who a centre warns (owed after the due date, per group,
+  with `courses.telegram_chat_id`), and the debtors bot posts it every morning — see
+  **Telegram bots**.
 
 ## Seeds and verification
 
@@ -188,6 +289,17 @@ The Telegram message is built on the server from the sender's **account**, read
 fresh on each message — organization, its type, name, role (and position), phone
 — never from what the browser claims. It is sent as HTML with the text escaped:
 Markdown made Telegram reject any message containing an unmatched `_` or `*`.
+
+**No browser `alert`, `confirm` or `prompt` anywhere** (the owner's decision). `lib/feedback`
+is a tiny store drawn by `FeedbackHost` at the root: `ask({ message, action })` is the
+confirmation card (red button for `delete`/`remove`/`disable`, focus on Cancel),
+`notify.error(text)` a red popup, and successes are popups top right. Those come from
+the API clients, not the screens: each save, add and delete is wrapped in
+`announce('saved' | 'added' | 'deleted' | …)` in `api/*.ts`, so a new endpoint gets its
+popup by being wrapped there, and previews, checks and sign-in stay silent by not
+being. A success arriving within a moment of another replaces it, so a step that makes
+three calls shows one popup. Errors in a form being filled in stay in the form; a
+server refusal nothing caught shows as a red popup (`unhandledrejection`).
 
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
@@ -318,6 +430,9 @@ one per teacher per slot — are unique indexes, not just service checks. Weekly
 *reported* against the curriculum, never enforced: a school may deliberately run more or
 fewer lessons.
 
+Marks are given only in a subject assigned to the class, and two academic years can't
+share a day (the owner's decisions of 2026-11-26).
+
 Marks are 1–5 (`grades`), and period and year grades (`final_grades`, `grading_period_id`
 null = the year) are only ever **suggested** — `suggest()` rounds the average, a person
 confirms it. A locked period or a closed year is read-only for everyone, teachers and
@@ -358,8 +473,37 @@ A Tabel stores a `snapshot` of exactly what it printed plus `TR-<year>-<6 digits
 per school, so the document can be shown again even after grades move. It prints from the
 browser (`/school/tabel/:id`, `data-print-hide` on the chrome); there is no server-side PDF.
 
+**A school's group has no week, switch or end date of its own** (the owner's decisions).
+Group schedules and the attendance calendar are a course centre's (see **Group schedules and
+attendance**), and a school's group has no `course_sessions` at all: its lessons are the
+timetable's, through its classes (below). Its end date is the last day of the latest school
+year among its connected classes, written by `SchoolGroupDatesService` whenever a class is
+connected or deleted or a year's end moves; it is stored, not derived on read, because
+billing reads `courses.end_date` everywhere. A group with no class keeps the end date it
+has, since clearing it would bill a finished group's students for every month since.
+`CourseDto.phase` (not started, active, ended) is worked out from its dates and the
+organization's today on every read, at a school and a centre alike (a centre's end is its
+last schedule's — see **Group schedules and attendance**): the dashboard counts by dates,
+and Payments offers any group that has not ended, so a group can be paid for before it
+starts. The API drops `endDate` and `isActive` from every group form; `is_active` is no
+longer read anywhere and is kept true. A school's card shows a badge only when the group
+is not running; a centre's always does, *Faol* included (the owner's decision).
+
+**A week of lessons on a group's page and a student's** (`SchoolWeekService`). A group is
+what parents pay through and a timetable belongs to a class, so `classes.course_id` says
+which group a class is in; it is chosen in the timetable screen, and one group can hold
+several classes (7-A and 7-B). The week comes from the journal's own `lessonsBetween`, so
+it cannot disagree with the journal, and it stores nothing. On a group's page a lesson opens
+its journal page where `canOpen` says so, which is the server asking the same rules the
+lesson page will. On a student's it carries their marks, and each spell in a class counts
+only for its own dates. A mark added from the Grades screen names no lesson, so it sits on
+that subject's lesson that day, or under the table if there is none: it is never dropped.
+On a group's page the table starts collapsed (the browser remembers it open) and shows each
+class's lesson now and the next one, from `GET /school/groups/:id/now`: the organization's
+clock, about today whatever week the table shows, and asked again every minute.
+
 Teacher sign-ins are `users` rows with role `teacher`, linked from `teachers.user_id` and
-created from the Teachers page. They never appear on Staff. `overallResult()` is the Uzbek
+created from the Teachers page, in both kinds of organization. They never appear on Staff. `overallResult()` is the Uzbek
 convention: all 5 excellent, all 4–5 good, any 3 satisfactory, any 2 unsatisfactory, and
 `incomplete` while a subject has no final.
 
@@ -376,9 +520,9 @@ a camera on a room nobody can place is worse than no camera. Its foreign key is
 RESTRICT — `SET NULL` cannot survive a NOT NULL column, and CASCADE would let
 deleting a branch quietly take its rooms, their cameras and every lesson's
 location. **A group's sessions may only use rooms in the group's own branch**;
-the editor offers no others and clears the ones it had when the branch changes,
-and `CoursesService.assertRoomsInOffice` refuses the rest, because the filtered
-list is a convenience and not the rule. Rooms are created and deleted in
+the editor offers no others, moving a group to another branch clears the rooms
+on schedules still in use, and `SchedulesService.assertRooms` refuses the rest,
+because the filtered list is a convenience and not the rule. Rooms are created and deleted in
 Settings → Rooms, where their branch is edited; the Cameras screen only
 attaches, changes and removes a camera on a room that already exists.
 
@@ -390,9 +534,9 @@ The migration converted every schedule it could read with confidence — a day
 group form now shows as a note to be cleared. **The room is on the session, not
 the course**, because a group genuinely moves between rooms during the week and
 the camera has to follow the lesson. Sessions are saved as one whole list with
-the group: they carry nothing that outlives them, so there is no identity a
-stable row id would protect. Overlapping sessions on one day are refused — both
-would be "live now", and the camera button would have to guess.
+their schedule (see **Group schedules and attendance**). Overlapping sessions on
+one day are refused — both would be "live now", and the camera button would have
+to guess.
 
 **The camera URL never leaves the server.** `rooms.camera_url` carries the
 camera's own credentials, so it is AES-256-GCM encrypted (the same
@@ -420,13 +564,96 @@ viewer would dial the camera separately instead of sharing one connection.
 not a secret. Absent, the API reports `gatewayConfigured: false` and the screen
 says video is not set up rather than failing.
 
-`GET /cameras/live` derives everything on each request from the organization's
-own clock (`currentTime`/`currentWeekday` in `@edu/core`, from `APP_TIMEZONE`).
-The browser never decides what "now" is: a laptop with the wrong time would put
+`GET /cameras/live` derives everything on each request from today's real lessons
+(`LessonCalendarService`, so a moved lesson shows at its new time and room) and the
+organization's own clock (`currentTime`/`currentWeekday` in `@edu/core`, from
+`APP_TIMEZONE`). The browser never decides what "now" is: a laptop with the wrong time would put
 the camera button on the wrong room. The group detail page finds its own live
 room in that same response, so no second endpoint exists to disagree with it.
 
 Watching is `cameras.view`; attaching a camera is `cameras.manage`.
+
+## Group schedules and attendance
+
+**Course centres only.** `@CentreOnly()` refuses a private school on every route here, and
+the interface shows it none of this; see **Private schools** for what its groups keep.
+`CENTRE_ONLY_PERMISSIONS` are left out of a school's role editor and default roles.
+
+A group's teaching is one or more `course_schedules` (teacher, dates, colour), each
+with weekly `course_sessions`. Several can run at once: Mon/Wed/Fri with one teacher
+and Saturday with another. `courses.teacher_id` stays as the group's own teacher and
+the default for a new schedule.
+
+**Upcoming, running and ended are derived, never stored**, so a schedule starts on its
+own date with nothing having to happen (`scheduleStatus` in `lesson-dates.ts`). A
+schedule starts no earlier than its group (`effectiveRange`) and may end whenever it
+likes.
+
+**A centre group has no switch or typed end date; it ends with its last schedule** (the
+owner's decisions of 2026-11-24). Its start date is required on the form and decides
+*Boshlanmagan*; a group made before that keeps none until someone types it, and counts as
+running. `CentreGroupDatesService` writes `courses.end_date` after every schedule add,
+edit, change and delete: the latest end among the group's schedules, and null while any
+runs on with no end or there is none. It is stored because billing reads it — once the
+group ends its students stop being billed — and in a group billed by lessons a moved end
+works the recorded months out again from this month on. The migration dropped every typed
+end date, including those of groups with no schedule (the owner's choice, knowing their
+remaining students are billed for the months since).
+
+**Lessons are worked out, not stored.** `LessonCalendarService.between` is the one place
+that answers "what lessons are there", for the calendar, the clash check, the cameras
+and a teacher's day, so they cannot disagree. A `course_lessons` row is written only
+once attendance is saved or the lesson is moved. A lesson's identity is
+`(session_id, original_date)`, which exists before any row does and survives a move, so
+routes address `/courses/:id/lessons/:sessionId/:originalDate`. Date, time, room and
+teacher are copied onto the row, so changing a schedule later cannot rewrite the past.
+
+**Three ways to change a schedule, by its state.** Upcoming: edit or delete freely,
+because nothing depends on it. Running: `change` ends the row the day before the chosen
+date and starts a new one with the same colour, so history keeps pointing at what was
+true then; lessons moved one by one stay where they were put, and the date must be after
+the last attendance. Same teacher and same slots means only the end date moved, which
+updates in place with no new version. Ended: a record. A running schedule with no
+`course_lessons` rows can still be deleted, so one started by mistake is not stuck.
+
+**One clash check for every path** (`ScheduleClashService`): add, edit, move and change.
+A teacher or room is never in two groups at once, and a group never has two lessons at once.
+These are refused, not warned about. It runs under one advisory lock per organization, because the
+clash is about overlapping times on computed dates, which no unique index can express;
+attendance takes the same lock so a change that reads it cannot race a register. Clashes
+already in the data at upgrade were left alone. A finished group holds nobody, because no
+lesson is worked out past its schedules' ends. The forms ask
+`preview` while typing and show the clash in the reader's language from a code; the
+refusal on save is a keyed message, for whoever loses a race.
+
+**Attendance belongs to one lesson, and touches money only in a group billed by lessons**
+(the centre on Kunlik, the group with lesson days). There a
+missed lesson is *to'lanadi* or *to'lanmaydi* (`course_attendance.charged`): Kelmadi
+defaults to the first, Sababli to the second, and only staff with `groups.attendance`
+may switch it — a teacher account marks the lesson and the default stands (the owner's
+decision). It is switched in the register, on its summary (`PUT …/charge`), or on the
+student's own Davomat tab (`GET /students/:id/lessons`). The marks are the school
+journal's (came, absent, late, excused). The register is who was in the group that day:
+`enrollment_date` and `enrollments.ended_on`, which is set when someone leaves, plus
+anyone already marked. The month's percentage is came (late included) over everyone
+marked. Attendance is refused on a future lesson, and a lesson with attendance cannot be
+moved, since it happened on that date. A lesson dated before its schedule existed is
+`unrecorded` rather than `notTaken`: nobody could have marked it, and otherwise every
+group would have opened on a month of red squares on the day this shipped.
+
+**Teacher accounts reach this through `myLessons.*`, not `groups.view`.** `groups.view`
+also opens the student and teacher lists, because pickers read them, and a teacher has no
+business there. `myLessons.view` opens `/my-lessons` and the calendar routes;
+`myLessons.attendance` marks. Whatever menus a role opens, `GroupAccessService` limits a
+centre's `users.role === 'teacher'` account to
+groups that name them, on the group, a schedule or a single lesson, and anything else
+answers *not found*. Staff use `groups.schedules` and `groups.attendance`.
+
+Weekly times are no longer on the group form. A schedule is entered as weekdays, one time
+and one room (`WeeklyPlanInput`): an exception is one lesson moved afterwards, and a
+different pattern is another schedule. One that already differs from day to day, as a group
+converted from the old list can, keeps the row editor. Everything here sits in the `courses`
+query family and refreshes through `SCHEDULE_KEYS`, which adds cameras and rooms.
 
 ## Tasks
 
@@ -450,14 +677,14 @@ opposite kind of fact — "have we already told them" — so that one *is* store
 and it is what stops the sweep sending the same notification every hour. It
 clears when a task is reopened or given a new deadline, so it can warn again.
 
-`TaskOverdueSweep` runs on a plain interval rather than `@nestjs/schedule`:
-it is the only scheduled job in the system, and a dependency to express "once
-an hour" is not worth it yet — when a second job appears (the refresh-token
-purge is the obvious one), that is the moment to bring the scheduler in. It
-reads on the **admin** connection, because a timer has no request behind it
-and therefore no `app.org_id`, and RLS would hand a tenant-scoped query
-nothing at all. One pass covers every organization, which is fine because
-`APP_TIMEZONE` is global.
+`TaskOverdueSweep` runs hourly on `@nestjs/schedule`, brought in with the
+second job (the morning debtor lists). It reads on the **admin** connection,
+because a timer has no request behind it and therefore no `app.org_id`, and RLS
+would hand a tenant-scoped query nothing at all. One pass covers every
+organization, which is fine because `APP_TIMEZONE` is global. A job that needs
+tenant-scoped services instead runs each organization through
+`TenantJobRunner`, which binds the tenant and sets `app.org_id` on its own
+transaction exactly as a request does.
 
 A finished task drops out of the band at the top of a student's profile and
 appears in the Task history tab; nothing is deleted to make that happen, and
@@ -490,6 +717,14 @@ same with `@PlatformPermissionOf(...)` for platform routes, where an undeclared
 route is the owner's. Closed by default, so forgetting the decorator locks a
 route rather than opening it.
 
+**No stronger than your own** (`RolePowerService`, the owner's decision of 2026-11-26).
+Holding staff rights used to mean handing out any role — "Full access" to yourself
+included. Now a person may give only a role whose permissions are all ones they hold,
+never change their own role, and edit, disable or reset the password of only someone
+whose role is no stronger than theirs; teacher sign-ins follow the same rule. The director
+is above everyone and alone touches the director. A role keeps only the permissions its
+kind of organization has (no school menus at a centre, no centre-only actions at a school).
+
 **Grants are read from the role on every request** (`loadPrincipal` joins the
 role; `principal.grants` is `{ all, permissions }`), so a role edited this
 minute applies this minute — there is no token to re-issue. An account with no
@@ -511,8 +746,8 @@ server is the guard.
 **Nobody lost access on upgrade.** The Roles migration made, per
 organization, "Full access" (every admin but the director), "Staff member"
 (what a member could do before: all but handing out tasks and seeing others'),
-and "Teacher" (schools: exactly the teacher screens). New organizations get the
-same three from `modules/roles/default-roles.ts`. Their `code` lets the
+and "Teacher" (at a school the teacher screens; at a centre only "My lessons"). New
+organizations get the same three from `modules/roles/default-roles.ts`. Their `code` lets the
 interface translate the name until the director renames it. Existing CRM
 members got "CRM member" (`crm.view`, `crm.update`, `crm.comment`).
 
@@ -597,11 +832,69 @@ fired after the row is saved and not awaited: an outage at Telegram must never
 make a customer see an error. New leads notify every owner in-app and post
 plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
 message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
-in the Live Chat tab beside the support group's id (`TELEGRAM_LEADS_CHAT_ID` is
-only the fallback) — a second group using the **same bot**. Each id has a
-*Send test message* button that reports Telegram's own answer, because "saved"
-says nothing about whether the bot is actually in the group. The
-support webhook ignores anything said in that group.
+on the Telegram tab (`TELEGRAM_LEADS_CHAT_ID` is only the fallback), with the
+leads bot (see **Telegram bots**). The support webhook ignores anything said in
+that group.
+
+## Telegram bots
+
+**One bot per job, managed only by the owner** on the admin dashboard's
+*Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform routes,
+so no role can be given it). The jobs (`TELEGRAM_JOBS`): **support** (live chat to
+a group, answered by reply), **leads** (new leads to a group; with no token of its
+own it uses the support bot) and **debtors**. Tokens are write-only and AES-256-GCM
+encrypted in `telegram_settings`; saving one asks Telegram's `getMe` first, so a
+typo is refused with Telegram's reason, and keeps the bot's @name. The same token
+may sit in several slots and that one bot then does each job.
+
+**A bot has one webhook, `/api/integrations/telegram/webhook/<bot id>`** (the id is
+the token's part before the colon), so one handler tells the bots apart and routes
+an update to every job its bot does; the bare `/webhook` is where the live-chat bot
+was registered before slots. Saving a support or debtors token registers the
+webhook on the host the owner is using, with the shared secret. **Test and
+production share @eduwayerpbot** (the owner's decision), and Telegram delivers a
+bot's updates to one address only, so the slot shows where the bot receives —
+"this server" or another — and saving the token moves it. Sending works from
+both regardless. `TELEGRAM_API_URL` exists only to point local tests at a fake
+Telegram.
+
+**The debtors bot.** Anything said to it privately gets three language buttons;
+a press gets the setup steps in that language (`telegramBot.instructions`): add the
+bot to the group's Telegram chat and type that chat's id — found with @userinfobot
+(start it, choose groups, pick the group; the owner's choice) — into *Telegram guruh ID*
+on the group form, where a blue *Botni ishga tushirish* button opens the bot —
+@eduwayerpbot (`DEFAULT_DEBTORS_BOT`) until a debtors bot is saved, so it is always
+there. In
+groups it says nothing. **Every day at the centre's time (`settings.debtors_time`, 10:00 until its director changes it, `APP_TIMEZONE`)**
+`DebtorsTelegramSweep` posts each centre group's `GET /debtors/warnings` list to its
+chat: "Qarzdorlar / Должники", the group, then *name — month(s) in one word — sum
+so'm* (the owner's format; plain text, never phone numbers). A group nobody owes
+in gets nothing. It checks every five minutes and stamps
+`courses.telegram_debtors_sent_on`, so a server down at 10:00 sends when it is
+back and a restart never sends twice; a group is done once Telegram has answered,
+even with a refusal, and only a request that got no answer is tried again.
+Changing a group's chat clears the stamp. **Course centres only**: a school's group
+has no Telegram field (the owner's decision).
+
+**A centre's director runs the bot from Telegram** (`DebtorsBotDirectorService`, the
+owner's decisions of 2026-11-27). In their profile window (director of a course centre
+only; `DirectorBotPanel`, `GET/PATCH /debtors-bot`, `POST /debtors-bot/code`,
+`DELETE /debtors-bot/link`) they take a one-time code — 8 characters, 10 minutes, stored
+hashed in `debtors_bot_links`, dead once used — and send it to the bot, or open the
+`t.me/<bot>?start=<code>` link that fills it in. That Telegram account then speaks for
+the centre: one account per centre (linking again replaces it; a Telegram account speaks
+for one centre), checked again on every message and button — still the active director
+of an active centre, or the chat is anyone's. The bot gives it a menu: post a group's
+list in that group's chat now, or every group's (the same list as the automatic one,
+which keeps its own daily stamp); the sending time, as hour buttons 07:00–21:00 or any
+`HH:MM` typed as a message, and the on/off switch for the automatic lists
+(`settings.debtors_time` / `debtors_auto`, one for the whole centre, also editable in the
+profile window — last change wins; the sweep posts a centre's lists once its time has
+come, and not at all while switched off); and statistics — a month (this one first,
+stepping back) by student: paid in full, partly, not at all, with billed, collected and
+owed sums from the timeline engine, plus "so far": what Debtors' Jami shows. The bot
+registers these controls with `TelegramBotsService.useDirectorControls`, which sees a
+private message or a `d:` button first; everyone else still gets the language buttons.
 
 ## Deployment
 

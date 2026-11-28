@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react';
 import { formatPhone } from '@edu/core';
 import { Button, Modal } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { showCopy } from '@/lib/feedback';
 
 export interface Credentials {
   name: string;
@@ -51,7 +52,7 @@ export function CredentialsModal({ credentials, note, onClose }: {
     } catch {
       // Clipboard access can be refused (an insecure origin, a strict browser);
       // the prompt still lets the text be selected and copied by hand.
-      window.prompt(t.credentials.copy, text);
+      showCopy({ title: t.credentials.copy, text: text });
     }
   };
 

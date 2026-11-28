@@ -5,6 +5,7 @@ import { ApiError } from '@/api/http';
 import { Button, Input, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useRoleName } from '@/lib/roleName';
+import { ask } from '@/lib/feedback';
 
 interface Props {
   /** Menus in display order, each with the actions it offers beyond `view`. */
@@ -106,7 +107,6 @@ export function RoleEditor({ catalog, roles, loading, onCreate, onUpdate, onRemo
         await onUpdate(selected.id, body);
         await onChanged();
       }
-      setNotice({ ok: true, text: t.permissions.saved });
     } catch (err) {
       setNotice({ ok: false, text: err instanceof ApiError ? err.message : t.permissions.failed });
     } finally {
@@ -115,7 +115,7 @@ export function RoleEditor({ catalog, roles, loading, onCreate, onUpdate, onRemo
   };
 
   const remove = async () => {
-    if (!selected || !window.confirm(t.permissions.confirmDelete(roleName(selected)))) return;
+    if (!selected || !(await ask({ message: t.permissions.confirmDelete(roleName(selected)), action: 'delete' }))) return;
     try {
       await onRemove(selected.id);
       await onChanged();

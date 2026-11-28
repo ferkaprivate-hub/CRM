@@ -39,6 +39,14 @@ export class Enrollment extends TimestampedOrgOwnedEntity {
   status: EnrollmentStatus;
 
   /**
+   * The last day the student was in the group; null while they still are.
+   * Attendance needs it: a student who left in March still belongs on
+   * February's register, and not on April's.
+   */
+  @Column({ type: 'date', nullable: true })
+  endedOn: string | null;
+
+  /**
    * Per-student override of `course.monthlyFee`. NULLABLE on purpose.
    *
    * The old column was NOT NULL defaulting to 0, and the engine resolved it

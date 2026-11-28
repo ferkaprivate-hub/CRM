@@ -1,5 +1,13 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ALL_ORG_PERMISSIONS, normalizePermissions, type RoleDto, type RoleMemberDto } from '@edu/contracts';
+import {
+  ALL_ORG_PERMISSIONS,
+  CENTRE_ONLY_PERMISSIONS,
+  normalizePermissions,
+  SCHOOL_MENUS,
+  type RoleDto,
+  type RoleMemberDto,
+} from '@edu/contracts';
+import { TenantContext } from '../../common/tenant/tenant-context';
 import { msg } from '../../common/i18n';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { Role, User } from '../../database/entities';
@@ -21,7 +29,10 @@ export class RolesService {
   private readonly roles: TenantRepository<Role>;
   private readonly users: TenantRepository<User>;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly tenant: TenantContext,
+  ) {
     this.roles = repos.forEntity(Role);
     this.users = repos.forEntity(User);
   }
@@ -53,6 +64,20 @@ export class RolesService {
     return rows.map((r) => this.toDto(r, counts.get(r.id) ?? 0));
   }
 
+  /**
+   * The permissions this kind of organization has. A centre's role carrying
+   * school menus (or a school's carrying centre-only actions) did nothing but
+   * look as if it did; they are dropped on save, as the editor already hides them.
+   */
+  private knownHere(): readonly string[] {
+    const school = this.tenant.store?.orgType === 'private_school';
+    const schoolMenus: readonly string[] = SCHOOL_MENUS;
+    const centreOnly: readonly string[] = CENTRE_ONLY_PERMISSIONS;
+    return ALL_ORG_PERMISSIONS.filter((p) =>
+      school ? !centreOnly.includes(p) : !schoolMenus.includes(p.split('.')[0]),
+    );
+  }
+
   private async assertNameFree(name: string, exceptId?: string): Promise<void> {
     const clash = await this.roles
       .createQueryBuilder('r')
@@ -67,7 +92,7 @@ export class RolesService {
       this.roles.create({
         name: dto.name,
         code: null,
-        permissions: normalizePermissions(dto.permissions, ALL_ORG_PERMISSIONS),
+        permissions: normalizePermissions(dto.permissions, this.knownHere()),
       }),
     );
     return this.toDto(saved, 0);
@@ -81,7 +106,7 @@ export class RolesService {
       role.name = dto.name;
     }
     if (dto.permissions !== undefined) {
-      role.permissions = normalizePermissions(dto.permissions, ALL_ORG_PERMISSIONS);
+      role.permissions = normalizePermissions(dto.permissions, this.knownHere());
     }
     await this.roles.save(role);
     return this.toDto(role, (await this.memberCounts()).get(id) ?? 0);

@@ -63,6 +63,20 @@ export function formatDateTime(date: string | null): string {
   });
 }
 
+/** An ISO day → `18-noyabr` / `18 ноября` / `November 18`. */
+export function formatDayMonth(isoDay: string): string {
+  const d = new Date(`${isoDay}T00:00:00`);
+  if (isUz()) return `${d.getDate()}-${UZ_MONTHS[d.getMonth()]}`;
+  return d.toLocaleDateString(currentLocale(), { day: 'numeric', month: 'long' });
+}
+
+/** An ISO day → `18-noy` / `18 нояб.` / `Nov 18`, for a calendar square. */
+export function formatDayMonthShort(isoDay: string): string {
+  const d = new Date(`${isoDay}T00:00:00`);
+  if (isUz()) return `${d.getDate()}-${UZ_MONTHS_SHORT[d.getMonth()]}`;
+  return d.toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short' });
+}
+
 /** A `Date` → `Sentabr 2026` / `сентябрь 2026 г.` / `September 2026`. */
 export function getMonthLabel(date: Date): string {
   if (isUz()) return `${capitalize(UZ_MONTHS[date.getMonth()])} ${date.getFullYear()}`;
@@ -72,6 +86,12 @@ export function getMonthLabel(date: Date): string {
 /** A month key (`2026-09`) → its long label. */
 export function formatMonth(monthKey: string): string {
   return getMonthLabel(new Date(`${monthKey.slice(0, 7)}-01T00:00:00`));
+}
+
+/** A month (0 = January) → `Sen` / `Сент.` / `Sep`, for a month picker. */
+export function formatMonthShortName(month: number): string {
+  if (isUz()) return capitalize(UZ_MONTHS_SHORT[month]);
+  return capitalize(new Date(2000, month, 1).toLocaleDateString(currentLocale(), { month: 'short' }));
 }
 
 /** A month key (`2026-09`) → `sen 26` / `сент. 26` / `Sep 26`. */

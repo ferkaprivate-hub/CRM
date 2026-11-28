@@ -1,24 +1,41 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { FindManyOptions } from 'typeorm';
+import { In, MoreThan } from 'typeorm';
+import type { GroupPhase, Paginated } from '@edu/contracts';
 import { CrudService } from '../../common/services/crud.service';
+import { ClockService } from '../../common/services/clock.service';
+import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, CourseSession, Room } from '../../database/entities';
+import { Course, CourseSession, Payment, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
-import type { CourseSessionInputDto, CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
+import { scheduleStatus } from '../schedules/lesson-dates';
+import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { GroupAccessService } from './group-access.service';
+import { groupPhase } from './group-phase';
+import type { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
 
 /** "Courses" in the database; the UI calls them Groups. */
 @Injectable()
 export class CoursesService extends CrudService<Course> {
   private readonly sessions: TenantRepository<CourseSession>;
   private readonly rooms: TenantRepository<Room>;
+  private readonly payments: TenantRepository<Payment>;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly clock: ClockService,
+    private readonly access: GroupAccessService,
+    private readonly tenant: TenantContext,
+    private readonly timelines: PaymentTimelineService,
+  ) {
     super(repos, Course, 'notFound.group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
     });
     this.sessions = repos.forEntity(CourseSession);
     this.rooms = repos.forEntity(Room);
+    this.payments = repos.forEntity(Payment);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -27,108 +44,163 @@ export class CoursesService extends CrudService<Course> {
     // time a teacher was renamed. Sessions and their rooms come too: the list
     // shows the weekly schedule, and a card has to know whether the room it
     // names has a camera on it.
-    return { teacher: true, office: true, sessions: { room: true } };
+    return { teacher: true, office: true, sessions: { room: true, schedule: { teacher: true } } };
+  }
+
+  /** A teacher account sees only the groups it teaches, whatever its role opens. */
+  override async list(query: PaginationQueryDto): Promise<Paginated<Course>> {
+    const own = await this.access.ownGroupIds();
+    const page = await super.list(query, own ? { id: In(own) } : undefined);
+    for (const course of page.items) this.keepCurrentSessions(course);
+    return page;
+  }
+
+  override async findOne(id: string): Promise<Course> {
+    const own = await this.access.ownGroupIds();
+    if (own && !own.includes(id)) throw new NotFoundException(msg('notFound.group'));
+    return this.keepCurrentSessions(await super.findOne(id));
+  }
+
+  /** Every group follows its dates: nobody switches one on or off by hand. */
+  phaseOf(course: Course): GroupPhase {
+    return groupPhase(course.startDate, course.endDate, this.clock.today());
+  }
+
+  private get isSchool(): boolean {
+    return this.tenant.orgType === 'private_school';
   }
 
   /**
-   * Create a group together with its weekly schedule.
-   *
-   * Named rather than overriding `create`: the inherited one takes a
-   * `DeepPartial<Course>`, and narrowing a parameter in an override is the
-   * kind of thing that typechecks nowhere and surprises everywhere. The
-   * controller asks for this by name.
+   * The end date and the on/off switch are never the form's. A school's group
+   * ends with the school year of its classes (`SchoolGroupDatesService`), a
+   * centre's when its last schedule ends (`CentreGroupDatesService`), and both
+   * are running between their dates (the owner's decisions). Dropped rather than
+   * refused, so a page loaded before this changed can still save the rest of
+   * its form.
    */
-  async createWithSessions(dto: CreateCourseDto): Promise<Course> {
-    const { sessions, ...rest } = dto;
-    const course = await this.create(rest);
-    if (sessions) await this.replaceSessions(course.id, sessions);
-    return this.findOne(course.id);
+  private formFields<T extends UpdateCourseDto>(dto: T): T {
+    const { endDate: _endDate, isActive: _isActive, ...kept } = dto;
+    if (this.isSchool) {
+      const { billingWeekdays: _billingWeekdays, telegramChatId: _telegramChatId, ...rest } = kept;
+      return rest as T;
+    }
+    const out = { ...kept } as T;
+    if (out.billingWeekdays) out.billingWeekdays = [...new Set(out.billingWeekdays)].sort((a, b) => a - b);
+    if (out.telegramChatId !== undefined) out.telegramChatId = out.telegramChatId?.trim() || null;
+    return out;
   }
 
-  async updateWithSessions(id: string, dto: UpdateCourseDto): Promise<Course> {
-    const { sessions, ...rest } = dto;
-    await this.update(id, rest);
-    // Absent means "leave the schedule alone"; an empty array means "clear
-    // it". `??` would conflate the two and silently wipe a timetable on any
-    // edit that did not happen to include one.
-    if (sessions !== undefined) await this.replaceSessions(id, sessions);
+  /**
+   * A centre group's status comes from its start date, so one is required (the
+   * owner's decision). A new group must have one, and an edit may leave it out
+   * of the body but cannot empty it. A group made before this keeps none until
+   * somebody types it, and counts as running meanwhile.
+   */
+  private startDateOf<T extends UpdateCourseDto>(dto: T, creating: boolean): T {
+    if (this.isSchool) return dto;
+    if ((creating || dto.startDate !== undefined) && !dto.startDate) {
+      throw new BadRequestException(msg('group.startDateRequired'));
+    }
+    return dto;
+  }
+
+  /**
+   * A centre group's lesson days are asked for whether the centre bills Oylik
+   * or Kunlik (the owner's decision), so switching to Kunlik later has them to
+   * count. A new group must have one; an edit may leave them out of the body,
+   * but cannot empty them. A group made before they were asked for keeps none
+   * until somebody picks them.
+   */
+  private lessonDaysOf<T extends UpdateCourseDto>(dto: T, creating: boolean): T {
+    if (this.isSchool) return dto;
+    const days = dto.billingWeekdays;
+    if ((creating || days !== undefined) && (days ?? []).length === 0) {
+      throw new BadRequestException(msg('billing.dailyWeekdays'));
+    }
+    return dto;
+  }
+
+  override async create(dto: CreateCourseDto): Promise<Course> {
+    return super.create(this.startDateOf(this.lessonDaysOf(this.formFields(dto), true), true));
+  }
+
+  /**
+   * What cards and pickers mean by "this group's week": the slots running now,
+   * or those of the next schedule if none has started. Slots of ended schedules
+   * are history and belong to the schedules screen.
+   */
+  private keepCurrentSessions(course: Course): Course {
+    const today = this.clock.today();
+    const withStatus = (course.sessions ?? []).map((session) => ({
+      session,
+      status: scheduleStatus(session.schedule, course, today),
+    }));
+    const running = withStatus.filter((s) => s.status === 'running');
+    const shown = running.length ? running : withStatus.filter((s) => s.status === 'upcoming');
+    course.sessions = shown.map((s) => s.session);
+    return course;
+  }
+
+  /**
+   * Moving a group to another branch takes its lessons with it.
+   *
+   * The rooms already chosen are in the old building, so they are cleared on
+   * every schedule still in use; the days and times are the part worth keeping.
+   * Ended schedules and lessons already held stay as they were.
+   */
+  override async update(id: string, dto: UpdateCourseDto): Promise<Course> {
+    const before = await this.findOne(id);
+    const fields = this.startDateOf(this.lessonDaysOf(this.formFields(dto), false), false);
+    const updated = await super.update(id, fields);
+    // A newly linked Telegram chat gets today's debtor list, not tomorrow's.
+    if (fields.telegramChatId !== undefined && (fields.telegramChatId ?? null) !== (before.telegramChatId ?? null)) {
+      await this.repo.update(id, { telegramDebtorsSentOn: null });
+    }
+    if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
+    if (await this.billingMoved(before, updated)) {
+      // A Kunlik month already recorded is worked out again from this month on,
+      // so its difference against what was paid shows (the owner's decision).
+      await this.timelines.recalculate({ courseId: id }, { fromMonth: this.clock.currentMonthKey() });
+    }
     return this.findOne(id);
   }
 
   /**
-   * Swap the group's whole weekly schedule.
-   *
-   * Replacing rather than diffing: the editor hands over the list it has on
-   * screen, and a session carries nothing that outlives it — no attendance, no
-   * marks — so there is nothing a stable row id would protect.
+   * Whether anything a month billed by lessons is worked out from changed.
+   * Under Oylik nothing is: a recorded Oylik month is what was agreed. The end
+   * date is not here: it moves with the schedules, and `CentreGroupDatesService`
+   * does the same when it does.
    */
-  private async replaceSessions(courseId: string, input: CourseSessionInputDto[]): Promise<void> {
-    this.assertNoOverlap(input);
-    await this.assertRoomsInOffice(courseId, input);
-    const existing = await this.sessions.find({ where: { courseId } });
-    for (const row of existing) await this.sessions.delete(row.id);
-
-    if (input.length === 0) return;
-    await this.sessions.save(
-      input.map((s) =>
-        this.sessions.create({
-          courseId,
-          dayOfWeek: s.dayOfWeek as CourseSession['dayOfWeek'],
-          startTime: s.startTime,
-          endTime: s.endTime,
-          roomId: s.roomId ?? null,
-        }),
-      ),
+  private async billingMoved(before: Course, after: Course): Promise<boolean> {
+    if (!(await this.timelines.isDaily(after))) return false;
+    return (
+      Number(before.monthlyFee) !== Number(after.monthlyFee) ||
+      before.billingWeekdays.join(',') !== after.billingWeekdays.join(',') ||
+      before.startDate !== after.startDate
     );
   }
 
-  /**
-   * A group's lessons stay in its own branch.
-   *
-   * The editor only offers rooms from the right branch, but that is a
-   * convenience, not a rule: without this a stale form or a direct call could
-   * put Monday's lesson in a room on the other side of the city, and the
-   * camera button would then offer a picture of somewhere nobody is.
-   *
-   * A group with no branch is left alone — it has no branch to disagree with.
-   */
-  private async assertRoomsInOffice(courseId: string, input: CourseSessionInputDto[]): Promise<void> {
-    const roomIds = [...new Set(input.map((s) => s.roomId).filter((id): id is string => Boolean(id)))];
-    if (roomIds.length === 0) return;
-
-    const course = await this.findOne(courseId);
-    if (!course.officeId) return;
-
-    const rooms = await this.rooms.find({ where: roomIds.map((id) => ({ id })) });
-    for (const room of rooms) {
-      if (room.officeId !== course.officeId) {
-        throw new BadRequestException(msg('session.roomNotInOffice', { room: room.name }));
-      }
+  private async clearRoomsOutside(course: Course, officeId: string): Promise<void> {
+    const today = this.clock.today();
+    const sessions = await this.sessions.find({ where: { courseId: course.id }, relations: { schedule: true } });
+    const live = sessions.filter((s) => s.roomId && scheduleStatus(s.schedule, course, today) !== 'ended');
+    if (live.length === 0) return;
+    const kept = new Set((await this.rooms.find({ where: { officeId }, select: { id: true } })).map((r) => r.id));
+    for (const session of live) {
+      if (!kept.has(session.roomId as string)) await this.sessions.update(session.id, { roomId: null });
     }
   }
 
   /**
-   * A group cannot be in two places at once.
-   *
-   * The database already refuses two sessions that start at the same minute on
-   * the same day, but 15:00–16:30 and 16:00–17:30 are a different kind of
-   * wrong: both would count as "live now", and the camera button would have to
-   * pick one at random.
+   * A group with money paid into it can't be deleted (the owner's decision of
+   * 2026-11-26): deleting took every payment with it. A group ends on its own —
+   * with its last schedule at a centre, with its classes' year at a school.
    */
-  private assertNoOverlap(input: CourseSessionInputDto[]): void {
-    for (const s of input) {
-      if (s.endTime <= s.startTime) throw new BadRequestException(msg('session.times'));
+  override async remove(id: string): Promise<Course> {
+    await this.findOne(id);
+    if (await this.payments.exists({ courseId: id, amountPaid: MoreThan(0) })) {
+      throw new ConflictException(msg('group.hasPayments'));
     }
-    const byDay = new Map<number, CourseSessionInputDto[]>();
-    for (const s of input) byDay.set(s.dayOfWeek, [...(byDay.get(s.dayOfWeek) ?? []), s]);
-
-    for (const slots of byDay.values()) {
-      const sorted = [...slots].sort((a, b) => a.startTime.localeCompare(b.startTime));
-      for (let i = 1; i < sorted.length; i++) {
-        if (sorted[i].startTime < sorted[i - 1].endTime) {
-          throw new BadRequestException(msg('session.overlap'));
-        }
-      }
-    }
+    return super.remove(id);
   }
 }

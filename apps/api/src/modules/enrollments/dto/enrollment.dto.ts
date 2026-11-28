@@ -1,4 +1,4 @@
-import { IsIn, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
 import { ENROLLMENT_STATUSES, type EnrollmentStatus } from '@edu/contracts';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 
@@ -22,6 +22,14 @@ export class CreateEnrollmentDto {
    */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0)
   individualMonthlyFee?: number | null;
+
+  /** A course centre: a discount given every month as the student joins. Needs `students.update`. */
+  @IsOptional() @IsUUID()
+  discountId?: string | null;
+
+  /** Whether that discount covers the month they join. Defaults to true. */
+  @IsOptional() @IsBoolean()
+  discountThisMonth?: boolean;
 }
 
 export class UpdateEnrollmentDto {

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import type { FindManyOptions } from 'typeorm';
 import { ILike } from 'typeorm';
 import { escapeLike } from '../../common/dto/pagination.dto';
+import { ClockService } from '../../common/services/clock.service';
 import { CrudService } from '../../common/services/crud.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { CourseSession, Office, Room } from '../../database/entities';
@@ -17,7 +18,10 @@ export class RoomsService extends CrudService<Room> {
   private readonly sessions: TenantRepository<CourseSession>;
   private readonly offices: TenantRepository<Office>;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly clock: ClockService,
+  ) {
     super(repos, Room, 'notFound.room', ['name', 'cameraNote'], ['name', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
@@ -52,10 +56,16 @@ export class RoomsService extends CrudService<Room> {
   }
 
   override async remove(id: string): Promise<Room> {
-    const used = await this.sessions.count({ where: { roomId: id } });
+    const used = await this.sessions
+      .createQueryBuilder('s')
+      .innerJoin('s.schedule', 'sc')
+      .andWhere('s.room_id = :id', { id })
+      .andWhere('(sc.end_date IS NULL OR sc.end_date >= :today)', { today: this.clock.today() })
+      .getCount();
     // The foreign key would quietly set those lessons' room to null. Refusing
     // is the kinder half of the same truth: a room still in a timetable is
-    // being deleted by accident far more often than on purpose.
+    // being deleted by accident far more often than on purpose. A schedule that
+    // has ended only remembers the room, and that is no reason to keep it.
     if (used > 0) throw new ConflictException(msg('room.inUse'));
     return super.remove(id);
   }

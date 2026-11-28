@@ -21,6 +21,15 @@ import { Contracts1790000000000 } from './1790000000000-Contracts';
 import { ReadyContracts1790100000000 } from './1790100000000-ReadyContracts';
 import { OrganizationLogo1790200000000 } from './1790200000000-OrganizationLogo';
 import { LeadOrganization1790300000000 } from './1790300000000-LeadOrganization';
+import { CourseSchedules1790400000000 } from './1790400000000-CourseSchedules';
+import { SchoolWeeklyLists1790500000000 } from './1790500000000-SchoolWeeklyLists';
+import { ClassGroupLink1790600000000 } from './1790600000000-ClassGroupLink';
+import { SchoolGroupsFollowYear1790700000000 } from './1790700000000-SchoolGroupsFollowYear';
+import { CentreBilling1790800000000 } from './1790800000000-CentreBilling';
+import { CentreBillingSetting1790900000000 } from './1790900000000-CentreBillingSetting';
+import { CentreGroupsFollowSchedules1791000000000 } from './1791000000000-CentreGroupsFollowSchedules';
+import { TelegramBots1791100000000 } from './1791100000000-TelegramBots';
+import { DebtorsBotDirector1791200000000 } from './1791200000000-DebtorsBotDirector';
 
 export const migrations = [
   Extensions1787900000000,
@@ -40,4 +49,13 @@ export const migrations = [
   ReadyContracts1790100000000,
   OrganizationLogo1790200000000,
   LeadOrganization1790300000000,
+  CourseSchedules1790400000000,
+  SchoolWeeklyLists1790500000000,
+  ClassGroupLink1790600000000,
+  SchoolGroupsFollowYear1790700000000,
+  CentreBilling1790800000000,
+  CentreBillingSetting1790900000000,
+  CentreGroupsFollowSchedules1791000000000,
+  TelegramBots1791100000000,
+  DebtorsBotDirector1791200000000,
 ];

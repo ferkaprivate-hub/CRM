@@ -1,14 +1,15 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { normalizePhone } from '@edu/core';
 import type { Paginated } from '@edu/contracts';
 import { paginate, type PaginationQueryDto } from '../../common/dto/pagination.dto';
-import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Admin, Role, User } from '../../database/entities';
+import { Admin, User } from '../../database/entities';
 import { PasswordService } from '../auth/password.service';
 import { RefreshTokenService } from '../auth/refresh-token.service';
+import { assertSafePassword } from '../auth/password-rules';
+import { RolePowerService } from '../roles/role-power.service';
 import type { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto';
 import { msg } from '../../common/i18n';
 import { In } from 'typeorm';
@@ -16,13 +17,12 @@ import { In } from 'typeorm';
 @Injectable()
 export class StaffService {
   private readonly repo;
-  private readonly roles;
 
   constructor(
     repos: TenantRepositoryFactory,
     private readonly passwords: PasswordService,
     private readonly refreshTokens: RefreshTokenService,
-    private readonly tenant: TenantContext,
+    private readonly power: RolePowerService,
     /**
      * Phone uniqueness spans `users` and `admins`, and no database constraint
      * can cover two tables — so the check runs here, on the connection that can
@@ -31,12 +31,6 @@ export class StaffService {
     @InjectDataSource('admin') private readonly adminDataSource: DataSource,
   ) {
     this.repo = repos.forEntity(User);
-    this.roles = repos.forEntity(Role);
-  }
-
-  /** The role must exist in this organization; the tenant repository makes that one query. */
-  private async assertRole(roleId: string): Promise<void> {
-    if (!(await this.roles.findOneById(roleId))) throw new NotFoundException(msg('notFound.role'));
   }
 
   private async assertPhoneAvailable(phone: string, exceptUserId?: string): Promise<void> {
@@ -89,7 +83,9 @@ export class StaffService {
   async create(dto: CreateStaffDto): Promise<{ user: User; tempPassword: string }> {
     const phone = normalizePhone(dto.phone);
     await this.assertPhoneAvailable(phone);
-    await this.assertRole(dto.roleId);
+    // No role stronger than the person adding them holds.
+    await this.power.assertMayGive(dto.roleId);
+    if (dto.password) assertSafePassword(dto.password, phone);
 
     const tempPassword = dto.password ?? this.passwords.generateTempPassword();
     const user = await this.repo.save(
@@ -112,25 +108,22 @@ export class StaffService {
   }
 
   /**
-   * The director's account is the director's alone to change. With roles, a
-   * member may hold "edit staff" without being the director — and editing the
-   * director's phone, or making them a new password and reading it, would
-   * hand that member the whole organization.
+   * Editing, disabling or resetting the password of someone is allowed only
+   * when their role is no stronger than yours (`RolePowerService`). The
+   * director's account is the director's alone: editing their phone, or making
+   * them a new password and reading it, would hand over the whole organization.
    */
-  private assertMayTouch(target: User): void {
-    if (target.isDirector && this.tenant.actor?.id !== target.id) {
-      throw new ForbiddenException(msg('role.directorProtected'));
-    }
-  }
-
   async update(id: string, dto: UpdateStaffDto): Promise<User> {
     const existing = await this.findOne(id);
-    this.assertMayTouch(existing);
+    await this.power.assertMayManage(existing);
     if (dto.roleId !== undefined) {
       // The director is unrestricted by definition; giving them a role would
       // either do nothing or, worse, look as if it limited them.
       if (existing.isDirector) throw new ConflictException(msg('role.directorHasNone'));
-      await this.assertRole(dto.roleId);
+      if (dto.roleId !== existing.roleId) {
+        this.power.assertNotSelf(existing);
+        if (dto.roleId) await this.power.assertMayGive(dto.roleId);
+      }
     }
     if (existing.isDirector && dto.status === 'disabled') {
       throw new ConflictException(msg('role.directorCannotBeDisabled'));
@@ -165,13 +158,14 @@ export class StaffService {
   async remove(id: string): Promise<User> {
     const user = await this.findOne(id);
     if (user.isDirector) throw new ConflictException(msg('role.directorCannotBeDisabled'));
+    await this.power.assertMayManage(user);
     await this.updateAndRevoke(id, { status: 'disabled' } as Partial<User>);
     return { ...user, status: 'disabled' } as User;
   }
 
   async resetPassword(id: string): Promise<{ user: User; tempPassword: string }> {
     const user = await this.findOne(id);
-    this.assertMayTouch(user);
+    await this.power.assertMayManage(user);
     const tempPassword = this.passwords.generateTempPassword();
     await this.updateAndRevoke(id, {
       passwordHash: await this.passwords.hash(tempPassword),

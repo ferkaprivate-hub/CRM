@@ -10,6 +10,7 @@ import { CameraFormModal } from '@/components/CameraFormModal';
 import { Badge, Button, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
+import { ask, notify } from '@/lib/feedback';
 
 const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 
@@ -58,12 +59,12 @@ export function Cameras() {
 
   /** Takes the camera off the room; the room stays, and so does its timetable. */
   const removeCamera = async (room: RoomDto) => {
-    if (!confirm(t.cameras.confirmRemoveCamera(room.name))) return;
+    if (!(await ask({ message: t.cameras.confirmRemoveCamera(room.name), action: 'remove' }))) return;
     try {
       await roomsApi.update(room.id, { cameraUrl: null, cameraNote: null });
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.cameras.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.cameras.saveFailed);
     }
   };
 

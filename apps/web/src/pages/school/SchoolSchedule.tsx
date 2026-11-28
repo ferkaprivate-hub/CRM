@@ -16,9 +16,10 @@ import {
   useSchoolSettings,
   useTimeSlots,
 } from '@/queries/school';
-import { useRefresh, useTeachers } from '@/queries/hooks';
-import { SCHOOL_KEYS } from '@/queries/keys';
+import { useCourses, useRefresh, useTeachers } from '@/queries/hooks';
+import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 /**
  * The weekly timetable of one class.
@@ -27,6 +28,9 @@ import { useCan } from '@/lib/permissions';
  * a slot that would double-book the class or the teacher — the error names the
  * clash. Weekly hours are shown against the curriculum but never block: a
  * school may deliberately run more or fewer lessons.
+ *
+ * It is also where a class says which group it belongs to, which is what puts these
+ * lessons on the group's page.
  */
 export function SchoolSchedule() {
   const can = useCan();
@@ -51,6 +55,26 @@ export function SchoolSchedule() {
   const { data: teacherData } = useTeachers({ pageSize: 200 });
   const teachers = teacherData?.items ?? [];
   const refresh = useRefresh(SCHOOL_KEYS);
+  const refreshGroups = useRefresh(SCHOOL_GROUP_KEYS);
+  const { data: groupData } = useCourses({ pageSize: 100 });
+  const groups = groupData?.items ?? [];
+  const selectedClass = (classes ?? []).find((c) => c.id === classId) ?? null;
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  const setGroup = async (courseId: string | null) => {
+    if (!classId) return;
+    setLinking(true);
+    setLinkError(null);
+    try {
+      await schoolApi.setClassGroup(classId, courseId);
+      await refreshGroups();
+    } catch (err) {
+      setLinkError(err instanceof ApiError ? err.message : t.school.week.saveGroupFailed);
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const [modal, setModal] = useState<{ lesson: LessonDto | null; day: Weekday; slotId: string } | null>(null);
   const [form, setForm] = useState({ subjectId: '', teacherId: '', room: '' });
@@ -136,7 +160,7 @@ export function SchoolSchedule() {
   };
 
   const removeLesson = async () => {
-    if (!modal?.lesson || !confirm(t.school.schedule.confirmDelete)) return;
+    if (!modal?.lesson || !(await ask({ message: t.school.schedule.confirmDelete, action: 'delete' }))) return;
     await schoolApi.removeLesson(modal.lesson.id);
     setModal(null);
     await refresh();
@@ -186,6 +210,23 @@ export function SchoolSchedule() {
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
+        {selectedClass && (
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            {t.school.week.group}
+            <select
+              value={selectedClass.courseId ?? ''}
+              disabled={linking || !(can('schedule.update') || can('classes.update'))}
+              onChange={(e) => void setGroup(e.target.value || null)}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:bg-slate-50 disabled:text-slate-500"
+            >
+              <option value="">{t.school.week.noGroup}</option>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>{group.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {linkError && <p className="self-center text-sm text-rose-600">{linkError}</p>}
       </div>
 
       {(slots ?? []).length === 0 ? (

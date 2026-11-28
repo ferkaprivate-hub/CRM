@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser';
 import { config as loadDotenv } from 'dotenv';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { InputShapePipe } from './common/pipes/input-shape.pipe';
 import { loadEnv } from './config/env';
 
 loadDotenv();
@@ -34,6 +35,7 @@ async function bootstrap(): Promise<void> {
   app.use(cookieParser());
 
   app.useGlobalPipes(
+    new InputShapePipe(),
     new ValidationPipe({
       // Strip unknown properties, then reject payloads that had any. Together
       // with contracts exporting only DTO shapes, this turns "spread a whole

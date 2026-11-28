@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -8,31 +7,14 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   Max,
   MaxLength,
   Min,
+  Matches,
   MinLength,
-  ValidateNested,
 } from 'class-validator';
+import { validationMessage } from '../../../common/i18n';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
-
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** One weekly slot of a group. Saved as part of the group, never on its own. */
-export class CourseSessionInputDto {
-  @IsInt() @Min(1) @Max(7)
-  dayOfWeek: number;
-
-  @Matches(TIME)
-  startTime: string;
-
-  @Matches(TIME)
-  endTime: string;
-
-  @IsOptional() @IsUUID()
-  roomId?: string | null;
-}
 
 export class CreateCourseDto {
   @IsString() @MinLength(1) @MaxLength(200)
@@ -53,13 +35,6 @@ export class CreateCourseDto {
   @IsOptional() @IsString() @MaxLength(500)
   schedule?: string | null;
 
-  /**
-   * The whole weekly schedule, replaced as one list. Twenty-one is three
-   * lessons a day every day; past that it is a data-entry accident.
-   */
-  @IsOptional() @IsArray() @ArrayMaxSize(21) @ValidateNested({ each: true }) @Type(() => CourseSessionInputDto)
-  sessions?: CourseSessionInputDto[];
-
   @IsOptional() @IsInt() @Min(1) @Max(10000)
   capacity?: number | null;
 
@@ -77,6 +52,14 @@ export class CreateCourseDto {
 
   @IsOptional() @IsUUID()
   officeId?: string | null;
+
+  /** A course centre's lesson days, ISO weekdays (1 = Monday); required on a new group, dropped at a school. */
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(1, { each: true }) @Max(7, { each: true })
+  billingWeekdays?: number[];
+
+  /** The group's Telegram chat for overdue warnings; empty clears it. */
+  @IsOptional() @IsString() @Matches(/^(-?\d{5,20})?$/, { message: validationMessage('validation.chatId') })
+  telegramChatId?: string | null;
 }
 
 export class UpdateCourseDto {
@@ -98,9 +81,6 @@ export class UpdateCourseDto {
   @IsOptional() @IsString() @MaxLength(500)
   schedule?: string | null;
 
-  @IsOptional() @IsArray() @ArrayMaxSize(21) @ValidateNested({ each: true }) @Type(() => CourseSessionInputDto)
-  sessions?: CourseSessionInputDto[];
-
   @IsOptional() @IsInt() @Min(1) @Max(10000)
   capacity?: number | null;
 
@@ -118,4 +98,12 @@ export class UpdateCourseDto {
 
   @IsOptional() @IsUUID()
   officeId?: string | null;
+
+  /** A course centre's lesson days, ISO weekdays (1 = Monday); required on a new group, dropped at a school. */
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(1, { each: true }) @Max(7, { each: true })
+  billingWeekdays?: number[];
+
+  /** The group's Telegram chat for overdue warnings; empty clears it. */
+  @IsOptional() @IsString() @Matches(/^(-?\d{5,20})?$/, { message: validationMessage('validation.chatId') })
+  telegramChatId?: string | null;
 }

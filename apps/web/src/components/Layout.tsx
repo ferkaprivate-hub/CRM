@@ -19,7 +19,7 @@ export type PageKey =
   | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras' | '/tasks'
   | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
   | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
-  | '/school/journal' | '/school/monitoring' | '/permissions' | '/contracts';
+  | '/school/journal' | '/school/monitoring' | '/permissions' | '/contracts' | '/my-lessons';
 
 interface SidebarProps {
   children: ReactNode;
@@ -50,7 +50,12 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
+        aria-label={t.nav.accountMenu}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={profile?.fullName ?? t.nav.accountMenu}
         className="flex items-center gap-2 rounded-lg p-1 pr-2 transition hover:bg-slate-100"
       >
         {profile?.avatarUrl ? (
@@ -176,6 +181,10 @@ export function Layout({ children }: SidebarProps) {
             {/* Every item is the role's to open. The director holds all of them. */}
             {isTeacher && isSchool && can('myLessons.view') && (
               <NavButton active={current.startsWith('/school/home')} onClick={() => handleNav('/school/home')} icon={<LayoutDashboard size={20} />} label={t.school.nav.home} collapsed={desktopCollapsed} />
+            )}
+
+            {isTeacher && !isSchool && can('myLessons.view') && (
+              <NavButton active={current.startsWith('/my-lessons')} onClick={() => handleNav('/my-lessons')} icon={<CalendarCheck size={20} />} label={t.schedules.my.title} collapsed={desktopCollapsed} />
             )}
 
             {/* Tasks first, because it is the answer to "what should I be doing". */}

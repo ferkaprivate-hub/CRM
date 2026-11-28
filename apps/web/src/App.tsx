@@ -4,6 +4,7 @@ import { I18nProvider } from '@/i18n';
 import { AuthProvider } from '@/lib/auth';
 import { SocketProvider } from '@/lib/socket';
 import { ApiError } from '@/api/http';
+import { FeedbackHost } from '@/components/FeedbackHost';
 import { router } from '@/router/routes';
 
 /**
@@ -38,6 +39,8 @@ export default function App() {
           <SocketProvider>
             <RouterProvider router={router} />
           </SocketProvider>
+          {/* Popups and confirmations for every screen (lib/feedback). */}
+          <FeedbackHost />
         </I18nProvider>
       </AuthProvider>
     </QueryClientProvider>

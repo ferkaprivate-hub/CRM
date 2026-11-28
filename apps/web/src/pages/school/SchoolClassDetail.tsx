@@ -20,8 +20,9 @@ import {
   useTimeSlots,
 } from '@/queries/school';
 import { useRefresh, useStudents, useTeachers } from '@/queries/hooks';
-import { SCHOOL_KEYS } from '@/queries/keys';
+import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
+import { ask, notify } from '@/lib/feedback';
 
 type Tab = 'students' | 'subjects' | 'schedule';
 
@@ -42,6 +43,7 @@ export function SchoolClassDetail() {
   const { data: studentData } = useStudents({ status: 'active', pageSize: 500 });
   const teachers = teacherData?.items ?? [];
   const refresh = useRefresh(SCHOOL_KEYS);
+  const refreshGroups = useRefresh(SCHOOL_GROUP_KEYS);
 
   const [tab, setTab] = useState<Tab>('students');
   const [addOpen, setAddOpen] = useState(false);
@@ -88,20 +90,20 @@ export function SchoolClassDetail() {
       setEditOpen(false);
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.classes.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.classes.saveFailed);
     } finally {
       setSaving(false);
     }
   };
 
   const removeClass = async () => {
-    if (!confirm(t.school.classes.confirmDelete(schoolClass.name))) return;
+    if (!(await ask({ message: t.school.classes.confirmDelete(schoolClass.name), action: 'delete' }))) return;
     try {
       await schoolApi.removeClass(schoolClass.id);
-      await refresh();
+      await refreshGroups();
       navigate('/school/classes');
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.classes.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.classes.saveFailed);
     }
   };
 
@@ -110,7 +112,7 @@ export function SchoolClassDetail() {
       await schoolApi.updateAssignment(assignmentId, teacherId || null);
       await refresh();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : t.school.classes.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.school.classes.saveFailed);
     }
   };
 

@@ -1,6 +1,8 @@
 import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { mapPage, toEnrollmentDto } from '../../common/serializers';
 import type { EnrollmentDto } from '@edu/contracts';
 import { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
@@ -35,8 +37,8 @@ export class EnrollmentsController {
   @Post()
   @Permission('groups.enroll')
   @AuditLog({ entityType: 'enrollment', action: 'create', describe: describe('Created') })
-  async create(@Body() dto: CreateEnrollmentDto) {
-    return toEnrollmentDto(await this.service.create(dto));
+  async create(@Body() dto: CreateEnrollmentDto, @CurrentUser() who: AuthenticatedPrincipal) {
+    return toEnrollmentDto(await this.service.create(dto, who.grants));
   }
 
   @Patch(':id')

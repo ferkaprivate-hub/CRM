@@ -14,7 +14,8 @@ export class CreateStudentDto {
   @IsOptional() @IsEmail() @MaxLength(255)
   email?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(20)
+  /** With + and the country code; checked and stored as E.164 by StudentsService. */
+  @IsOptional() @IsString() @MaxLength(30)
   phone?: string | null;
 
   @IsOptional() @IsIsoDate()
@@ -29,7 +30,8 @@ export class CreateStudentDto {
   @IsOptional() @IsString() @MaxLength(200)
   guardianName?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(20)
+  /** Same rule as `phone`. */
+  @IsOptional() @IsString() @MaxLength(30)
   guardianPhone?: string | null;
 
   @IsOptional() @IsIn(STUDENT_STATUSES)
@@ -59,7 +61,8 @@ export class UpdateStudentDto {
   @IsOptional() @IsEmail() @MaxLength(255)
   email?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(20)
+  /** With + and the country code; checked and stored as E.164 by StudentsService. */
+  @IsOptional() @IsString() @MaxLength(30)
   phone?: string | null;
 
   @IsOptional() @IsIsoDate()
@@ -74,7 +77,8 @@ export class UpdateStudentDto {
   @IsOptional() @IsString() @MaxLength(200)
   guardianName?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(20)
+  /** Same rule as `phone`. */
+  @IsOptional() @IsString() @MaxLength(30)
   guardianPhone?: string | null;
 
   @IsOptional() @IsIn(STUDENT_STATUSES)

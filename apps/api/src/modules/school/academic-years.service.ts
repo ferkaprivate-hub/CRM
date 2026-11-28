@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import type { AcademicYearDto, GradingPeriodDto } from '@edu/contracts';
 import { msg } from '../../common/i18n';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
@@ -8,6 +9,7 @@ import type {
   UpdateAcademicYearDto,
   UpdateGradingPeriodDto,
 } from './dto/school.dto';
+import { SchoolGroupDatesService } from './school-group-dates.service';
 import { toAcademicYearDto, toPeriodDto } from './school.serializers';
 
 const DAY = 86_400_000;
@@ -40,7 +42,10 @@ export class AcademicYearsService {
   private readonly years: TenantRepository<AcademicYear>;
   private readonly periods: TenantRepository<GradingPeriod>;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly groupDates: SchoolGroupDatesService,
+  ) {
     this.years = repos.forEntity(AcademicYear);
     this.periods = repos.forEntity(GradingPeriod);
   }
@@ -56,8 +61,21 @@ export class AcademicYearsService {
     return toAcademicYearDto(year);
   }
 
+  /**
+   * Two school years can't share a day (the owner's decision of 2026-11-26):
+   * "which year is 15 October in" must have one answer.
+   */
+  private async assertNoOverlap(startDate: string, endDate: string, exceptId?: string): Promise<void> {
+    const clash = await this.years.find({
+      where: { startDate: LessThanOrEqual(endDate), endDate: MoreThanOrEqual(startDate) },
+    });
+    const other = clash.find((y) => y.id !== exceptId);
+    if (other) throw new ConflictException(msg('school.yearOverlaps', { name: other.name }));
+  }
+
   async create(dto: CreateAcademicYearDto): Promise<AcademicYearDto> {
     if (dto.startDate >= dto.endDate) throw new BadRequestException(msg('school.yearDates'));
+    await this.assertNoOverlap(dto.startDate, dto.endDate);
     const year = await this.years.save(
       this.years.create({
         name: dto.name.trim(),
@@ -90,12 +108,15 @@ export class AcademicYearsService {
     const startDate = dto.startDate ?? current.startDate;
     const endDate = dto.endDate ?? current.endDate;
     if (startDate >= endDate) throw new BadRequestException(msg('school.yearDates'));
+    if (startDate !== current.startDate || endDate !== current.endDate) await this.assertNoOverlap(startDate, endDate, id);
     await this.years.update(id, {
       ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
       ...(dto.startDate !== undefined ? { startDate } : {}),
       ...(dto.endDate !== undefined ? { endDate } : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
     } as Partial<AcademicYear>);
+    // A school's groups end with the year of their classes.
+    if (endDate !== current.endDate) await this.groupDates.syncYear(id);
     return this.findOne(id);
   }
 

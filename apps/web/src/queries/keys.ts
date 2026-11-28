@@ -15,6 +15,8 @@ export const qk = {
     all: ['students'] as const,
     list: (filters: Record<string, unknown>) => ['students', 'list', filters] as const,
     detail: (id: string) => ['students', 'detail', id] as const,
+    /** A centre student's lessons in a month: inside the family, so money writes refresh it. */
+    lessons: (id: string, filters: Record<string, unknown>) => ['students', 'lessons', id, filters] as const,
   },
   teachers: {
     all: ['teachers'] as const,
@@ -25,7 +27,19 @@ export const qk = {
     all: ['courses'] as const,
     list: (filters: Record<string, unknown>) => ['courses', 'list', filters] as const,
     detail: (id: string) => ['courses', 'detail', id] as const,
+    // Schedules and lessons live inside the family on purpose: every write that
+    // refreshes groups refreshes an open calendar too.
+    calendar: (id: string, filters: Record<string, unknown>) => ['courses', 'calendar', id, filters] as const,
+    schedules: (id: string) => ['courses', 'schedules', id] as const,
+    lesson: (courseId: string, sessionId: string, date: string) => ['courses', 'lesson', courseId, sessionId, date] as const,
+    mine: ['courses', 'mine'] as const,
   },
+  /**
+   * What a schedule form would do, asked while it is being filled in. Outside the
+   * `courses` family on purpose: saving refreshes that family, and a form still on
+   * screen would ask again about a schedule its own save has just ended.
+   */
+  schedulePreview: (id: string, filters: Record<string, unknown>) => ['schedulePreview', id, filters] as const,
   offices: {
     all: ['offices'] as const,
     list: (filters: Record<string, unknown>) => ['offices', 'list', filters] as const,
@@ -102,6 +116,11 @@ export const qk = {
     list: (filters: Record<string, unknown>) => ['activity', 'list', filters] as const,
   },
   settings: ['settings'] as const,
+  telegram: {
+    debtorsBot: ['telegram', 'debtorsBot'] as const,
+    /** The director's own link to the bot, and the centre's sending time. */
+    director: ['telegram', 'director'] as const,
+  },
   search: (term: string) => ['search', term] as const,
   notifications: {
     all: ['notifications'] as const,
@@ -140,6 +159,11 @@ export const qk = {
     gradeReport: (filters: Record<string, unknown>) => ['school', 'gradeReport', filters] as const,
     studentAttendance: (studentId: string, filters: Record<string, unknown>) =>
       ['school', 'studentAttendance', studentId, filters] as const,
+    groupNow: (courseId: string) => ['school', 'groupNow', courseId] as const,
+    groupWeek: (courseId: string, filters: Record<string, unknown>) =>
+      ['school', 'groupWeek', courseId, filters] as const,
+    studentWeek: (studentId: string, filters: Record<string, unknown>) =>
+      ['school', 'studentWeek', studentId, filters] as const,
     transcripts: (studentId: string) => ['school', 'transcripts', studentId] as const,
     transcript: (id: string) => ['school', 'transcript', id] as const,
   },
@@ -192,6 +216,30 @@ export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.al
 /** Anything that changes a lead refreshes the whole CRM, plus the bell. */
 export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
 
+/** A bot saved in the admin panel also changes the link on every group form. */
+export const TELEGRAM_KEYS = [qk.admin.telegram, qk.telegram.debtorsBot];
+/** The director's bot panel; the group form's time hint follows the centre's time. */
+export const DIRECTOR_BOT_KEYS = [qk.telegram.director, qk.telegram.debtorsBot];
+
+/**
+ * A schedule or a lesson moves more than its own calendar: group cards show the
+ * week, and cameras and rooms say who is in each room.
+ */
+export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all];
+
+/**
+ * Taking a register. In a Kunlik group a missed lesson can lower the month's
+ * bill, so money and the roster refresh with the calendar.
+ */
+export const ATTENDANCE_KEYS = [...SCHEDULE_KEYS, ...FINANCE_KEYS];
+
 export const TASK_KEYS = [qk.tasks.all, qk.notifications.all, qk.students.all];
 
 export const SCHOOL_KEYS = [qk.school.all, qk.students.all, qk.teachers.all];
+
+/**
+ * A school's group ends with the school year of its classes, and its end date
+ * is where billing stops. Connecting a class, deleting one or moving a year's
+ * end therefore moves bills, debtors and the group's status as well.
+ */
+export const SCHOOL_GROUP_KEYS = [...SCHOOL_KEYS, ...FINANCE_KEYS];

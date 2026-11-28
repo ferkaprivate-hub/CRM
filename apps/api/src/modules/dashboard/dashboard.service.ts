@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ClockService } from '../../common/services/clock.service';
-import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { toNumber } from '../../database/transformers';
 import { Course, Enrollment, Expense, Payment, Student, Teacher } from '../../database/entities';
@@ -19,7 +18,6 @@ export class DashboardService {
     repos: TenantRepositoryFactory,
     private readonly debtors: DebtorsService,
     private readonly clock: ClockService,
-    private readonly tenant: TenantContext,
   ) {
     this.students = repos.forEntity(Student);
     this.teachers = repos.forEntity(Teacher);
@@ -27,6 +25,21 @@ export class DashboardService {
     this.payments = repos.forEntity(Payment);
     this.expenses = repos.forEntity(Expense);
     this.enrollments = repos.forEntity(Enrollment);
+  }
+
+  /**
+   * A group is running between its start date and its end: the end of its
+   * classes' school year at a private school, its last schedule's end at a
+   * course centre. Nobody switches one on or off by hand.
+   */
+  private activeCourseCount(officeId?: string): Promise<number> {
+    const today = this.clock.today();
+    const query = this.courses
+      .createQueryBuilder('course')
+      .andWhere('(course.start_date IS NULL OR course.start_date <= :today)', { today })
+      .andWhere('(course.end_date IS NULL OR course.end_date >= :today)', { today });
+    if (officeId) query.andWhere('course.office_id = :officeId', { officeId });
+    return query.getCount();
   }
 
   /**
@@ -62,7 +75,7 @@ export class DashboardService {
       this.students.count({ where: officeId ? { officeId, status: 'active' } : { status: 'active' } }),
       this.teachers.count({ where: { status: 'active' } }),
       this.courses.count({ where: officeId ? { officeId } : {} }),
-      this.courses.count({ where: officeId ? { officeId, isActive: true } : { isActive: true } }),
+      this.activeCourseCount(officeId),
       this.payments
         .createQueryBuilder('payment')
         .select('COALESCE(SUM(payment.amount_paid), 0)', 'total')
@@ -100,6 +113,18 @@ export class DashboardService {
       this.debtors.find({ month: monthKey, pageSize: 1 }),
     ]);
 
+    // "Overdue" is what Debtors shows as overdue — any month still owed after
+    // its due date — not the rows whose saved status says so: a partly paid
+    // month keeps "partial" when its due date passes, so the card used to say
+    // nothing was overdue while Debtors listed dozens (the owner's decision of
+    // 2026-11-26).
+    const today = this.clock.today();
+    const arrears = await this.debtors.find({ mode: 'total', pageSize: 1_000_000 });
+    const overdueRows = arrears.items
+      .flatMap((s) => s.rows)
+      .filter((r) => r.dueDate !== null && r.dueDate < today)
+      .sort((a, b) => (a.dueDate as string).localeCompare(b.dueDate as string) || b.owed - a.owed);
+
     const collected = toNumber(collectedRow?.total);
     const billed = toNumber(billedRow?.total);
     const expenses = toNumber(expenseRow?.total);
@@ -111,7 +136,8 @@ export class DashboardService {
       students: { total: studentCount, active: activeStudentCount },
       enrollments: { active: activeEnrollments },
       payments: {
-        overdue: byStatus.get('overdue') ?? 0,
+        overdue: overdueRows.length,
+        overdueItems: overdueRows.slice(0, 5),
         pending: (byStatus.get('pending') ?? 0) + (byStatus.get('partial') ?? 0),
       },
       teachers: { active: teacherCount },

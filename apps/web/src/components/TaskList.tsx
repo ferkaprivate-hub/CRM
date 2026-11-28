@@ -5,6 +5,7 @@ import { tasksApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
 import { formatDate } from '@/lib/format';
 import { useI18n } from '@/i18n';
+import { ask, notify } from '@/lib/feedback';
 
 interface Props {
   tasks: TaskDto[];
@@ -42,17 +43,17 @@ export function TaskList({ tasks, canManage, canDelete = canManage, showStudent 
       await tasksApi.update(task.id, { status });
       await onChanged();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.tasks.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.tasks.saveFailed);
     }
   };
 
   const remove = async (task: TaskDto) => {
-    if (!window.confirm(t.tasks.confirmDelete)) return;
+    if (!(await ask({ message: t.tasks.confirmDelete, action: 'delete' }))) return;
     try {
       await tasksApi.remove(task.id);
       await onChanged();
     } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : t.tasks.saveFailed);
+      notify.error(err instanceof ApiError ? err.message : t.tasks.saveFailed);
     }
   };
 

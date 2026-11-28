@@ -88,6 +88,8 @@ export const envSchema = z
     TELEGRAM_LEADS_CHAT_ID: optionalString,
     TELEGRAM_WEBHOOK_SECRET: optionalString,
     TELEGRAM_WEBHOOK_URL: optionalString,
+    // Where the Bot API lives. Only ever set to point tests at a fake Telegram.
+    TELEGRAM_API_URL: optionalString,
 
     ESKIZ_EMAIL: optionalString,
     ESKIZ_PASSWORD: optionalString,

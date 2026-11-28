@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
 import { Camera, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { DirectorBotPanel } from '@/components/DirectorBotPanel';
 import { Modal, Button, Input } from '@/components/ui';
 import { authApi } from '@/api/auth';
 import { filesApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
+import { notify } from '@/lib/feedback';
 import { useI18n } from '@/i18n';
 
 export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user: profile, refresh, signOut } = useAuth();
+  const { user: profile, organization, refresh, signOut } = useAuth();
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -54,7 +56,8 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
     setProfileMsg(null);
     try {
       await authApi.updateMe({ fullName, avatarUrl: avatarUrl || null });
-      setProfileMsg({ type: 'ok', text: t.profile.saved });
+      // Not announced by the API client: the same call switches language and theme.
+      notify.success(t.profile.saved);
       await refresh();
     } catch (err) {
       setProfileMsg({
@@ -81,10 +84,7 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
       // The current password is required now. Without it, an unattended session
       // was enough to take an account over permanently.
       await authApi.changePassword(currentPassword, newPassword);
-      setPasswordMsg({
-        type: 'ok',
-        text: t.profile.changed,
-      });
+      notify.success(t.profile.changed);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -209,6 +209,14 @@ export function ProfileEditor({ open, onClose }: { open: boolean; onClose: () =>
             </div>
           </div>
         </div>
+
+        {/* The debtors bot: a course centre's director only (the owner's decision). */}
+        {open && profile?.isDirector && organization?.type === 'course_center' && (
+          <div className="border-t border-slate-100 pt-6">
+            <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">{t.profile.bot.title}</h3>
+            <DirectorBotPanel />
+          </div>
+        )}
       </div>
     </Modal>
   );

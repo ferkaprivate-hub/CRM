@@ -55,12 +55,46 @@ export class Course extends TimestampedOrgOwnedEntity {
   })
   monthlyFee: number;
 
+  /**
+   * A course centre group's lesson days, ISO weekdays (1 = Monday), chosen on
+   * the group form and used only for money: when the centre bills Kunlik
+   * (`Settings.billingType`) they say how many lessons a month has. The
+   * group's schedules are a separate thing and may differ (the owner's
+   * decision). Required on a new group; a group made before they were asked
+   * for has none and bills the whole month until someone picks them.
+   */
+  @Column({ type: 'smallint', array: true, default: () => `'{}'::smallint[]` })
+  billingWeekdays: number[];
+
+  /**
+   * The group's Telegram chat, where the debtors bot posts who owes past the
+   * due date every morning (`DebtorsTelegramSweep`). A course centre's only.
+   */
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  telegramChatId: string | null;
+
+  /**
+   * The day this group's debtor list was last handled: sent, or nothing to
+   * send. Cleared when the chat changes, so a newly linked group gets today's.
+   */
+  @Column({ type: 'date', nullable: true })
+  telegramDebtorsSentOn: string | null;
+
   @Column({ type: 'date', nullable: true })
   startDate: string | null;
 
+  /**
+   * Never typed. A school's group ends with its classes' school year
+   * (`SchoolGroupDatesService`), a centre's with its last schedule
+   * (`CentreGroupDatesService`); stored because billing reads it everywhere.
+   */
   @Column({ type: 'date', nullable: true })
   endDate: string | null;
 
+  /**
+   * No longer read: a group's state comes from its dates (`groupPhase`), and
+   * the API ignores this on the form. Kept true so the column says the same.
+   */
   @Index()
   @Column({ type: 'boolean', default: true })
   isActive: boolean;

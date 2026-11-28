@@ -5,7 +5,7 @@ import { FINANCE_KEYS, qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
-import { Building2, DoorOpen, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock } from 'lucide-react';
+import { Building2, DoorOpen, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock, SlidersHorizontal } from 'lucide-react';
 import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -14,7 +14,9 @@ import { SchoolYearsSettings } from '@/pages/school/SchoolYearsSettings';
 import { SchoolTimetableSettings } from '@/pages/school/SchoolTimetableSettings';
 import { SchoolLessonTypes } from '@/pages/school/SchoolLessonTypes';
 import { RoomsSettings } from '@/pages/RoomsSettings';
+import { BillingTypeSettings } from '@/components/BillingTypeSettings';
 import { useCan } from '@/lib/permissions';
+import { ask } from '@/lib/feedback';
 
 /** Office names are flattened onto student and group rows. */
 const OFFICE_KEYS = [qk.offices.all, qk.students.all, qk.courses.all, qk.staff.all];
@@ -49,7 +51,7 @@ export function Settings() {
     await refreshSettings();
   };
   const [tab, setTab] = useState<
-    'offices' | 'rooms' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes'
+    'offices' | 'rooms' | 'payment' | 'levels' | 'subjects' | 'discounts' | 'years' | 'lessonTimes' | 'lessonTypes' | 'features'
   >('offices');
 
   // Office modal
@@ -120,7 +122,7 @@ export function Settings() {
   };
 
   const handleOfficeDelete = async (o: Office) => {
-    if (!confirm(t.settings.confirmDeleteOffice(o.name))) return;
+    if (!(await ask({ message: t.settings.confirmDeleteOffice(o.name), action: 'delete' }))) return;
     await officesApi.remove(o.id);
     await refreshOffices();
   };
@@ -219,7 +221,7 @@ export function Settings() {
   };
 
   const handleDiscountDelete = async (d: Discount) => {
-    if (!confirm(t.settings.confirmDeleteDiscount(d.name))) return;
+    if (!(await ask({ message: t.settings.confirmDeleteDiscount(d.name), action: 'delete' }))) return;
     await discountsApi.remove(d.id);
     await refreshDiscounts();
   };
@@ -242,20 +244,22 @@ export function Settings() {
           { key: 'lessonTimes' as const, label: t.settings.tabs.lessonTimes, icon: <Clock size={16} /> },
           { key: 'lessonTypes' as const, label: t.settings.tabs.lessonTypes, icon: <Tag size={16} /> },
         ]
-      : []),
+      : // A course centre's switches: Oylik or Kunlik for every group.
+        [{ key: 'features' as const, label: t.settings.tabs.features, icon: <SlidersHorizontal size={16} /> }]),
   ];
 
   return (
     <div>
       <PageHeader title={t.settings.title} subtitle={t.settings.subtitle} />
 
-      {/* Tabs */}
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      {/* Tabs. More of them than a phone is wide, so the row scrolls on its own
+          instead of pushing the whole page sideways. */}
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
-            className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ${
               tab === item.key ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
@@ -267,7 +271,7 @@ export function Settings() {
 
       {/* Without "change settings" every tab is shown but nothing in it can be
           pressed: a disabled fieldset turns off every input and button inside. */}
-      {!can('settings.update') && (
+      {!can('settings.update') && tab !== 'features' && (
         <p className="mb-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{t.permissions.viewOnly}</p>
       )}
       <fieldset disabled={!can('settings.update')} className="m-0 min-w-0 border-0 p-0">
@@ -428,6 +432,8 @@ export function Settings() {
         {tab === 'lessonTimes' && <SchoolTimetableSettings />}
         {tab === 'lessonTypes' && <SchoolLessonTypes />}
       </fieldset>
+      {/* Its own permission, so it sits outside the "change settings" fieldset. */}
+      {tab === 'features' && <BillingTypeSettings />}
 
       {/* Office Modal */}
       <Modal open={officeModalOpen} onClose={() => setOfficeModalOpen(false)} title={editingOffice ? t.settings.editOffice : t.settings.addOffice} size="sm">

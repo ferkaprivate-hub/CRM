@@ -262,6 +262,8 @@ export class GradesService {
       throw new BadRequestException(msg('school.studentNotInClassOnDate'));
     }
     const assignment = await this.assignments.findOne({ where: { classId: c.id, subjectId: dto.subjectId } });
+    // Marks only in what the class studies (the owner's decision of 2026-11-26).
+    if (!assignment) throw new BadRequestException(msg('school.subjectNotTaught'));
     const actor = this.access.actor();
     const saved = await this.grades.save(
       this.grades.create({
@@ -315,6 +317,9 @@ export class GradesService {
     await this.access.assertCanTeach(dto.classId, dto.subjectId);
     const c = await this.requireClass(dto.classId);
     await this.access.assertYearOpen(c.academicYear);
+    if (!(await this.assignments.exists({ classId: c.id, subjectId: dto.subjectId }))) {
+      throw new BadRequestException(msg('school.subjectNotTaught'));
+    }
     if (dto.gradingPeriodId) {
       const period = await this.periodOfClass(dto.gradingPeriodId, c);
       this.access.assertPeriodOpen(period);

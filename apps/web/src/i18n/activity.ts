@@ -1,5 +1,6 @@
 import type { ActionLogDto } from '@edu/contracts';
-import { formatCurrency, formatMonth } from '@/lib/format';
+import { formatCurrency, formatDayMonth, formatMonth } from '@/lib/format';
+import { shortDay } from '@/lib/sessions';
 import type { Dictionary } from './en';
 import { interpolate, labelOf } from './text';
 
@@ -33,6 +34,10 @@ export function describeActivity(
   const extras: Record<string, string> = {};
   for (const [key, value] of Object.entries(meta)) {
     if (typeof value === 'string' || typeof value === 'number') extras[key] = String(value);
+    // A date is stored as a date, and weekdays as their numbers, so each reads
+    // in the language on screen.
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) extras[key] = formatDayMonth(value);
+    if (key === 'days') extras[key] = String(value).split(',').map((day) => shortDay(t, Number(day))).join(', ');
   }
 
   const needs = (slot: string) => template.includes(`{${slot}}`);

@@ -1,7 +1,8 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
-import type { CourseSessionDto, CourseSessionInput } from './rooms';
+import type { CourseSessionDto } from './rooms';
 import type {
   ActorType,
+  BillingType,
   DiscountApplyTo,
   DiscountType,
   EnrollmentStatus,
@@ -140,7 +141,26 @@ export interface SettingsDto {
   paymentMethods: string[];
   groupLevels: string[];
   subjects: string[];
+  /**
+   * How a course centre bills every group: Oylik (the whole month) or Kunlik
+   * (by lessons, counted on each group's lesson days). Always `monthly` at a
+   * private school. Changed only through `PUT /settings/billing-type`.
+   */
+  billingType: BillingType;
   updatedAt: Timestamp;
+}
+
+/** `GET /settings/billing-type/preview`: what switching would rewrite. */
+export interface BillingTypePreviewDto {
+  billingType: BillingType;
+  /** Recorded months whose amount would change. */
+  months: number;
+  /** Students those months belong to. */
+  students: number;
+}
+
+export interface UpdateBillingTypeDto {
+  billingType: BillingType;
 }
 
 /** Idempotent whole-list replacement — one call, not one per array element. */
@@ -241,18 +261,49 @@ export interface CourseDto {
    * weekday + times. `sessions` is the real schedule.
    */
   schedule: string | null;
-  /** The group's weekly sessions, each in its own room. */
+  /**
+   * The weekly lessons running now, or those of the next schedule if none is
+   * running yet. A summary for cards and pickers; the schedules themselves come
+   * from `/courses/:id/schedules`.
+   */
   sessions: CourseSessionDto[];
+  /** Everyone teaching this group now: its own teacher and its schedules'. */
+  teacherIds: string[];
   capacity: number | null;
   monthlyFee: number;
   startDate: DateOnly | null;
+  /**
+   * Never typed. At a private school it is the last day of the school year of
+   * the classes connected to the group; at a course centre the day its last
+   * schedule ends, and null while one has no end or it has none (see `GroupPhase`).
+   */
   endDate: DateOnly | null;
+  /** Always true; nobody switches a group off. Read `phase`. */
   isActive: boolean;
+  /** Where the group is, by its dates and today's. */
+  phase: GroupPhase;
+  /**
+   * A course centre group's lesson days (1 = Monday), chosen on the group form
+   * and used only for money: under Kunlik they count the month's lessons. Empty
+   * on a group made before they were asked for, which bills the whole month
+   * until someone picks them. Always empty at a school.
+   */
+  billingWeekdays: number[];
+  /** The group's Telegram chat for overdue warnings. Null when not set, and always at a school. */
+  telegramChatId: string | null;
   officeId: string | null;
   officeName: string | null;
   enrolledCount: number;
   createdAt: Timestamp;
 }
+
+/**
+ * Where a group is in its life, worked out from its dates on every read, so it
+ * changes on the day itself with nothing having to happen. A group that has not
+ * started still takes students and payments in advance; one that has ended
+ * takes no new payments.
+ */
+export type GroupPhase = 'notStarted' | 'active' | 'ended';
 
 export interface CreateCourseDto {
   name: string;
@@ -261,14 +312,19 @@ export interface CreateCourseDto {
   subject?: string | null;
   teacherId?: string | null;
   schedule?: string | null;
-  /** Replaces the group's whole weekly schedule when present. */
-  sessions?: CourseSessionInput[];
   capacity?: number | null;
   monthlyFee: number;
+  /** Required at a course centre, where the group's status comes from it. */
   startDate?: DateOnly | null;
+  /** Ignored: the server sets it, from the school year or the last schedule. */
   endDate?: DateOnly | null;
+  /** Ignored: every group follows its dates. */
   isActive?: boolean;
   officeId?: string | null;
+  /** A course centre's lesson days: at least one when a group is made; ignored at a school. */
+  billingWeekdays?: number[];
+  /** A course centre only: a Telegram chat id such as `-1001234567890`. */
+  telegramChatId?: string | null;
 }
 
 export type UpdateCourseDto = Partial<CreateCourseDto>;
@@ -279,6 +335,8 @@ export interface EnrollmentDto {
   id: string;
   studentId: string;
   studentName: string;
+  /** The student's own number, else the guardian's; for the group's roster. */
+  studentPhone: string | null;
   courseId: string;
   courseName: string;
   enrollmentDate: DateOnly;
@@ -297,9 +355,21 @@ export interface CreateEnrollmentDto {
   enrollmentDate: DateOnly;
   status?: EnrollmentStatus;
   individualMonthlyFee?: number | null;
+  /**
+   * A course centre: a discount to give the student in this group as they
+   * join, every month. Needs `students.update`, like giving one later.
+   */
+  discountId?: string | null;
+  /**
+   * Whether that discount covers the month they join too. Defaults to true;
+   * false starts it the month after.
+   */
+  discountThisMonth?: boolean;
 }
 
-export type UpdateEnrollmentDto = Partial<Omit<CreateEnrollmentDto, 'studentId' | 'courseId'>>;
+export type UpdateEnrollmentDto = Partial<
+  Omit<CreateEnrollmentDto, 'studentId' | 'courseId' | 'discountId' | 'discountThisMonth'>
+>;
 
 // ── Payment ─────────────────────────────────────────────────────────────────
 
@@ -392,6 +462,8 @@ export interface StudentDiscountDto {
   applyTo: DiscountApplyTo;
   /** Set when and only when `applyTo === 'specific_month'`. */
   targetMonth: MonthKey | null;
+  /** An every-month discount that starts with this month rather than the first one billed. */
+  fromMonth: MonthKey | null;
   createdAt: Timestamp;
 }
 
@@ -441,6 +513,8 @@ export interface RegistrationRequestDto {
   smsStatus: string | null;
   reviewedAt: Timestamp | null;
   createdAt: Timestamp;
+  /** A pending request whose phone already belongs to an account; approving it will be refused. */
+  phoneHasAccount: boolean;
 }
 
 export interface CreateRegistrationRequestDto {

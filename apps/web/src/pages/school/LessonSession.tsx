@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ClipboardList, GraduationCap, Info, Lock, UserCheck } from 'lucide-react';
 import type { AttendanceStatus } from '@edu/contracts';
 import { schoolApi } from '@/api/school';
@@ -37,6 +37,8 @@ export function LessonSession() {
   const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // Opened from a group's calendar, it goes back there rather than to the journal.
+  const backTo = (useLocation().state as { backTo?: string } | null)?.backTo;
   const refresh = useRefresh(SCHOOL_KEYS);
   const { data: session, isLoading } = useLessonSession(id);
   const { data: lessonTypes } = useLessonTypes();
@@ -65,10 +67,10 @@ export function LessonSession() {
     <div>
       <button
         type="button"
-        onClick={() => navigate('/school/journal')}
+        onClick={() => navigate(backTo ?? '/school/journal')}
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-slate-800"
       >
-        <ArrowLeft size={16} /> {t.school.session.back}
+        <ArrowLeft size={16} /> {backTo ? t.school.week.backToGroup : t.school.session.back}
       </button>
 
       <PageHeader

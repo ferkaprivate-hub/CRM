@@ -172,6 +172,11 @@ export class UpdateSchoolClassDto {
   classTeacherId?: string | null;
 }
 
+export class SetClassGroupDto {
+  @IsOptional() @IsUUID()
+  courseId?: string | null;
+}
+
 export class AddClassStudentsDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @IsUUID('all', { each: true })
   studentIds: string[];
@@ -461,6 +466,17 @@ export class SessionQueryDto {
 
   @IsOptional() @IsIn(['all', 'pending', 'done'])
   state?: 'all' | 'pending' | 'done';
+}
+
+export class StudentWeekQueryDto {
+  /** Any day in the week wanted; today when absent. */
+  @IsOptional() @IsIsoDate()
+  date?: string;
+}
+
+export class GroupWeekQueryDto extends StudentWeekQueryDto {
+  @IsOptional() @IsUUID()
+  classId?: string;
 }
 
 export class DayQueryDto {
