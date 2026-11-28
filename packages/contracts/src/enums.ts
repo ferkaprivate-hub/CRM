@@ -85,6 +85,8 @@ export const MONTH_STATUSES = [
   'overdue',
   'upcoming',
   'not_enrolled',
+  // A month that costs nothing: a group fee of 0, a full scholarship, a 100% discount.
+  'free',
 ] as const;
 export type MonthStatus = (typeof MONTH_STATUSES)[number];
 

@@ -98,6 +98,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
     { studentId: timelineEnrollment?.studentId, courseId },
     Boolean(timelineEnrollment) && can('payments.view'),
   );
+  // "This month" for each student comes from the same engine as Debtors, so a
+  // month that costs nothing says so instead of "unpaid", and a Kunlik share,
+  // a discount or a partial payment all show as they really are.
+  const { data: groupTimelines } = useTimeline({ courseId }, can('payments.view'));
 
   const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
   const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
@@ -216,6 +220,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const getStudentDiscounts = (studentId: string) => studentDiscounts.filter((sd) => sd.studentId === studentId);
 
   const currentMonthKey = getMonthKey(new Date());
+
+  const thisMonthOf = (enrollmentId: string) =>
+    groupTimelines?.find((tl) => tl.enrollmentId === enrollmentId)?.entries.find((m) => m.monthKey === currentMonthKey) ?? null;
 
   const isPaidThisMonth = (studentId: string): boolean => {
     const studentPayments = payments.filter((p) => p.studentId === studentId && p.paymentType === 'monthly' && p.billingMonth.slice(0, 7) === currentMonthKey);
@@ -493,7 +500,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                           )}
                         </td>
                         <td className="px-6 py-4">
-                          {e.status === 'active' ? (
+                          {e.status === 'active' && thisMonthOf(e.id) ? (
+                            <Badge status={thisMonthOf(e.id)!.status} />
+                          ) : e.status === 'active' ? (
                             isPaidThisMonth(e.studentId) ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
                                 <CheckCircle size={12} /> {t.status.paid}

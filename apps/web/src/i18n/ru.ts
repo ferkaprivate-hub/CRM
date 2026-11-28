@@ -100,6 +100,7 @@ export const ru: Dictionary = {
     unpaid: 'Не оплачено',
     upcoming: 'Предстоит',
     not_enrolled: 'Не зачислен',
+    free: 'Без оплаты',
     approved: 'Одобрено',
     rejected: 'Отклонено',
     suspended: 'Приостановлено',

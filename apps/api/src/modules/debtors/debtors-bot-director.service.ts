@@ -470,6 +470,9 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     let collected = 0;
     let owed = 0;
     for (const s of byStudent.values()) {
+      // A month that costs nothing (fee 0, scholarship, 100% discount) is
+      // neither "paid in full" nor owed: leave it out of the counts.
+      if (s.billed <= 0 && s.paid <= 0) continue;
       billed += s.billed;
       collected += s.paid;
       owed += s.owed;

@@ -87,6 +87,8 @@ const badgeColors: Record<string, string> = {
   pending: 'bg-amber-50 text-amber-700 ring-amber-600/20',
   partial: 'bg-orange-50 text-orange-700 ring-orange-600/20',
   overdue: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+  free: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+  unpaid: 'bg-rose-50 text-rose-700 ring-rose-600/20',
   inactive: 'bg-slate-100 text-slate-600 ring-slate-500/20',
   notStarted: 'bg-sky-50 text-sky-700 ring-sky-600/20',
   ended: 'bg-slate-100 text-slate-600 ring-slate-500/20',

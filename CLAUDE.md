@@ -156,6 +156,9 @@ which rolls back a day east of UTC — every due date was one day early.
   brought back while a newer one is active — both used to bill twice.
 - The dashboard's "overdue" is Debtors' (owed after the due date, every month), not the
   rows whose saved status says so; a partly paid month keeps "partial" past its due date.
+- A month that costs nothing (a group fee of 0, a full scholarship, a 100% discount) is
+  `free` — *To'lov yo'q* — never "unpaid"; it is not a debt and the bot's statistics
+  leave it out. A group's "this month" column reads the timeline, not payment rows.
 - Debtors counts two ways (the owner's decision): **Oylik** is one billing month; **Jami**
   sums every month per student. **A month is owed only once its due date has passed**
   (the owner's decision of 2026-11-27, replacing "a centre counts from the 1st"): at a

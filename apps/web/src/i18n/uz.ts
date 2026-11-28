@@ -103,6 +103,7 @@ export const uz: Dictionary = {
     unpaid: 'To‘lanmagan',
     upcoming: 'Kelgusi',
     not_enrolled: 'Yozilmagan',
+    free: 'To‘lov yo‘q',
     approved: 'Tasdiqlangan',
     rejected: 'Rad etilgan',
     suspended: 'To‘xtatilgan',

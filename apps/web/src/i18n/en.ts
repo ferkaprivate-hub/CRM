@@ -110,6 +110,7 @@ export const en = {
     unpaid: 'Unpaid',
     upcoming: 'Upcoming',
     not_enrolled: 'Not Enrolled',
+    free: 'Nothing to pay',
     approved: 'Approved',
     rejected: 'Rejected',
     suspended: 'Suspended',

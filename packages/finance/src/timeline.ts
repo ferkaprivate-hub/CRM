@@ -288,6 +288,8 @@ export function buildPaymentTimeline(
       let status = statusOf(payment);
       if (status === 'overdue' && firstDue(cursor) && !pastDue(dueDate)) status = 'unpaid';
       if (status === 'unpaid' && pastDue(dueDate)) status = 'overdue';
+      // Nothing billed and nothing paid: not "unpaid", there is nothing to pay.
+      if (amount === 0 && amountPaid === 0) status = 'free';
       entries.push({
         monthKey: cursor,
         status,
@@ -307,7 +309,15 @@ export function buildPaymentTimeline(
       // A future month is only shown when the course has a known end date;
       // otherwise there is nothing to project onto and the timeline just stops.
       const dueDate = firstDue(cursor) ?? dueDateOf(cursor, options.dueDay);
-      const status: MonthStatus = isFuture ? 'upcoming' : pastDue(dueDate) ? 'overdue' : 'unpaid';
+      // A month that costs nothing (a fee of 0, a full scholarship, a 100%
+      // discount) is neither paid nor unpaid: there is nothing to pay.
+      const status: MonthStatus = isFuture
+        ? 'upcoming'
+        : charge.amount === 0
+          ? 'free'
+          : pastDue(dueDate)
+            ? 'overdue'
+            : 'unpaid';
       entries.push({
         monthKey: cursor,
         status,
@@ -339,6 +349,7 @@ export function summarizeTimeline(entries: readonly MonthEntry[]): TimelineSumma
     unpaid: 0,
     overdue: 0,
     upcoming: 0,
+    free: 0,
     totalOwed: 0,
     totalBilled: 0,
     totalPaid: 0,
@@ -351,6 +362,7 @@ export function summarizeTimeline(entries: readonly MonthEntry[]): TimelineSumma
     else if (e.status === 'unpaid') summary.unpaid++;
     else if (e.status === 'overdue') summary.overdue++;
     else if (e.status === 'upcoming') summary.upcoming++;
+    else if (e.status === 'free') summary.free++;
 
     summary.totalOwed += e.owed;
     summary.totalBilled += e.amount;

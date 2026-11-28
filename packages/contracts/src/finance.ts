@@ -42,6 +42,8 @@ export interface TimelineSummary {
   unpaid: number;
   overdue: number;
   upcoming: number;
+  /** Months that cost nothing. */
+  free: number;
   totalOwed: number;
   totalBilled: number;
   totalPaid: number;
