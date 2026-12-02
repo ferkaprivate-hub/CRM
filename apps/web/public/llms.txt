@@ -1,6 +1,6 @@
 # EduWay
 
-> EduWay (https://eduway.uz) is a free, web-based CRM and management system for education centres and private schools in Uzbekistan. It works in Uzbek, Russian and English, in the browser on a computer or a phone.
+> EduWay (https://eduway.uz) is a free, web-based ERP and management system for education centres and private schools in Uzbekistan. It works in Uzbek, Russian and English, in the browser on a computer or a phone.
 
 Also searched for as: o'quv markazi uchun CRM, o'quv markaz dasturi, ta'lim markazi boshqaruv tizimi, xususiy maktab uchun dastur, elektron jurnal; CRM для учебного центра, программа для учебного центра, программа для частной школы, электронный журнал для частной школы.
 

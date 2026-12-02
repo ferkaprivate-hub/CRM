@@ -153,7 +153,7 @@ export const ru: Dictionary = {
     monitoring: 'Сегодня в школе',
     reports: 'Отчёты',
     school: 'Школа',
-    tagline: 'CRM и финансы',
+    tagline: 'ERP и финансы',
     collapse: 'Свернуть',
     expand: 'Развернуть',
     collapseSidebar: 'Свернуть боковую панель',

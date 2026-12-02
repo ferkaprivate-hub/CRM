@@ -10,7 +10,7 @@ import { router } from '@/router/routes';
 /**
  * Query defaults.
  *
- * `refetchOnWindowFocus` is off deliberately. This is an internal CRM that
+ * `refetchOnWindowFocus` is off deliberately. This is an internal ERP that
  * people leave open all day, and the pre-rewrite app never refetched at all —
  * turning every tab switch into a burst of requests would read as a regression,
  * not an improvement. Freshness comes from the socket and from explicit

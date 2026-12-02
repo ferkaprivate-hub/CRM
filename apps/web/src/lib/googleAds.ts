@@ -5,7 +5,7 @@ import { MARKETING_ROUTES } from '@/seo/site';
  *
  * Production only, and public pages only — the owner's decision: the front and
  * schools pages, sign-in, registration and the advert form. It is never loaded
- * on test, and never inside the CRM, so Google does not see customers using
+ * on test, and never inside the app, so Google does not see customers using
  * their own data. The decision is made once, on the page the visit starts on;
  * moving into the app afterwards sends nothing more (an Ads tag reports a page
  * view only when it is configured).

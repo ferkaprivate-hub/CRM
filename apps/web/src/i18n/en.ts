@@ -164,7 +164,7 @@ export const en = {
     monitoring: 'Today at school',
     reports: 'Reports',
     school: 'School',
-    tagline: 'CRM & Finance',
+    tagline: 'ERP & Finance',
     collapse: 'Collapse',
     expand: 'Expand',
     collapseSidebar: 'Collapse sidebar',
