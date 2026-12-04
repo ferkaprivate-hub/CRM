@@ -346,10 +346,17 @@ the router, prerender and sitemap follow. Every claim on these pages is somethin
 the product does (education centres have no attendance, for instance), and
 competitors are not named — the owner's decision.
 
+**EduWay calls itself an ERP, never a CRM, wherever organizations look** (the owner's
+decision of 2026-12-02): the panel's tagline and every sentence on the public pages say
+ERP. "CRM" survives only as a search alias — the second of `ALTERNATE_NAMES` in
+`seo/head.ts` and the "also searched for as" phrases in `public/llms.txt` — because people
+still search for one. The platform's own sales CRM (the admin dashboard's CRM and Team
+tabs, `crm.*` permissions) really is a CRM and keeps the name.
+
 **The Google Ads tag loads on production's public pages only** (`lib/googleAds.ts`,
 started from `main.tsx`): the host must be `eduway.uz` and the visit must start on a
 public page — the `MARKETING_ROUTES`, `/login`, `/register`, `/apply`. Never on test,
-never inside the CRM, so Google does not see customers using their own data (the
+never inside the app, so Google does not see customers using their own data (the
 owner's decision). It is loaded from code, not pasted into `index.html`, so the page
 list cannot drift from `MARKETING_ROUTES`.
 

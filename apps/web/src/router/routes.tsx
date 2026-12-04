@@ -123,7 +123,7 @@ function RequireAnonymous() {
   return <Outlet />;
 }
 
-/** The CRM shell: sidebar plus whichever route is active. */
+/** The app shell: sidebar plus whichever route is active. */
 function CrmLayout() {
   const { user, isPlatformAdmin } = useAuth();
   if (isPlatformAdmin) return <Navigate to="/admin" replace />;

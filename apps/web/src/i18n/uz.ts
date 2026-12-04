@@ -156,7 +156,7 @@ export const uz: Dictionary = {
     monitoring: 'Bugun maktabda',
     reports: 'Hisobotlar',
     school: 'Maktab',
-    tagline: 'CRM va moliya',
+    tagline: 'ERP va moliya',
     collapse: 'Yig‘ish',
     expand: 'Yoyish',
     collapseSidebar: 'Yon panelni yig‘ish',

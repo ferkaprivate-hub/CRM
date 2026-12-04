@@ -47,6 +47,12 @@ function attr(value: string): string {
  * assistants see one EduWay rather than six. Only facts the page itself
  * states — no ratings or reviews we do not have.
  */
+/**
+ * EduWay calls itself an ERP (the owner's decision of 2026-12-02). "EduWay CRM"
+ * stays as a second name only because people still search for a CRM.
+ */
+const ALTERNATE_NAMES = ['EduWay ERP', 'EduWay CRM'];
+
 export function structuredData(route: MarketingRoute): object {
   const { page, lang } = route;
   const url = absoluteUrl(route.path);
@@ -61,7 +67,7 @@ export function structuredData(route: MarketingRoute): object {
       '@type': 'Organization',
       '@id': ORG_ID,
       name: 'EduWay',
-      alternateName: 'EduWay CRM',
+      alternateName: ALTERNATE_NAMES,
       url: `${SITE_ORIGIN}/`,
       logo: { '@type': 'ImageObject', url: `${SITE_ORIGIN}/logo.png`, width: 256, height: 256 },
       areaServed: { '@type': 'Country', name: 'Uzbekistan' },
@@ -86,7 +92,7 @@ export function structuredData(route: MarketingRoute): object {
       '@type': 'SoftwareApplication',
       '@id': APP_ID,
       name: 'EduWay',
-      alternateName: 'EduWay CRM',
+      alternateName: ALTERNATE_NAMES,
       url: `${SITE_ORIGIN}/`,
       image: `${SITE_ORIGIN}/logo.png`,
       applicationCategory: 'BusinessApplication',

@@ -2,7 +2,7 @@
  * Landing-page copy in the three languages our customers actually use.
  *
  * It lives beside the page rather than in a general i18n layer on purpose: the
- * marketing copy has nothing in common with the CRM's own dictionaries.
+ * marketing copy has nothing in common with the app's own dictionaries.
  * The language itself is the app-wide setting (`@/i18n`).
  */
 
@@ -56,9 +56,9 @@ export interface LandingCopy {
 }
 
 const uz: LandingCopy = {
-  metaTitle: "EduWay — o'quv markazlari va maktablar uchun bepul CRM",
+  metaTitle: "EduWay — o'quv markazlari va maktablar uchun bepul ERP",
   metaDescription:
-    "O'quvchilar, guruhlar, oylik to'lovlar, qarzdorlar va xarajatlar bitta tizimda. O'quv markazlari va xususiy maktablar uchun bepul CRM: o'zbek, rus va ingliz tillarida.",
+    "O'quvchilar, guruhlar, oylik to'lovlar, qarzdorlar va xarajatlar bitta tizimda. O'quv markazlari va xususiy maktablar uchun bepul ERP: o'zbek, rus va ingliz tillarida.",
   nav: {
     features: 'Imkoniyatlar',
     how: 'Qanday ishlaydi',
@@ -74,7 +74,7 @@ const uz: LandingCopy = {
   hero: {
     badge: 'Butunlay bepul',
     title: 'O‘quv markazi va maktab uchun',
-    accent: 'eng oson CRM',
+    accent: 'eng oson ERP',
     subtitle:
       'EduWay — o‘quvchilar, guruhlar, oylik to‘lovlar va xarajatlarni bitta joyda yuritish uchun tizim. Daftar va Excel jadvallarini unuting: kim qancha to‘lagani va kim qarzdorligi doim ko‘z oldingizda.',
     primary: 'Bepul boshlash',
@@ -179,9 +179,9 @@ const uz: LandingCopy = {
 };
 
 const ru: LandingCopy = {
-  metaTitle: 'EduWay — бесплатная CRM для учебных центров и школ',
+  metaTitle: 'EduWay — бесплатная ERP для учебных центров и школ',
   metaDescription:
-    'Ученики, группы, ежемесячные оплаты, должники и расходы в одной системе. Бесплатная CRM для учебных центров и частных школ Узбекистана на узбекском, русском и английском.',
+    'Ученики, группы, ежемесячные оплаты, должники и расходы в одной системе. Бесплатная ERP для учебных центров и частных школ Узбекистана на узбекском, русском и английском.',
   nav: {
     features: 'Возможности',
     how: 'Как это работает',
@@ -196,7 +196,7 @@ const ru: LandingCopy = {
   },
   hero: {
     badge: 'Полностью бесплатно',
-    title: 'Самая простая CRM',
+    title: 'Самая простая ERP',
     accent: 'для учебного центра и школы',
     subtitle:
       'EduWay — система учёта учеников, групп, ежемесячных платежей и расходов в одном месте. Забудьте о тетрадях и таблицах: кто сколько заплатил и кто должен — всегда перед глазами.',
@@ -302,9 +302,9 @@ const ru: LandingCopy = {
 };
 
 const en: LandingCopy = {
-  metaTitle: 'EduWay — free CRM for education centres and schools',
+  metaTitle: 'EduWay — free ERP for education centres and schools',
   metaDescription:
-    'Students, groups, monthly payments, debtors and expenses in one system. A free CRM for education centres and private schools in Uzbekistan, in Uzbek, Russian and English.',
+    'Students, groups, monthly payments, debtors and expenses in one system. A free ERP for education centres and private schools in Uzbekistan, in Uzbek, Russian and English.',
   nav: {
     features: 'Features',
     how: 'How it works',
@@ -319,7 +319,7 @@ const en: LandingCopy = {
   },
   hero: {
     badge: 'Completely free',
-    title: 'The easiest CRM for',
+    title: 'The easiest ERP for',
     accent: 'education centres and schools',
     subtitle:
       'EduWay keeps students, groups, monthly payments and expenses in one place. No more notebooks and spreadsheets — who has paid and who owes is always in front of you.',
