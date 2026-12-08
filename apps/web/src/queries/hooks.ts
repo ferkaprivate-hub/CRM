@@ -110,6 +110,10 @@ export const useStudentDetail = (id: string | null) =>
 export const useTeachers = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.teachers.list(params), queryFn: () => teachersApi.list(params), ...listOptions });
 
+/** One teacher, for their page. Inside the family, so the list's edits refresh it. */
+export const useTeacherDetail = (id: string | null) =>
+  useQuery({ queryKey: qk.teachers.detail(id ?? ''), queryFn: () => teachersApi.get(id!), enabled: Boolean(id) });
+
 export const useCourses = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.courses.list(params), queryFn: () => coursesApi.list(params), ...listOptions });
 

@@ -22,6 +22,23 @@ export const qk = {
     all: ['teachers'] as const,
     list: (filters: Record<string, unknown>) => ['teachers', 'list', filters] as const,
     detail: (id: string) => ['teachers', 'detail', id] as const,
+    /** A teacher's page: groups, a school's classes and subjects, work periods. */
+    teaching: (id: string) => ['teachers', 'teaching', id] as const,
+  },
+  /**
+   * Teacher salaries (course centres). A month is worked out on every read from
+   * lessons, registers, terms and payouts, so anything that moves those
+   * refreshes this family: see SALARY_KEYS, SCHEDULE_KEYS and FINANCE_KEYS.
+   */
+  salaries: {
+    all: ['salaries'] as const,
+    month: (filters: Record<string, unknown>) => ['salaries', 'month', filters] as const,
+    detail: (teacherId: string, filters: Record<string, unknown>) => ['salaries', 'detail', teacherId, filters] as const,
+    terms: (teacherId: string) => ['salaries', 'terms', teacherId] as const,
+    teacherMonths: (teacherId: string) => ['salaries', 'teacherMonths', teacherId] as const,
+  },
+  salaryTariffs: {
+    all: ['salaryTariffs'] as const,
   },
   courses: {
     all: ['courses'] as const,
@@ -197,6 +214,9 @@ export const FINANCE_KEYS = [
   qk.courses.all,
   qk.enrollments.all,
   qk.studentDiscounts.all,
+  // Deleting a student or a group takes its register marks with it, which a
+  // teacher's month is counted from.
+  qk.salaries.all,
 ];
 
 /**
@@ -223,9 +243,16 @@ export const DIRECTOR_BOT_KEYS = [qk.telegram.director, qk.telegram.debtorsBot];
 
 /**
  * A schedule or a lesson moves more than its own calendar: group cards show the
- * week, and cameras and rooms say who is in each room.
+ * week, cameras and rooms say who is in each room, and a lesson given to
+ * another teacher moves to that teacher's salary.
  */
-export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all];
+export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all, qk.salaries.all];
+
+/**
+ * A tariff, a teacher's tariff or a payout. Teachers come along because their
+ * page shows the tariff and months, and the tariff list counts its teachers.
+ */
+export const SALARY_KEYS = [qk.salaries.all, qk.salaryTariffs.all, qk.teachers.all];
 
 /**
  * Taking a register. In a Kunlik group a missed lesson can lower the month's

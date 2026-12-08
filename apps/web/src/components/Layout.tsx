@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, FileSignature, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
+import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, HandCoins, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, FileSignature, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
@@ -17,7 +17,7 @@ import { OrgLogo } from '@/components/BrandLogo';
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
   | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras' | '/tasks'
-  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
+  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/finance/salaries' | '/settings'
   | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
   | '/school/journal' | '/school/monitoring' | '/permissions' | '/contracts' | '/my-lessons';
 
@@ -26,12 +26,14 @@ interface SidebarProps {
 }
 
 /** Which permission opens each finance page. */
-const FINANCE_PERM = { payments: 'payments.view', debtors: 'debtors.view', expenses: 'expenses.view' } as const;
+const FINANCE_PERM = { payments: 'payments.view', debtors: 'debtors.view', expenses: 'expenses.view', salaries: 'salaries.view' } as const;
 
-const financeItems: { key: PageKey; label: 'payments' | 'debtors' | 'expenses'; icon: ReactNode }[] = [
+/** Salaries are a course centre's: a school's director holds every permission and still never sees them. */
+const financeItems: { key: PageKey; label: 'payments' | 'debtors' | 'expenses' | 'salaries'; icon: ReactNode; centreOnly?: boolean }[] = [
   { key: '/finance/payments', label: 'payments', icon: <Wallet size={20} /> },
   { key: '/finance/debtors', label: 'debtors', icon: <AlertTriangle size={20} /> },
   { key: '/finance/expenses', label: 'expenses', icon: <Receipt size={20} /> },
+  { key: '/finance/salaries', label: 'salaries', icon: <HandCoins size={20} />, centreOnly: true },
 ];
 
 function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null; onOpenProfile: () => void; onSignOut: () => void }) {
@@ -99,7 +101,7 @@ export function Layout({ children }: SidebarProps) {
   const isSchool = organization?.type === 'private_school';
   const isTeacher = user?.role === 'teacher';
   const can = useCan();
-  const visibleFinance = financeItems.filter((item) => can(FINANCE_PERM[item.label]));
+  const visibleFinance = financeItems.filter((item) => can(FINANCE_PERM[item.label]) && !(item.centreOnly && isSchool));
   const schoolItems = [
     { path: '/school/curriculum', match: ['/school/curriculum'], perm: 'curriculum.view', icon: <BookMarked size={20} />, label: t.nav.curriculum },
     { path: '/school/classes', match: ['/school/classes'], perm: 'classes.view', icon: <GraduationCap size={20} />, label: t.nav.schoolClasses },
