@@ -52,6 +52,7 @@ import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
 import { DebtorsBotLink } from './debtors-bot-link.entity';
+import { SalaryPayout, SalaryTariff, SalaryTariffRate, TeacherSalaryTerm, TeacherWorkPeriod } from './salary.entity';
 import { User } from './user.entity';
 
 export * from './base.entity';
@@ -107,6 +108,11 @@ export {
   Teacher,
   TelegramSettings,
   DebtorsBotLink,
+  SalaryTariff,
+  SalaryTariffRate,
+  TeacherSalaryTerm,
+  SalaryPayout,
+  TeacherWorkPeriod,
   User,
 };
 
@@ -162,6 +168,11 @@ export const entities = [
   Teacher,
   TelegramSettings,
   DebtorsBotLink,
+  SalaryTariff,
+  SalaryTariffRate,
+  TeacherSalaryTerm,
+  SalaryPayout,
+  TeacherWorkPeriod,
   User,
 ];
 

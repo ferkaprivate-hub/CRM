@@ -18,8 +18,12 @@ pnpm --filter @edu/api seed             # TWO organizations — see below
 pnpm --filter @edu/web dev              # SPA on :5173, proxying /api to :3000
 ```
 
-There is no test runner. Before finishing a change run `pnpm turbo run build lint typecheck`;
-all 15 tasks must pass. Postgres must be up (`pnpm db:up`) for anything touching the API.
+Before finishing a change run `pnpm turbo run build lint typecheck`; all 15 tasks must
+pass. Postgres must be up (`pnpm db:up`) for anything touching the API. The only tests are
+`@edu/finance`'s, on Node's own runner (`node --test`, no framework, files in
+`packages/finance/test/*.test.mjs` against the built `dist`): `pnpm test` runs them through
+turbo after a build, `pnpm --filter @edu/finance test` alone. A pure engine rule gets a test
+there; nothing else has a runner.
 
 ## Layout
 
@@ -661,6 +665,73 @@ and one room (`WeeklyPlanInput`): an exception is one lesson moved afterwards, a
 different pattern is another schedule. One that already differs from day to day, as a group
 converted from the old list can, keeps the row editor. Everything here sits in the `courses`
 query family and refreshes through `SCHEDULE_KEYS`, which adds cameras and rooms.
+
+## Teacher salaries
+
+**Course centres only, web only** (the owner's scope of 2026-12-08). `@CentreOnly()` on
+every salary route, so a school gets 403 `school.onlyCentres`, and a school sees no menu,
+no Settings tab and nothing in its role editor: `CENTRE_MENUS = ['salaries']` in
+`@edu/contracts` is applied like `SCHOOL_MENUS` (`default-roles.ts`, `RolesService.knownHere`,
+`Permissions.tsx`, via `isCentreOnlyPermission`), and the web's menu, route and
+`firstAllowedPath` check the organization's kind as well, because a school's director has
+`grants.all`. Permissions: `salaries.view` (the Salaries page, the tariff list, a teacher's
+salary tabs), `salaries.pay` (record and cancel payouts), `salaries.tariffs` (tariffs and
+a teacher's tariff). "Full access" holds all three and "Staff member" none. Mobile and the
+teacher's own pay come later; nothing is in `board/contracts/mobile-api.md`.
+
+**Three types, chosen by the tariff** (the owner's decisions): `per_lesson` (each lesson
+the teacher taught with attendance saved), `per_student` (each student marked came or late
+in such a lesson) and `monthly` (the month's amount × days worked ÷ the month's days). A
+lesson counts for the teacher **on its `course_lessons` row** (a substitute is paid for the
+lesson they took), and only once its register is saved; the page says how many lessons
+still have none. A centre names its own tariffs in Settings → Salary tariffs; a teacher
+holds one, and its type is theirs. `TeacherDto` carries no salary fields, because
+`GET /teachers` is open to `groups.view`.
+
+**Everything is dated by month and nothing is reworked backwards.** A tariff's amount
+(`salary_tariff_rates`) and a teacher's tariff (`teacher_salary_terms`) each apply from the
+month they are set in; setting either twice in one month overwrites that month's row, and
+setting it back to last month's deletes it. **A tariff applies from the month it is set,
+with no reaching back** (the owner's decision Q1, 2026-12-08), so earlier months keep what
+they were worked out with. A tariff's type never changes. Deleting a tariff a teacher is on
+this month is refused (`salaryTariff.inUse`); one only past months name is archived, not
+deleted, so those months still show its name.
+
+**A month's pay is never stored.** `salaryForMonth` in `@edu/finance` works it out on every
+read from the lessons and register, the terms and the work periods, so a corrected register
+moves the month at once. **A running month shows the whole month and can be paid up to it**
+(Q2, 2026-12-08): lesson pay is marked *so far*, and a monthly salary counts an open work
+period to the month's end, marked *for the whole month*. **Pay below what was paid shows "Overpaid"**, settled by hand (Q3, 2026-12-08): the status
+(`salaryStatus`, never sent) is `noTariff`, `none`, `unpaid`, `partial`, `paid` or `overpaid`.
+A teacher with a work period, a counted lesson or a payout in a month is listed for it.
+
+**Payouts are their own ledger, apart from Expenses** (the owner's decision): no Expenses
+row and no change to the dashboard's profit. `POST /salaries/:teacherId/payouts` locks the
+teacher row (`SELECT … FOR UPDATE`) before working the month out, exactly as recording a
+payment does, because two clerks paying the same month at once would otherwise both pass
+the "not more than owed" check. It refuses a future month, a payout of 0, a date in the
+future, a payment method not in Settings, a month with no tariff, nothing owed and more than
+owed. A payout is never edited or deleted: `POST /salaries/payouts/:id/cancel` takes a reason
+and keeps the row struck through. Because money depends on them, a teacher with a payout
+(`teacher.hasPayouts`) and a group with a lesson in a paid month (`group.hasPaidLessons`)
+cannot be deleted.
+
+**Work periods** (`teacher_work_periods`) are when a teacher worked here, for the monthly
+type's days: adding a teacher opens one (the start date, today unless typed), setting them
+inactive ends it (the leaving date), and setting them active again opens a new one after the
+last. One open period per teacher is a partial unique index. The same code runs at a school,
+which never sees the dates.
+
+**A teacher account reads at most its own row and changes nothing** (`SalaryAccessService`),
+whatever menus its role opens; no default role gives it salaries.
+
+**On the web:** Finance → Salaries (`/finance/salaries`), Settings → Salary tariffs
+(`/settings/salaryTariffs`), and the teacher's page (`/teachers/:id`, both kinds of
+organization), which at a centre adds the Salary and Salary months tabs. The breakdown, the
+payout and cancel dialogs and the tariff picker are one set of components
+(`components/salaries/SalaryParts.tsx`) used by both screens, refreshed through
+`SALARY_KEYS`. A teacher's tariff is set when they are added or from their page's Salary
+tab (with its history and the "applies from" note), not in the edit window.
 
 ## Tasks
 

@@ -7,7 +7,7 @@ import { ClockService } from '../../common/services/clock.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, CourseSession, Payment, Room } from '../../database/entities';
+import { Course, CourseLesson, CourseSession, Payment, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
@@ -21,6 +21,7 @@ export class CoursesService extends CrudService<Course> {
   private readonly sessions: TenantRepository<CourseSession>;
   private readonly rooms: TenantRepository<Room>;
   private readonly payments: TenantRepository<Payment>;
+  private readonly lessons: TenantRepository<CourseLesson>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -36,6 +37,7 @@ export class CoursesService extends CrudService<Course> {
     this.sessions = repos.forEntity(CourseSession);
     this.rooms = repos.forEntity(Room);
     this.payments = repos.forEntity(Payment);
+    this.lessons = repos.forEntity(CourseLesson);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -201,6 +203,21 @@ export class CoursesService extends CrudService<Course> {
     if (await this.payments.exists({ courseId: id, amountPaid: MoreThan(0) })) {
       throw new ConflictException(msg('group.hasPayments'));
     }
+    // Deleting the group would cascade its lessons away and shrink a teacher's
+    // month that was already paid (a payout not cancelled), so it is refused.
+    const paidLessons = await this.lessons
+      .createQueryBuilder('l')
+      .andWhere('l.course_id = :id', { id })
+      .andWhere('l.attendance_completed_at IS NOT NULL')
+      .andWhere(
+        `EXISTS (SELECT 1 FROM salary_payouts p
+                 WHERE p.organization_id = l.organization_id
+                   AND p.teacher_id = l.teacher_id
+                   AND p.month = date_trunc('month', l.date)::date
+                   AND p.cancelled_at IS NULL)`,
+      )
+      .getExists();
+    if (paidLessons) throw new ConflictException(msg('group.hasPaidLessons'));
     return super.remove(id);
   }
 }

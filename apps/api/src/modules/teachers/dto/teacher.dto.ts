@@ -1,5 +1,6 @@
 import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { TEACHER_STATUSES, USER_STATUSES, type TeacherStatus, type UserStatus } from '@edu/contracts';
+import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 import { IsUzPhone } from '../../../common/validators/is-uz-phone.validator';
 
 export class CreateTeacherDto {
@@ -23,6 +24,17 @@ export class CreateTeacherDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string | null;
+
+  /** The first working day; today when omitted. */
+  @IsOptional() @IsIsoDate()
+  startedOn?: string | null;
+
+  /**
+   * Course centres: the salary tariff from this month (absent = unchanged,
+   * null = none). Needs `salaries.tariffs`, checked by the controller.
+   */
+  @IsOptional() @IsUUID()
+  salaryTariffId?: string | null;
 }
 
 export class UpdateTeacherDto {
@@ -46,6 +58,17 @@ export class UpdateTeacherDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string | null;
+
+  /** Coming back (inactive → active): the new start. Otherwise corrects the current period's start. */
+  @IsOptional() @IsIsoDate()
+  startedOn?: string | null;
+
+  /** Leaving (active → inactive): the last working day, today when omitted. Otherwise corrects it. */
+  @IsOptional() @IsIsoDate()
+  leftOn?: string | null;
+
+  @IsOptional() @IsUUID()
+  salaryTariffId?: string | null;
 }
 
 /** Optional: defaults to the teacher's own phone number. */

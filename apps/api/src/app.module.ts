@@ -22,6 +22,7 @@ import { SmsModule } from './modules/integrations/sms/sms.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { CamerasModule } from './modules/cameras/cameras.module';
+import { SalariesModule } from './modules/salaries/salaries.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { CrmModule } from './modules/crm/crm.module';
@@ -70,6 +71,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     StudentsModule,
     CoursesModule,
     SchedulesModule,
+    SalariesModule,
     CamerasModule,
     TasksModule,
     CrmModule,

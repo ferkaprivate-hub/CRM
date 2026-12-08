@@ -1454,6 +1454,87 @@ export const MESSAGES = {
     uz: '{name} yangi izoh qoldirdi',
     ru: 'Новый комментарий от {name}',
   },
+  // ── Teacher salaries (course centres) ──────────────────────────────────────
+  'notFound.salaryTariff': {
+    en: 'Salary tariff not found.',
+    uz: 'Ish haqi tarifi topilmadi.',
+    ru: 'Тариф зарплаты не найден.',
+  },
+  'notFound.salaryPayout': {
+    en: 'Salary payout not found.',
+    uz: 'Ish haqi to‘lovi topilmadi.',
+    ru: 'Выплата зарплаты не найдена.',
+  },
+  'salaryTariff.nameTaken': {
+    en: 'A tariff of this type with that name already exists.',
+    uz: 'Bu turdagi shunday nomli tarif allaqachon bor.',
+    ru: 'Тариф этого типа с таким названием уже существует.',
+  },
+  'salaryTariff.inUse': {
+    en: '{count} teacher(s) are on this tariff. Give them another tariff first, so their pay doesn’t change without anyone noticing.',
+    uz: 'Bu tarifda {count} ta o‘qituvchi bor. Ish haqlari bilinmasdan o‘zgarmasligi uchun avval ularga boshqa tarif bering.',
+    ru: 'На этом тарифе преподавателей: {count}. Сначала назначьте им другой тариф, чтобы их зарплата не изменилась незаметно.',
+  },
+  'salary.noTariff': {
+    en: 'There is no salary tariff for {month}, so its pay can’t be worked out. A tariff applies from the month it is set.',
+    uz: '{month} uchun ish haqi tarifi yo‘q, shuning uchun ish haqini hisoblab bo‘lmaydi. Tarif belgilangan oyidan boshlab amal qiladi.',
+    ru: 'На {month} тариф зарплаты не назначен, поэтому её нельзя рассчитать. Тариф действует с месяца, в котором он назначен.',
+  },
+  'salary.futureMonth': {
+    en: '{month} hasn’t started yet.',
+    uz: '{month} hali boshlanmagan.',
+    ru: '{month} ещё не начался.',
+  },
+  'salary.amountPositive': {
+    en: 'Enter an amount greater than zero.',
+    uz: 'Noldan katta summa kiriting.',
+    ru: 'Введите сумму больше нуля.',
+  },
+  'salary.exceedsOwed': {
+    en: 'That is more than is owed for {month}. Still owed: {outstanding}.',
+    uz: 'Bu {month} uchun qolgan ish haqidan ko‘p. Qolgan: {outstanding}.',
+    ru: 'Это больше, чем осталось выплатить за {month}. Осталось: {outstanding}.',
+  },
+  'salary.nothingOwed': {
+    en: 'Nothing is owed for {month}.',
+    uz: '{month} uchun to‘lanadigan ish haqi qolmagan.',
+    ru: 'За {month} ничего не осталось выплатить.',
+  },
+  'salary.paidOnFuture': {
+    en: 'The payout date can’t be in the future.',
+    uz: 'To‘lov sanasi kelajakda bo‘lishi mumkin emas.',
+    ru: 'Дата выплаты не может быть в будущем.',
+  },
+  'salary.payoutCancelled': {
+    en: 'This payout is already cancelled.',
+    uz: 'Bu to‘lov allaqachon bekor qilingan.',
+    ru: 'Эта выплата уже отменена.',
+  },
+  'teacher.hasPayouts': {
+    en: 'This teacher has salary payouts on record, so they can’t be deleted. Mark them inactive instead.',
+    uz: 'Bu o‘qituvchiga ish haqi to‘langan, shuning uchun uni o‘chirib bo‘lmaydi. Uning o‘rniga nofaol qiling.',
+    ru: 'Этому преподавателю выплачивалась зарплата, поэтому его нельзя удалить. Вместо этого сделайте его неактивным.',
+  },
+  'group.hasPaidLessons': {
+    en: 'A teacher has been paid for lessons in this group, so it can’t be deleted. It ends on its own when its lessons end.',
+    uz: 'Bu guruhdagi darslar uchun o‘qituvchiga ish haqi to‘langan, shuning uchun uni o‘chirib bo‘lmaydi. Darslari tugaganda guruh o‘zi yakunlanadi.',
+    ru: 'Преподавателю уже заплатили за занятия этой группы, поэтому её нельзя удалить. Она завершится сама, когда закончатся занятия.',
+  },
+  'teacher.leaveBeforeStart': {
+    en: 'The last working day can’t be before the start date ({date}).',
+    uz: 'Oxirgi ish kuni ish boshlangan sanadan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Последний рабочий день не может быть раньше даты начала ({date}).',
+  },
+  'teacher.leaveInFuture': {
+    en: 'The last working day can’t be in the future.',
+    uz: 'Oxirgi ish kuni kelajakda bo‘lishi mumkin emas.',
+    ru: 'Последний рабочий день не может быть в будущем.',
+  },
+  'teacher.returnBeforeLeave': {
+    en: 'The start date must be after the last working day before it ({date}).',
+    uz: 'Ish boshlangan sana undan oldingi oxirgi ish kunidan ({date}) keyin bo‘lishi kerak.',
+    ru: 'Дата начала должна быть позже предыдущего последнего рабочего дня ({date}).',
+  },
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which
   // cuts a segment from 160 characters to 70. Russian cannot avoid that; the

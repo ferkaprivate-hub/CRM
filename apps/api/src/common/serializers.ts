@@ -86,8 +86,19 @@ export function toTeacherDto(t: Teacher): TeacherDto {
     userId: t.userId ?? null,
     loginPhone: t.user?.phone ?? null,
     loginStatus: t.user?.status ?? null,
+    startedOn: latestPeriod(t)?.startedOn ?? null,
+    leftOn: latestPeriod(t)?.endedOn ?? null,
     createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
   };
+}
+
+/** The teacher's latest work period, when the relation was loaded. */
+function latestPeriod(t: Teacher): { startedOn: string; endedOn: string | null } | null {
+  const periods = t.workPeriods ?? [];
+  return periods.reduce<(typeof periods)[number] | null>(
+    (latest, p) => (latest === null || p.startedOn > latest.startedOn ? p : latest),
+    null,
+  );
 }
 
 export function toCourseDto(c: Course, phase: GroupPhase, enrolledCount = 0): CourseDto {
