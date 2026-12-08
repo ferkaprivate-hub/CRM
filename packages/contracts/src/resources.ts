@@ -230,6 +230,10 @@ export interface TeacherDto {
   userId: string | null;
   loginPhone: string | null;
   loginStatus: UserStatus | null;
+  /** The start of the teacher's latest work period (`teacher_work_periods`). */
+  startedOn: DateOnly | null;
+  /** The last working day of that period; null while it is open. */
+  leftOn: DateOnly | null;
   createdAt: Timestamp;
 }
 
@@ -241,9 +245,52 @@ export interface CreateTeacherDto {
   subjects?: string[];
   status?: TeacherStatus;
   notes?: string | null;
+  /** The first working day; today when omitted. */
+  startedOn?: DateOnly;
+  /**
+   * Course centres: the salary tariff, from this month. Absent leaves it as it
+   * is, null takes the teacher off any tariff. Needs `salaries.tariffs`.
+   */
+  salaryTariffId?: string | null;
 }
 
-export type UpdateTeacherDto = Partial<CreateTeacherDto>;
+export interface UpdateTeacherDto extends Partial<CreateTeacherDto> {
+  /** The last working day, when the teacher is set inactive (today when omitted). */
+  leftOn?: DateOnly;
+}
+
+/** A group a teacher teaches: as the group's own teacher, or on one of its schedules. */
+export interface TeacherGroupDto {
+  id: string;
+  name: string;
+  subject: string | null;
+  phase: GroupPhase;
+  /** The group's own teacher (`courses.teacher_id`). */
+  isMain: boolean;
+  /** On a schedule of the group that has not ended. */
+  onSchedule: boolean;
+}
+
+/** Private schools: a class and subject a teacher is assigned to, in a year that has not ended. */
+export interface TeacherClassSubjectDto {
+  classId: string;
+  className: string;
+  subjectName: string;
+  academicYearName: string;
+}
+
+/** What a teacher teaches, for their page: groups everywhere, classes and subjects at a school. */
+export interface TeacherTeachingDto {
+  groups: TeacherGroupDto[];
+  classSubjects: TeacherClassSubjectDto[];
+  /** Every work period, newest first. */
+  workPeriods: TeacherWorkPeriodDto[];
+}
+
+export interface TeacherWorkPeriodDto {
+  startedOn: DateOnly;
+  endedOn: DateOnly | null;
+}
 
 // ── Course (the UI calls these "Groups") ────────────────────────────────────
 

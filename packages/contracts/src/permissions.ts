@@ -30,6 +30,7 @@ export const ORG_PERMISSION_CATALOG = {
   payments: ['create', 'update', 'delete'],
   debtors: [],
   expenses: ['create', 'update', 'delete'],
+  salaries: ['pay', 'tariffs'],
   myLessons: ['attendance'],
   curriculum: ['create', 'update', 'delete'],
   classes: ['create', 'update', 'delete', 'members'],
@@ -42,6 +43,22 @@ export const ORG_PERMISSION_CATALOG = {
 
 /** Menus only a private school has. A course centre's role editor omits them. */
 export const SCHOOL_MENUS = ['curriculum', 'classes', 'schedule', 'journal', 'grades', 'monitoring'] as const;
+
+/**
+ * Menus only a course centre has. A private school's role editor omits them, as
+ * a centre's omits `SCHOOL_MENUS`. Teacher salaries: `salaries.view` opens the
+ * Salaries page and the tariffs, `salaries.pay` records and cancels payouts,
+ * `salaries.tariffs` manages tariffs and puts teachers on them.
+ */
+export const CENTRE_MENUS = ['salaries'] as const;
+
+/** True when a permission exists only at a course centre (a centre menu or a centre-only action). */
+export function isCentreOnlyPermission(permission: string): boolean {
+  return (
+    (CENTRE_MENUS as readonly string[]).includes(permission.split('.')[0]) ||
+    (CENTRE_ONLY_PERMISSIONS as readonly string[]).includes(permission)
+  );
+}
 
 /**
  * Actions only a course centre has. A private school plans lessons on its

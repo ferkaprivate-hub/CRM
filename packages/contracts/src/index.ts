@@ -12,3 +12,4 @@ export * from './crm';
 export * from './permissions';
 export * from './documents';
 export * from './telegram';
+export * from './salaries';
