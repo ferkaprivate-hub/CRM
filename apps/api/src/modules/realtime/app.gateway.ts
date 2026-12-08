@@ -12,7 +12,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { Server, Socket } from 'socket.io';
 import type { ActorType } from '@edu/contracts';
-import { ACCESS_COOKIE } from '../auth/cookie.service';
+import { CookieService } from '../auth/cookie.service';
 import { AuthService } from '../auth/auth.service';
 import { ChatThread } from '../../database/entities';
 
@@ -50,25 +50,17 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   constructor(
     private readonly auth: AuthService,
+    private readonly cookies: CookieService,
     @InjectDataSource('admin') private readonly ds: DataSource,
   ) {}
-
-  /** Sockets carry cookies in a header; there is no cookie-parser here. */
-  private readCookie(raw: string | undefined, name: string): string | null {
-    if (!raw) return null;
-    for (const part of raw.split(';')) {
-      const [k, ...rest] = part.trim().split('=');
-      if (k === name) return decodeURIComponent(rest.join('='));
-    }
-    return null;
-  }
 
   private principalOf(client: Socket): SocketPrincipal | null {
     return (client.data.principal as SocketPrincipal | undefined) ?? null;
   }
 
   async handleConnection(client: Socket): Promise<void> {
-    const token = this.readCookie(client.handshake.headers.cookie, ACCESS_COOKIE);
+    // Sockets carry cookies in a header; there is no cookie-parser here.
+    const token = this.cookies.readAccessFromHeader(client.handshake.headers.cookie);
     if (!token) {
       client.disconnect(true);
       return;

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Lock, ArrowRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Input } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { sessionEndedNote } from '@/lib/sessionEnded';
 import { ApiError } from '@/api/http';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
@@ -31,6 +32,9 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Read once on arrival, then forgotten, so it is said only for this visit.
+  const [sessionEnded] = useState(sessionEndedNote.pending);
+  useEffect(() => sessionEndedNote.clear(), []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,6 +69,11 @@ export function Login() {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <form onSubmit={handleSubmit} className="space-y-5">
+            {sessionEnded && (
+              <div data-session-ended role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                {t.login.sessionEnded}
+              </div>
+            )}
             <Input
               label={t.login.phone}
               type="text"

@@ -122,6 +122,17 @@ variant.
 
 `APP_TIMEZONE` `.env` ga **yozilmaydi** — u compose'ning `environment` blokida.
 
+**Kirish cookie'lari har muhitda alohida** (egasining qarori, 2026-12-09). Prod
+`.env` dagi `COOKIE_DOMAIN=eduway.uz` bilan oddiy nomlarni (`access_token`,
+`refresh_token`, `csrf_token`) ishlatadi. Test esa `docker-compose.test.yml` ning
+`environment` blokida `COOKIE_DOMAIN: ''` (faqat test.eduway.uz) va
+`COOKIE_NAME_PREFIX: test_` (`test_access_token`, `test_refresh_token`) oladi —
+bular test serveridagi `.env` ni bosib o'tadi. Ilgari test ham `Domain=eduway.uz`
+va o'sha nomlar bilan yozardi, shuning uchun ikkalasiga kirgan brauzerda bitta
+sessiya bo'lib, biriga kirish yoki undan chiqish ikkinchisini o'chirib yuborardi.
+Prod faylga bu ikki qatorni qo'shmang: prod'dagi hamma qayta kirishga majbur
+bo'ladi.
+
 ### Nima uchun deploy job tekshiradi
 
 `deploy` job ko'tarishdan oldin `.env` da `JWT_ACCESS_SECRET` va

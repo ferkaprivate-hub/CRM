@@ -255,6 +255,7 @@ export const uz: Dictionary = {
     noAccount: 'Hisobingiz yo‘qmi?',
     register: 'Tashkilotingizni ro‘yxatdan o‘tkazing',
     secure: 'Ma’lumotlaringiz himoyalangan va har bir tashkilot uchun alohida saqlanadi',
+    sessionEnded: 'Sessiya tugadi. To‘xtagan joyingizdan davom etish uchun qaytadan kiring.',
   },
 
   register: {

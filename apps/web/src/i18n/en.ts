@@ -263,6 +263,7 @@ export const en = {
     noAccount: 'Don’t have an account?',
     register: 'Register your organization',
     secure: 'Your data is secure and isolated per organization',
+    sessionEnded: 'Your session has ended. Sign in again to carry on where you left off.',
   },
 
   register: {

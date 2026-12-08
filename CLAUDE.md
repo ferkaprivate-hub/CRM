@@ -16,6 +16,7 @@ pnpm --filter @edu/api migration:revert # roll back one
 pnpm --filter @edu/api migration:generate src/database/migrations/<Name>
 pnpm --filter @edu/api seed             # TWO organizations — see below
 pnpm --filter @edu/web dev              # SPA on :5173, proxying /api to :3000
+pnpm --filter @edu/api check:sessions   # session renewal, against a running API (Identity)
 ```
 
 Before finishing a change run `pnpm turbo run build lint typecheck`; all 15 tasks must
@@ -128,7 +129,26 @@ Access + refresh JWTs live in httpOnly cookies. Refresh rotation is persisted wi
 detection and a 10-second grace window; the client's single-flight refresh in
 `apps/web/src/api/http.ts` is the other half, and both are required — without them a
 burst of parallel 401s looks like a stolen-token replay and logs the user out.
-`tokenVersion` is the only way to kill a live access token before it expires.
+**The window is counted from the rotation** (the successor's `created_at`), not from the
+presented token's own creation: a real token is always older than ten seconds when it is
+used, so until 2026-12-09 two tabs renewing together revoked the whole session.
+`pnpm --filter @edu/api check:sessions` (against a running API with the seed) checks both
+halves: two renewals 100 ms apart both succeed, and a replay after the window still
+revokes the family. `tokenVersion` is the only way to kill a live access token before it
+expires.
+
+**Each deployment has its own session cookies** (the owner's decision of 2026-12-09). Test
+used to set its cookies on `Domain=eduway.uz` under production's names, so a browser
+signed in to both held one session, and signing in, or a refused renewal, on either ended
+the other — the owner's "401 when adding a teacher". `COOKIE_NAME_PREFIX` goes before the
+access and refresh names (`test_access_token`, `test_refresh_token` on test, which also
+sets its cookies on its own host); production has none and keeps its names and domain.
+Read them only through `CookieService` (`readAccess`, `readRefresh`,
+`readAccessFromHeader` for the socket), never by a literal name. The CSRF cookie keeps the
+name `csrf_token`, because the web and mobile clients read it by name, so on test a
+browser can send production's beside test's; `CsrfGuard` therefore accepts the header if
+it matches **any** `csrf_token` in the raw `Cookie` header, which keeps the check's
+meaning (a cross-site page can read none of them).
 
 ## Money
 
@@ -308,6 +328,18 @@ server refusal nothing caught shows as a red popup (`unhandledrejection`).
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
+
+**A session that ends under the person takes them to sign-in** (the owner's decision of
+2026-12-09). When a request is refused and the shared refresh is refused too (401/403,
+not a dropped connection), `http.ts` tells `onSessionEnded` listeners once per refresh;
+`AuthProvider` ends the session on screen as `signOut` does, the guard sends them to
+`/login` with the page they were on (`state.from`, which `Login` returns them to), and the
+sign-in page says the session ended (`sessionEndedNote`, read once). It acts only when
+this tab had a session, so a signed-out visitor's refused renewal on a public page or the
+sign-in page changes nothing. Before, the page stayed up from the cache and the next save
+failed with a bare 401. A 401 from `/auth/me` is renewed like any other request (the other
+`/auth/*` endpoints answer for the session and are not): it used to send everyone whose
+15-minute access cookie had expired to sign in on their next reload.
 
 `/` is the public marketing page (`pages/Landing.tsx`; `pages/PrivateSchools.tsx`
 beside it), deliberately outside every route guard so a signed-in customer can
@@ -1006,6 +1038,13 @@ containers without shipping code. The deploy job refuses to start a stack whose
 Migrations run as their own stage before deploy, from compiled output inside the API
 image (`npm run migration:run:prod`); the ts-node `migration:run` works only in
 development.
+
+**Test's cookies are set in its compose file**, not its `.env`: `deploy/docker-compose.test.yml`
+gives the API `COOKIE_DOMAIN: ''` (test.eduway.uz alone) and `COOKIE_NAME_PREFIX: test_`,
+which override the server's `.env`; CI copies the compose file to the server on every
+deploy. Production's `.env` keeps `COOKIE_DOMAIN=eduway.uz` and no prefix. Never add the
+two lines to the prod compose file: everyone on production would be signed out (see
+**Identity**).
 
 Full runbook, including the CI variable list and first-time setup: `deploy/README.md`.
 

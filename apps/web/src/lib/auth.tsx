@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi, type Me, type OrganizationSummary } from '@/api/auth';
-import { ApiError } from '@/api/http';
+import { ApiError, onSessionEnded } from '@/api/http';
 import { qk } from '@/queries/keys';
 import { applyTheme } from '@/lib/theme';
+import { sessionEndedNote } from '@/lib/sessionEnded';
 
 interface AuthContextValue {
   user: Me | null;
@@ -58,24 +59,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [client],
   );
 
+  /** The session is over on screen: the guards send the person to sign-in. */
+  const endSessionOnScreen = useCallback(() => {
+    // Writing null is what ends the session *on screen*. `client.clear()`
+    // alone was not enough: removing a query does not notify the components
+    // already observing it, so this provider kept handing the router the
+    // session it had resolved before, the route guard saw a signed-in user,
+    // and nothing moved until the page was reloaded by hand. Setting the data
+    // re-renders the guard, which redirects to /login on its own.
+    client.setQueryData(qk.me, null);
+    // Then drop everything else: leaving one organization's rows cached while
+    // another signs in would be a cross-tenant leak in the client. The session
+    // query itself is kept — it now holds "signed out".
+    client.removeQueries({ predicate: (query) => query.queryKey[0] !== qk.me[0] });
+  }, [client]);
+
   const signOut = useCallback(async () => {
     try {
       await authApi.logout();
     } finally {
-      // Writing null is what ends the session *on screen*. `client.clear()`
-      // alone was not enough: removing a query does not notify the components
-      // already observing it, so this provider kept handing the router the
-      // session it had resolved before, the route guard saw a signed-in user,
-      // and nothing moved until the page was reloaded by hand. Setting the data
-      // re-renders the guard, which redirects to /login on its own.
-      client.setQueryData(qk.me, null);
-      // Then drop everything else regardless of whether the request succeeded:
-      // the cookies may be gone either way, and leaving one organization's rows
-      // cached while another signs in would be a cross-tenant leak in the
-      // client. The session query itself is kept — it now holds "signed out".
-      client.removeQueries({ predicate: (query) => query.queryKey[0] !== qk.me[0] });
+      // Regardless of whether the request succeeded: the cookies may be gone either way.
+      endSessionOnScreen();
     }
-  }, [client]);
+  }, [endSessionOnScreen]);
+
+  // A session that ended under the person — renewal refused — takes them to
+  // sign-in instead of leaving the page up for the next save to fail with a
+  // 401. Only a session this tab had: an anonymous visitor's refused renewal
+  // (a public page, the sign-in page) is no news and must not loop.
+  useEffect(
+    () =>
+      onSessionEnded(() => {
+        if (!client.getQueryData(qk.me)) return;
+        sessionEndedNote.set();
+        endSessionOnScreen();
+      }),
+    [client, endSessionOnScreen],
+  );
 
   const refresh = useCallback(async () => {
     await client.invalidateQueries({ queryKey: qk.me });

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { ACCESS_COOKIE } from '../../modules/auth/cookie.service';
+import { CookieService } from '../../modules/auth/cookie.service';
 import { AuthService } from '../../modules/auth/auth.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { TenantContext } from '../tenant/tenant-context';
@@ -26,6 +26,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
     private readonly tenant: TenantContext,
+    private readonly cookies: CookieService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +38,7 @@ export class JwtAuthGuard implements CanActivate {
     ]);
 
     const request = context.switchToHttp().getRequest<Request & { principal?: unknown }>();
-    const token = request.cookies?.[ACCESS_COOKIE];
+    const token = this.cookies.readAccess(request);
 
     // A public route still identifies its caller when a valid cookie is
     // present — it just does not require one. Returning early here instead

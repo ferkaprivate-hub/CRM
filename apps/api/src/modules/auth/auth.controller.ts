@@ -24,7 +24,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Admin, Organization, User } from '../../database/entities';
 import { AuthService, type LoginResult } from './auth.service';
-import { CookieService, REFRESH_COOKIE } from './cookie.service';
+import { CookieService } from './cookie.service';
 import type { AuthenticatedPrincipal } from './jwt.types';
 import { PasswordService } from './password.service';
 import { ChangePasswordDto, LoginDto, SetupDto, UpdateMeDto } from './dto/auth.dto';
@@ -74,7 +74,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const token = req.cookies?.[REFRESH_COOKIE];
+    const token = this.cookies.readRefresh(req);
     if (!token) throw new UnauthorizedException(msg('auth.noSession'));
 
     try {
@@ -95,7 +95,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    await this.auth.logout(req.cookies?.[REFRESH_COOKIE]);
+    await this.auth.logout(this.cookies.readRefresh(req) ?? undefined);
     this.cookies.clearAll(res);
   }
 

@@ -63,6 +63,17 @@ export const envSchema = z
     JWT_REFRESH_TTL: z.string().default('30d'),
     COOKIE_DOMAIN: optionalString,
     COOKIE_SECURE: bool.default('false'),
+    /**
+     * Put before the access and refresh cookies' names, so two deployments a
+     * browser visits never share a session (`test_` on test.eduway.uz; empty,
+     * the plain names, on production). The CSRF cookie keeps its name.
+     */
+    COOKIE_NAME_PREFIX: optionalString.pipe(
+      z
+        .string()
+        .regex(/^[A-Za-z0-9_]+$/, 'COOKIE_NAME_PREFIX may hold only letters, digits and _')
+        .optional(),
+    ),
 
     ENCRYPTION_KEY: z
       .string()

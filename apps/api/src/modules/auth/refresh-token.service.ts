@@ -95,9 +95,14 @@ export class RefreshTokenService {
 
     if (record.replacedById) {
       // Already rotated. Genuine parallel requests land here microseconds
-      // later; a replay lands here much later.
-      const age = Date.now() - record.createdAt.getTime();
-      return age <= REUSE_GRACE_MS
+      // later; a replay lands here much later. "Later" is counted from the
+      // rotation, which is when the successor was made. It used to be counted
+      // from this token's own creation, and a real token is always older than
+      // the window (it is used once its 15-minute access token has expired),
+      // so two tabs renewing together revoked the whole session.
+      const successor = await this.repo.findOne({ where: { id: record.replacedById } });
+      const sinceRotation = successor ? Date.now() - successor.createdAt.getTime() : Infinity;
+      return sinceRotation <= REUSE_GRACE_MS
         ? { outcome: 'grace', record }
         : { outcome: 'reused', record };
     }
