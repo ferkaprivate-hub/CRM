@@ -13,14 +13,11 @@ import type { Language } from '@edu/contracts';
 import { authApi, type Me } from '@/api/auth';
 import { useAuth } from '@/lib/auth';
 import { qk } from '@/queries/keys';
-import { en, type Dictionary } from './en';
+import type { Dictionary } from './en';
+import { DICTIONARIES } from './dictionaries';
 
 export type { Dictionary } from './en';
 import { currentLanguage, storeLanguage } from './language';
-import { ru } from './ru';
-import { uz } from './uz';
-
-const DICTIONARIES: Record<Language, Dictionary> = { en, ru, uz };
 
 interface I18nContextValue {
   lang: Language;

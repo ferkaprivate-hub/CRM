@@ -13,6 +13,7 @@ import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { OrgLogo } from '@/components/BrandLogo';
+import { useCloseOnBack } from '@/lib/backStack';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
@@ -120,6 +121,8 @@ export function Layout({ children }: SidebarProps) {
   const [financeOpen, setFinanceOpen] = useState(location.pathname.startsWith('/finance'));
   const [profileOpen, setProfileOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  // The phone menu closes on "back" in the Telegram Mini App, before the page changes.
+  useCloseOnBack(mobileOpen, () => setMobileOpen(false));
 
   const handleNav = (page: PageKey) => {
     navigate(page);
@@ -134,7 +137,7 @@ export function Layout({ children }: SidebarProps) {
       {/* The name gives way (truncates) before the icons do: on a phone the
           menu button is the only way to navigate, so it must never be pushed
           off the edge. */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(0.75rem_+_var(--safe-top))] lg:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <OrgLogo organization={organization} className="h-9 w-9" />
           <span className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</span>
@@ -163,7 +166,7 @@ export function Layout({ children }: SidebarProps) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 transform border-r border-slate-200 bg-white transition-all duration-200 lg:translate-x-0 ${sidebarWidth} ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 transform border-r border-slate-200 bg-white pb-[var(--safe-bottom)] pt-[var(--safe-top)] transition-all duration-200 lg:translate-x-0 ${sidebarWidth} ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -178,6 +181,12 @@ export function Layout({ children }: SidebarProps) {
               </div>
             )}
           </div>
+          {/* Search, which a phone has nowhere else: the desktop top bar holds it. */}
+          {mobileOpen && can('students.view', 'teachers.view', 'groups.view') && (
+            <div className="px-3 pt-3 lg:hidden">
+              <GlobalSearch onPick={() => setMobileOpen(false)} />
+            </div>
+          )}
           {/* Nav */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
             {/* Every item is the role's to open. The director holds all of them. */}
@@ -292,7 +301,7 @@ export function Layout({ children }: SidebarProps) {
 
       {/* Main content */}
       <div className={`transition-all duration-200 ${desktopCollapsed ? 'lg:ml-16' : 'lg:ml-64'}`}>
-        <main className="min-h-screen px-6 py-6">
+        <main className="min-h-screen px-4 pb-[calc(1.5rem_+_var(--safe-bottom))] pt-5 sm:px-6 sm:pt-6">
           {children}
         </main>
       </div>

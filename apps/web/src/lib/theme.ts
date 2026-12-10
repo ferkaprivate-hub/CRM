@@ -60,6 +60,11 @@ function subscribe(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
+/** Hear the theme change outside React (the Telegram Mini App's own chrome follows it). */
+export function onThemeChange(fn: (theme: Theme) => void): () => void {
+  return subscribe(() => fn(current));
+}
+
 /** The theme on screen, re-rendering when it changes. */
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, currentTheme, currentTheme);

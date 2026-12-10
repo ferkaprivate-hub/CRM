@@ -6,11 +6,24 @@
  *   own it uses the support bot.
  * - `debtors`: posts each course centre group's debtor list into that group's
  *   own Telegram chat every morning, and answers /start with how to set it up.
+ * - `miniapp`: its menu button opens the website as a Telegram Mini App, and it
+ *   answers anything said to it privately with a button that does the same.
+ *   One bot per site (the owner's decision of 2026-12-10).
  *
  * The same token may sit in several slots; that one bot then does each job.
  */
-export const TELEGRAM_JOBS = ['support', 'leads', 'debtors'] as const;
+export const TELEGRAM_JOBS = ['support', 'leads', 'debtors', 'miniapp'] as const;
 export type TelegramJob = (typeof TELEGRAM_JOBS)[number];
+
+/** The Mini App bot's menu button, as Telegram reports it. */
+export interface TelegramMenuButtonDto {
+  /** The page the button opens, or null when it is not a Mini App button. */
+  url: string | null;
+  /** Whether that page is on this site. */
+  here: boolean;
+  /** The button's label in Telegram. */
+  text: string | null;
+}
 
 /** Where Telegram delivers a bot's messages. A bot has one such address. */
 export interface TelegramWebhookDto {
@@ -34,6 +47,8 @@ export interface TelegramBotSlotDto {
   chatId: string | null;
   /** Null for a job that receives nothing (`leads`), or when there is no bot. */
   webhook: TelegramWebhookDto | null;
+  /** `miniapp` only: what its menu button opens. Null for the other jobs, or when there is no bot. */
+  menuButton?: TelegramMenuButtonDto | null;
 }
 
 export interface TelegramBotsDto {
@@ -51,13 +66,18 @@ export interface UpdateTelegramBotDto {
 
 export interface TelegramBotSaveResultDto {
   slot: TelegramBotSlotDto;
-  /** Telegram's answer to connecting the bot to this server, when a token was saved. */
+  /**
+   * Telegram's answer to connecting the bot to this server, when a token was
+   * saved. For `miniapp` it covers the webhook and the menu button together.
+   */
   connected: { ok: boolean; description?: string } | null;
 }
 
 export interface TelegramTestResultDto {
   ok: boolean;
   description?: string;
+  /** `noMenuButton`: the Mini App bot works, but its menu button opens no page (changed in @BotFather, say). */
+  code?: 'noMenuButton';
 }
 
 /** What a group form needs to point people at the debtors bot. */

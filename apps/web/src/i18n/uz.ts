@@ -1027,6 +1027,10 @@ export const uz: Dictionary = {
           body: (time: string) =>
             `Har kuni soat ${time} da o‘quv markazlari guruhlarining qarzdorlarini har bir guruhning o‘z Telegram guruhiga yuboradi. Markazlar unga guruh oynasidagi «Botni ishga tushirish» havolasi orqali o‘tadi.`,
         },
+        miniapp: {
+          name: 'Mini App',
+          body: 'Uning menyu tugmasi EduWay’ni Telegram ichida, hozir siz ishlayotgan saytda ochadi. Foydalanuvchilar saytdagidek telefon raqami va parol bilan kiradi. Test va production uchun alohida bot bering.',
+        },
       },
       token: 'Bot tokeni',
       tokenKeep: 'Saqlangan. O‘zgartirmaslik uchun bo‘sh qoldiring.',
@@ -1037,6 +1041,10 @@ export const uz: Dictionary = {
       webhookElsewhere: (url: string) => `Xabarlarni boshqa serverda qabul qilmoqda: ${url}. Bu yerga o‘tkazish uchun tokenni shu yerda saqlang.`,
       webhookNone: 'Hali xabar qabul qilmaydi. Ulash uchun tokenni saqlang.',
       webhookError: (error: string) => `Telegram xabari: ${error}`,
+      menuHere: (url: string) => `Menyu tugmasi ${url} ni ochadi`,
+      menuElsewhere: (url: string) => `Menyu tugmasi boshqa saytni ochmoqda: ${url}. Shu saytga yo‘naltirish uchun tokenni shu yerda saqlang.`,
+      menuNone: 'Menyu tugmasi hali saytni ochmaydi. Sozlash uchun tokenni saqlang.',
+      noMenuButton: 'Bot ishlayapti, lekin menyu tugmasi hech qanday sahifani ochmaydi. Tokenni qayta saqlang.',
       save: 'Saqlash',
       saved: 'Saqlandi.',
       connected: 'Saqlandi va shu serverga ulandi.',
@@ -1051,6 +1059,14 @@ export const uz: Dictionary = {
     noThreads: 'Hozircha suhbatlar yo‘q.',
     anonymous: 'Noma’lum',
     noPhone: 'Telefon yo‘q',
+  },
+
+  /** The website inside Telegram (the Mini App). */
+  telegram: {
+    webTitle: 'EduWay’ni brauzerda oching',
+    webBody:
+      'Telegram Web’da EduWay’ga kirib bo‘lmaydi. Uni brauzerda oching yoki telefon yoki kompyuterdagi Telegram ilovasidan foydalaning.',
+    openInBrowser: 'Brauzerda ochish',
   },
 
   rooms: {

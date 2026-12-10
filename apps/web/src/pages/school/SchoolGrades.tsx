@@ -242,7 +242,7 @@ export function SchoolGrades() {
             !yearJournal ? (
               <Spinner />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -298,7 +298,7 @@ export function SchoolGrades() {
                   </div>
                 </div>
               )}
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
                 {journal.rows.length === 0 ? (
                   <EmptyState icon={<ClipboardList size={32} />} title={t.school.grades.empty} description={t.school.classes.membersEmptyBody} />
                 ) : (

@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not } from 'typeorm';
-import type { TelegramJob } from '@edu/contracts';
+import { TELEGRAM_JOBS, type TelegramJob, type TelegramTestResultDto } from '@edu/contracts';
 import { ENV } from '../../../config/config.module';
 import type { Env } from '../../../config/env';
 import { ChatMessage, ChatThread, TelegramSettings } from '../../../database/entities';
@@ -13,12 +13,15 @@ export interface TelegramConfig {
   /** The leads bot's own token; null means the live-chat bot does it. */
   leadsBotToken: string | null;
   debtorsBotToken: string | null;
+  /** The bot whose menu button opens this site as a Mini App. */
+  miniappBotToken: string | null;
   groupChatId: string | null;
   leadsChatId: string | null;
   webhookSecret: string | null;
   supportBotUsername: string | null;
   leadsBotUsername: string | null;
   debtorsBotUsername: string | null;
+  miniappBotUsername: string | null;
 }
 
 /** Telegram's answer, or why there is none. */
@@ -34,8 +37,18 @@ export interface TelegramResult<T = unknown> {
   answered: boolean;
 }
 
+/** A button under a message: a press sent back to the bot, or (private chats only) a Mini App to open. */
+export type InlineButton = { text: string; callback_data: string } | { text: string; web_app: { url: string } };
+
 export interface InlineKeyboard {
-  inline_keyboard: { text: string; callback_data: string }[][];
+  inline_keyboard: InlineButton[][];
+}
+
+/** A bot's menu button, as `getChatMenuButton` describes it. */
+export interface MenuButton {
+  type: 'commands' | 'web_app' | 'default';
+  text?: string;
+  web_app?: { url: string };
 }
 
 /** The path every bot's updates arrive on; the bot's own id follows it. */
@@ -70,7 +83,7 @@ export class TelegramService {
     const row = await this.ds
       .getRepository(TelegramSettings)
       .createQueryBuilder('t')
-      .addSelect(['t.botToken', 't.leadsBotToken', 't.debtorsBotToken', 't.webhookSecret'])
+      .addSelect(['t.botToken', 't.leadsBotToken', 't.debtorsBotToken', 't.miniappBotToken', 't.webhookSecret'])
       .orderBy('t.createdAt', 'ASC')
       .getOne();
 
@@ -78,12 +91,14 @@ export class TelegramService {
       botToken: row?.botToken ?? this.env.TELEGRAM_BOT_TOKEN ?? null,
       leadsBotToken: row?.leadsBotToken ?? null,
       debtorsBotToken: row?.debtorsBotToken ?? null,
+      miniappBotToken: row?.miniappBotToken ?? null,
       groupChatId: row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID ?? null,
       leadsChatId: row?.leadsChatId ?? this.env.TELEGRAM_LEADS_CHAT_ID ?? null,
       webhookSecret: row?.webhookSecret ?? this.env.TELEGRAM_WEBHOOK_SECRET ?? null,
       supportBotUsername: row?.supportBotUsername ?? null,
       leadsBotUsername: row?.leadsBotUsername ?? null,
       debtorsBotUsername: row?.debtorsBotUsername ?? null,
+      miniappBotUsername: row?.miniappBotUsername ?? null,
     };
   }
 
@@ -91,6 +106,7 @@ export class TelegramService {
   tokenFor(config: TelegramConfig, job: TelegramJob): string | null {
     if (job === 'support') return config.botToken;
     if (job === 'leads') return config.leadsBotToken ?? config.botToken;
+    if (job === 'miniapp') return config.miniappBotToken;
     return config.debtorsBotToken;
   }
 
@@ -102,7 +118,7 @@ export class TelegramService {
   /** Which jobs the bot with this id does. One bot may do several. */
   jobsOf(botId: string | null, config: TelegramConfig): TelegramJob[] {
     if (!botId) return [];
-    return (['support', 'leads', 'debtors'] as const).filter((job) => {
+    return TELEGRAM_JOBS.filter((job) => {
       const token = this.tokenFor(config, job);
       return token !== null && TelegramService.botIdOf(token) === botId;
     });
@@ -180,6 +196,11 @@ export class TelegramService {
     return this.call(token, 'getWebhookInfo');
   }
 
+  /** The bot's default menu button: what every private chat with it shows beside the message box. */
+  menuButton(token: string): Promise<TelegramResult<MenuButton>> {
+    return this.call(token, 'getChatMenuButton');
+  }
+
   /**
    * Point a bot's updates at this server. The address carries the bot's id,
    * so one webhook handler can tell the bots apart and a bot doing several
@@ -246,13 +267,22 @@ export class TelegramService {
    * the bot is in it; the debtors bot has no group of its own, so Telegram is
    * asked who the bot is.
    */
-  async testSend(job: TelegramJob): Promise<{ ok: boolean; description?: string }> {
+  async testSend(job: TelegramJob): Promise<TelegramTestResultDto> {
     const config = await this.config();
     const token = this.tokenFor(config, job);
     if (!token) return { ok: false, description: 'No bot token is set.' };
     if (job === 'debtors') {
       const me = await this.getMe(token);
       return { ok: me.ok, description: me.ok ? `@${me.result?.username ?? ''}` : me.description };
+    }
+    if (job === 'miniapp') {
+      // The bot exists, and its menu button really opens a page.
+      const me = await this.getMe(token);
+      if (!me.ok) return { ok: false, description: me.description };
+      const button = await this.menuButton(token);
+      const url = button.ok && button.result?.type === 'web_app' ? (button.result.web_app?.url ?? null) : null;
+      if (!url) return button.ok ? { ok: false, code: 'noMenuButton' } : { ok: false, description: button.description };
+      return { ok: true, description: `@${me.result?.username ?? ''} → ${url}` };
     }
     const chatId = job === 'support' ? config.groupChatId : config.leadsChatId;
     if (!chatId) return { ok: false, description: 'No chat ID is set for this group.' };

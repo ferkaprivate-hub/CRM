@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Download, FileSignature, FileText, Pencil, Search, Trash2, Upload } from 'lucide-react';
 import { CONTRACT_PLACEHOLDERS, type ContractTemplateDto } from '@edu/contracts';
 import { contractsApi } from '@/api/resources';
-import { ApiError, saveFile } from '@/api/http';
+import { ApiError } from '@/api/http';
 import { Button, EmptyState, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
@@ -56,7 +56,7 @@ export function Contracts() {
 
   const downloadSample = async () => {
     try {
-      saveFile(await contractsApi.sample(), 'contract-template.docx');
+      await contractsApi.sample();
     } catch (err) {
       fail(err);
     }
@@ -64,7 +64,7 @@ export function Contracts() {
 
   const downloadTemplate = async (tpl: ContractTemplateDto) => {
     try {
-      saveFile(await contractsApi.templateFile(tpl.id), tpl.fileName);
+      await contractsApi.templateFile(tpl.id, tpl.fileName);
     } catch (err) {
       fail(err);
     }

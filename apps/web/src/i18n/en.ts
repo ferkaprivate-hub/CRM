@@ -1040,6 +1040,10 @@ export const en = {
           body: (time: string) =>
             `Every day at ${time} it posts each course centre group’s debtors into that group’s own Telegram chat. Centres reach it through the “Start the bot” link on the group form.`,
         },
+        miniapp: {
+          name: 'Mini App',
+          body: 'Its menu button opens EduWay inside Telegram, on the site you are using now. People sign in with their phone and password, as on the website. Give test and production a bot each.',
+        },
       },
       token: 'Bot token',
       tokenKeep: 'Saved. Leave empty to keep it.',
@@ -1050,6 +1054,10 @@ export const en = {
       webhookElsewhere: (url: string) => `Receives messages on another server: ${url}. Save the token here to move it.`,
       webhookNone: 'Not receiving messages yet. Save the token to connect it.',
       webhookError: (error: string) => `Telegram reports: ${error}`,
+      menuHere: (url: string) => `The menu button opens ${url}`,
+      menuElsewhere: (url: string) => `The menu button opens another site: ${url}. Save the token here to point it at this site.`,
+      menuNone: 'The menu button does not open the site yet. Save the token to set it.',
+      noMenuButton: 'The bot works, but its menu button opens no page. Save the token again.',
       save: 'Save',
       saved: 'Saved.',
       connected: 'Saved and connected to this server.',
@@ -1067,6 +1075,14 @@ export const en = {
   },
 
   /** Private schools only. Course centers never see any of this. */
+  /** The website inside Telegram (the Mini App). */
+  telegram: {
+    webTitle: 'Open EduWay in your browser',
+    webBody:
+      'You can’t sign in to EduWay in Telegram Web. Open it in the browser, or use the Telegram app on your phone or computer.',
+    openInBrowser: 'Open in browser',
+  },
+
   rooms: {
     needOffice: 'Create a branch first, under Settings → Branches. Every room belongs to one.',
     add: 'Add room',

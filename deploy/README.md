@@ -194,6 +194,25 @@ Domenlar repoda saqlanmaydi — ular markaziy Caddyfile'ning bir qismi. DNS
 A-yozuvini serverga qarating, markaziy Caddyfile'dagi blokni tahrirlang,
 `caddy reload`. CI o'zgarishi shart emas.
 
+## Telegram Mini App (har muhitga o'z boti)
+
+Sayt Telegram ichida bot menyusidagi "EduWay" tugmasi orqali ochiladi. Serverda
+hech narsa sozlanmaydi: `.env`, compose va Caddy o'zgarmaydi. Har bir muhit
+(test va prod) uchun **alohida bot** kerak:
+
+1. @BotFather → `/newbot` → bot nomi va `username` (masalan `EduWayTestBot`).
+   BotFather bergan tokenni nusxalang.
+2. Shu muhitning saytiga (test.eduway.uz yoki eduway.uz) egasi (owner) sifatida
+   kiring → Admin panel → *Telegram botlar* → **Mini App** → tokenni qo'ying →
+   *Saqlash*. Server `getMe` bilan tekshiradi, webhook'ni shu saytga ulaydi va
+   bot menyusi tugmasini `https://<sayt>/login` ga qaratadi.
+3. Kartada "Menyu tugmasi https://<sayt>/login ni ochadi" yozuvi chiqadi.
+   *Sinab ko'rish* tugmasi botni va tugmani tekshiradi.
+
+Bitta botni ikkala muhitga qo'ymang: oxirgi saqlangan sayt tugmani va webhook'ni
+o'ziga oladi. Telegram Web (web.telegram.org) qo'llab-quvvatlanmaydi — u yerda
+"Brauzerda ochish" eslatmasi chiqadi.
+
 ## Yangi serverga ko'chish
 
 1. Yangi serverda Docker, `caddy_net` va markaziy Caddy'ni tayyorlang.

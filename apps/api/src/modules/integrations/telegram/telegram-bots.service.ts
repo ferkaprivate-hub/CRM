@@ -1,17 +1,18 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { isLanguage } from '@edu/contracts';
+import { isLanguage, TELEGRAM_JOBS, type Language } from '@edu/contracts';
 import type {
   TelegramBotSaveResultDto,
   TelegramBotSlotDto,
   TelegramBotsDto,
   TelegramJob,
+  TelegramMenuButtonDto,
   TelegramWebhookDto,
 } from '@edu/contracts';
 import { msg, translate } from '../../../common/i18n';
 import { TenantContext } from '../../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../../common/tenant/tenant.repository';
 import { Settings, type TelegramSettings } from '../../../database/entities';
-import { type InlineKeyboard, type TelegramConfig, TelegramService, WEBHOOK_PATH } from './telegram.service';
+import { type InlineKeyboard, type TelegramConfig, type TelegramResult, TelegramService, WEBHOOK_PATH } from './telegram.service';
 
 /**
  * When the debtors bot posts each group's list, in the organization's time
@@ -29,23 +30,47 @@ export type DirectorControls = (token: string, update: TelegramUpdate) => Promis
  */
 export const DEFAULT_DEBTORS_BOT = 'eduwayerpbot';
 
-const TOKEN_FIELD = { support: 'botToken', leads: 'leadsBotToken', debtors: 'debtorsBotToken' } as const;
+/**
+ * Where the Mini App opens: sign-in, which sends someone already signed in
+ * on to their first page. The site's root is the public front page, which
+ * would put an advert and an extra tap between staff and their work.
+ */
+export const MINI_APP_PATH = '/login';
+
+/** The menu button's label in Telegram (the owner's choice). */
+const MENU_BUTTON_TEXT = 'EduWay';
+
+const TOKEN_FIELD = {
+  support: 'botToken',
+  leads: 'leadsBotToken',
+  debtors: 'debtorsBotToken',
+  miniapp: 'miniappBotToken',
+} as const;
 const NAME_FIELD = {
   support: 'supportBotUsername',
   leads: 'leadsBotUsername',
   debtors: 'debtorsBotUsername',
+  miniapp: 'miniappBotUsername',
 } as const;
 const CHAT_PATTERN = /^-?\d{5,20}$/;
 
+const LANGUAGE_NAMES: Record<Language, string> = { uz: 'O‘zbekcha', ru: 'Русский', en: 'English' };
+
 const LANGUAGE_PICKER: InlineKeyboard = {
   inline_keyboard: [
-    [
-      { text: 'O‘zbekcha', callback_data: 'lang:uz' },
-      { text: 'Русский', callback_data: 'lang:ru' },
-      { text: 'English', callback_data: 'lang:en' },
-    ],
+    (['uz', 'ru', 'en'] as const).map((language) => ({ text: LANGUAGE_NAMES[language], callback_data: `lang:${language}` })),
   ],
 };
+
+/** Two of Telegram's answers as one: ok only if both are, with the reasons of those that failed. */
+function merge(
+  first: TelegramBotSaveResultDto['connected'],
+  second: TelegramResult,
+): NonNullable<TelegramBotSaveResultDto['connected']> {
+  const answers = first ? [first, second] : [second];
+  const reasons = answers.filter((a) => !a.ok && a.description).map((a) => a.description);
+  return { ok: answers.every((a) => a.ok), description: reasons.join(' · ') || undefined };
+}
 
 /** Who sent something, as Telegram describes them. */
 export interface TelegramSender {
@@ -53,6 +78,8 @@ export interface TelegramSender {
   username?: string;
   first_name?: string;
   last_name?: string;
+  /** The language their Telegram app is in, e.g. `ru`. */
+  language_code?: string;
 }
 
 /** The parts of a Telegram update this handles. */
@@ -113,7 +140,7 @@ export class TelegramBotsService {
 
   async slots(baseUrl: string): Promise<TelegramBotsDto> {
     const config = await this.telegram.config();
-    const slots = await Promise.all((['support', 'leads', 'debtors'] as const).map((job) => this.slot(job, config, baseUrl)));
+    const slots = await Promise.all(TELEGRAM_JOBS.map((job) => this.slot(job, config, baseUrl)));
     return { slots, debtorsTime: DEBTORS_TIME };
   }
 
@@ -128,7 +155,16 @@ export class TelegramBotsService {
       username: username ?? (token ? await this.lookUpName(job, token, borrowed) : null),
       chatId: job === 'support' ? config.groupChatId : job === 'leads' ? config.leadsChatId : null,
       webhook: token && job !== 'leads' ? await this.webhook(token, baseUrl) : null,
+      menuButton: token && job === 'miniapp' ? await this.menuButtonOf(token, baseUrl) : null,
     };
+  }
+
+  /** What the Mini App bot's menu button opens, as Telegram has it: the truth, not what was saved. */
+  private async menuButtonOf(token: string, baseUrl: string): Promise<TelegramMenuButtonDto> {
+    const button = await this.telegram.menuButton(token);
+    const webApp = button.ok && button.result?.type === 'web_app' ? button.result : null;
+    const url = webApp?.web_app?.url ?? null;
+    return { url, here: url !== null && url.startsWith(`${baseUrl}/`), text: webApp?.text ?? null };
   }
 
   /** A bot saved before names were kept: ask once, and keep the answer. */
@@ -153,7 +189,8 @@ export class TelegramBotsService {
     const patch: Partial<TelegramSettings> = {};
     let connected: TelegramBotSaveResultDto['connected'] = null;
 
-    if (job !== 'debtors' && dto.chatId !== undefined) {
+    // Only live chat and leads post to a group of their own.
+    if ((job === 'support' || job === 'leads') && dto.chatId !== undefined) {
       const chatId = dto.chatId?.trim() || null;
       if (chatId && !CHAT_PATTERN.test(chatId)) throw new BadRequestException(msg('validation.chatId'));
       patch[job === 'support' ? 'groupChatId' : 'leadsChatId'] = chatId;
@@ -167,17 +204,106 @@ export class TelegramBotsService {
       }
       patch[TOKEN_FIELD[job]] = token;
       patch[NAME_FIELD[job]] = me.result.username ?? null;
-      // Leads only posts; the other two answer people, so Telegram must know
+      // Leads only posts; the others answer people, so Telegram must know
       // where to send what is said to them.
       if (job !== 'leads') {
         const r = await this.telegram.connect(token, baseUrl);
         connected = { ok: r.ok, description: r.description };
       }
+      if (job === 'miniapp') connected = merge(connected, await this.setUpMiniApp(token, baseUrl));
     }
 
     if (Object.keys(patch).length) await this.telegram.saveConfig(patch);
     const config = await this.telegram.config();
     return { slot: await this.slot(job, config, baseUrl), connected };
+  }
+
+  /**
+   * Make a bot open this site: its menu button (the one beside the message
+   * box in every private chat) opens the Mini App on the host the owner is
+   * using, labelled "EduWay". Its /start command and descriptions follow, in
+   * three languages; they are a courtesy, so only the button is reported.
+   */
+  private async setUpMiniApp(token: string, baseUrl: string): Promise<TelegramResult> {
+    const button = await this.telegram.call(token, 'setChatMenuButton', {
+      menu_button: { type: 'web_app', text: MENU_BUTTON_TEXT, web_app: { url: `${baseUrl}${MINI_APP_PATH}` } },
+    });
+    // Uzbek for everyone whose Telegram is in another language, as on the site.
+    const languages: { code?: string; language: Language }[] = [
+      { language: 'uz' },
+      { code: 'ru', language: 'ru' },
+      { code: 'en', language: 'en' },
+    ];
+    await Promise.all(
+      languages.flatMap(({ code, language }) => {
+        const scope = code ? { language_code: code } : {};
+        return [
+          this.telegram.call(token, 'setMyCommands', {
+            commands: [{ command: 'start', description: translate(language, 'miniAppBot.command') }],
+            ...scope,
+          }),
+          this.telegram.call(token, 'setMyDescription', { description: translate(language, 'miniAppBot.description'), ...scope }),
+          this.telegram.call(token, 'setMyShortDescription', {
+            short_description: translate(language, 'miniAppBot.shortDescription'),
+            ...scope,
+          }),
+        ];
+      }),
+    );
+    return button;
+  }
+
+  /**
+   * What the Mini App bot says, if the update is for it: anything said to it
+   * privately gets a short greeting with an "Open EduWay" button, in the
+   * language the person's Telegram is in (Uzbek for any other), with buttons
+   * to read it in the other two. In groups it says nothing. True when handled.
+   */
+  async handleMiniAppUpdate(token: string, update: TelegramUpdate, baseUrl: string): Promise<boolean> {
+    const query = update.callback_query;
+    if (query) {
+      const language = query.data?.startsWith('m:lang:') ? query.data.slice(7) : null;
+      if (!language || !isLanguage(language)) return false;
+      await this.telegram.call(token, 'answerCallbackQuery', { callback_query_id: query.id });
+      const chatId = query.message?.chat?.id;
+      const messageId = query.message?.message_id;
+      if (chatId === undefined) return true;
+      const greeting = await this.miniAppGreeting(token, language, baseUrl);
+      const edited = messageId
+        ? await this.telegram.call(token, 'editMessageText', { chat_id: chatId, message_id: messageId, text: greeting.text, reply_markup: greeting.keyboard })
+        : null;
+      if (!edited?.ok && !/not modified/i.test(edited?.description ?? '')) {
+        await this.telegram.send(token, chatId, greeting.text, { keyboard: greeting.keyboard });
+      }
+      return true;
+    }
+
+    const message = update.message;
+    if (!message?.chat || message.chat.type !== 'private') return false;
+    const code = message.from?.language_code?.slice(0, 2).toLowerCase();
+    const greeting = await this.miniAppGreeting(token, isLanguage(code) ? code : 'uz', baseUrl);
+    await this.telegram.send(token, message.chat.id, greeting.text, { keyboard: greeting.keyboard });
+    return true;
+  }
+
+  /**
+   * The greeting and its buttons. The "Open EduWay" button opens what the menu
+   * button opens, so the two cannot disagree; this server's own page when the
+   * menu button opens none.
+   */
+  private async miniAppGreeting(token: string, language: Language, baseUrl: string): Promise<{ text: string; keyboard: InlineKeyboard }> {
+    const button = await this.telegram.menuButton(token);
+    const url = (button.ok && button.result?.type === 'web_app' ? button.result.web_app?.url : null) ?? `${baseUrl}${MINI_APP_PATH}`;
+    const others = (['uz', 'ru', 'en'] as const).filter((other) => other !== language);
+    return {
+      text: translate(language, 'miniAppBot.greeting'),
+      keyboard: {
+        inline_keyboard: [
+          [{ text: translate(language, 'miniAppBot.open'), web_app: { url } }],
+          others.map((other) => ({ text: LANGUAGE_NAMES[other], callback_data: `m:lang:${other}` })),
+        ],
+      },
+    };
   }
 
   /**

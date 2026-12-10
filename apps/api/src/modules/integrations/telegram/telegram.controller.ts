@@ -57,8 +57,9 @@ export class TelegramController {
   legacyWebhook(
     @Headers('x-telegram-bot-api-secret-token') secret: string | undefined,
     @Body() update: TelegramUpdate,
+    @Req() req: Request,
   ): Promise<{ ok: boolean }> {
-    return this.receive(null, secret, update);
+    return this.receive(null, secret, update, baseUrlOf(req));
   }
 
   @Public()
@@ -68,11 +69,23 @@ export class TelegramController {
     @Param('botId') botId: string,
     @Headers('x-telegram-bot-api-secret-token') secret: string | undefined,
     @Body() update: TelegramUpdate,
+    @Req() req: Request,
   ): Promise<{ ok: boolean }> {
-    return this.receive(botId, secret, update);
+    return this.receive(botId, secret, update, baseUrlOf(req));
   }
 
-  private async receive(botId: string | null, secret: string | undefined, update: TelegramUpdate): Promise<{ ok: boolean }> {
+  /**
+   * One update, offered to each job its bot does: the debtors bot first (its
+   * director's controls and setup steps), then the Mini App bot's greeting,
+   * then live chat. A bot given both the debtors and the Mini App job answers
+   * private messages as the debtors bot; its menu button still opens the site.
+   */
+  private async receive(
+    botId: string | null,
+    secret: string | undefined,
+    update: TelegramUpdate,
+    baseUrl: string,
+  ): Promise<{ ok: boolean }> {
     const config = await this.telegram.config();
     if (!this.telegram.verifySecret(secret, config.webhookSecret)) return { ok: true };
 
@@ -81,6 +94,9 @@ export class TelegramController {
 
     if (jobs.includes('debtors') && config.debtorsBotToken) {
       if (await this.bots.handleDebtorsUpdate(config.debtorsBotToken, update)) return { ok: true };
+    }
+    if (jobs.includes('miniapp') && config.miniappBotToken) {
+      if (await this.bots.handleMiniAppUpdate(config.miniappBotToken, update, baseUrl)) return { ok: true };
     }
     if (botId !== null && !jobs.includes('support')) return { ok: true };
 

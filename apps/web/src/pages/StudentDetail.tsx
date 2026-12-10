@@ -415,7 +415,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           {enrollments.length === 0 ? (
             <EmptyState icon={<BookOpen size={32} />} title={t.studentDetail.noGroupsTitle} description={t.studentDetail.noGroupsBody} />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -467,7 +467,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
           {payments.length === 0 ? (
             <EmptyState icon={<Wallet size={32} />} title={t.studentDetail.noPaymentsTitle} description={t.studentDetail.noPaymentsBody} />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">

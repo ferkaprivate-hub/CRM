@@ -9,6 +9,7 @@ import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-
 import { isLanguage, type StudentContractDto } from '@edu/contracts';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { Permission } from '../../common/decorators/access.decorator';
+import { DownloadLink } from '../../common/decorators/download-link.decorator';
 import { msg } from '../../common/i18n';
 import { ContractsService } from './contracts.service';
 import { sampleTemplate } from './docx';
@@ -75,6 +76,9 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 /**
  * Contract templates (the Contracts menu) and contracts on a student.
  *
+ * The three file routes also take a download link (`@DownloadLink()`), which
+ * is how the Telegram Mini App saves a file.
+ *
  * Templates: reading them is also open to whoever makes contracts, because
  * the student's "add contract" dialog lists them. A finished contract can be
  * downloaded by anyone who can see the student.
@@ -94,8 +98,10 @@ export class ContractsController {
   /** The sample Word file showing how placeholders are written. Before `:id`. */
   @Get('contract-templates/sample')
   @Permission('contracts.view')
-  sample(@Headers('accept-language') acceptLanguage: string | undefined, @Res() res: Response) {
-    const lang = (acceptLanguage ?? '').slice(0, 2).toLowerCase();
+  @DownloadLink()
+  sample(@Headers('accept-language') acceptLanguage: string | undefined, @Query('lang') asked: string | undefined, @Res() res: Response) {
+    // `?lang=` first: a download link is fetched by Telegram or a browser, not by the page.
+    const lang = (typeof asked === 'string' && asked ? asked : (acceptLanguage ?? '')).slice(0, 2).toLowerCase();
     const language = isLanguage(lang) ? lang : 'uz';
     const name = { uz: 'Shartnoma namunasi.docx', ru: 'Образец договора.docx', en: 'Contract template.docx' }[language];
     sendFile(res, { buffer: sampleTemplate(language), fileName: name, contentType: DOCX });
@@ -132,6 +138,7 @@ export class ContractsController {
 
   @Get('contract-templates/:id/file')
   @Permission('contracts.view')
+  @DownloadLink()
   async file(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     const f = await this.contracts.templateFile(id);
     sendFile(res, { ...f, contentType: DOCX });
@@ -170,6 +177,7 @@ export class ContractsController {
 
   @Get('student-contracts/:id/download')
   @Permission('students.view')
+  @DownloadLink()
   async download(@Param('id', ParseUUIDPipe) id: string, @Query() query: DownloadQueryDto, @Res() res: Response) {
     sendFile(res, await this.contracts.contractFile(id, query.format ?? 'pdf'));
   }

@@ -150,6 +150,18 @@ browser can send production's beside test's; `CsrfGuard` therefore accepts the h
 it matches **any** `csrf_token` in the raw `Cookie` header, which keeps the check's
 meaning (a cross-site page can read none of them).
 
+**A download link is a session for one file, for five minutes** (2026-12-10, for the
+Telegram Mini App, whose webview cannot save a file: Telegram or the phone's browser
+fetches it, with none of the webview's cookies). `POST /download-links { path }`
+(`@AnyUser()`) signs the account (`sub`, `actor`, `orgId`, `ver`) and the one API path
+with a key derived from `JWT_ACCESS_SECRET` (`DownloadLinkService`), so a link is never
+an access token nor the reverse. `JwtAuthGuard` accepts it as `?dl=` only on GET routes
+marked `@DownloadLink()` (the contract files today), only for the address it names, and
+in place of the cookie; then it loads the account exactly as for a cookie, so the route's
+permission, the tenant and RLS apply, and `tokenVersion` (signing out everywhere) kills
+it. A link for any other route is ignored, so it can open nothing the account could not
+download itself.
+
 ## Money
 
 `@edu/finance` is pure: no clock, no I/O, no locale. "Now" arrives as `currentMonthKey`
@@ -395,6 +407,35 @@ public page — the `MARKETING_ROUTES`, `/login`, `/register`, `/apply`. Never o
 never inside the app, so Google does not see customers using their own data (the
 owner's decision). It is loaded from code, not pasted into `index.html`, so the page
 list cannot drift from `MARKETING_ROUTES`.
+
+**The website runs as a Telegram Mini App** (the owner's decisions of 2026-12-10; the
+bot is under **Telegram bots**). `lib/telegram.ts` decides once, before the first render
+(`startTelegram` in `main.tsx`): a visit is Telegram's only when the address it opened
+carries Telegram's launch parameters (`#tgWebAppVersion=…`), remembered for the tab in
+sessionStorage because the first navigation drops the `#…`. Only then is
+`telegram.org/js/telegram-web-app.js` fetched — an ordinary visitor pays nothing — and
+the first render waits for it at most four seconds. Inside Telegram the app calls
+`ready()` and `expand()`, turns off vertical swipes (a list scrolled to its top must not
+pull the app shut), paints Telegram's bar and background in the app's own light or dark
+colours (`CHROME`; Telegram's own theme is not followed), opens links to other sites with
+`openLink` and t.me links with `openTelegramLink`, and puts `tg` on `<html>`, where
+`--safe-top`/`--safe-bottom` become the `--tg-*` safe areas Telegram's script writes
+(0 everywhere else, so the layout always adds them). **Telegram's Back button**
+(`TelegramBridge`, at the router's root) shows while "back" has somewhere to go: an open
+dialog, the phone menu or a confirmation card first (`useCloseOnBack` in
+`lib/backStack.ts`, newest first), then the visit's earlier pages (`history.state.idx`).
+**Telegram Web (web.telegram.org) is not supported** (Boss's assumption): it frames the
+app on its own site, where our `SameSite=Lax` cookies are not sent, so in a frame the app
+does not start and `TelegramWebNote` offers "Open in browser". nginx lets only our own
+pages and `https://web.telegram.org` frame the site (`frame-ancestors`, which also ends
+framing by anyone else); the Telegram apps open it unframed. The Google Ads tag never
+loads in the Mini App.
+
+**Files save through `downloadFile` (`lib/download.ts`), never `saveFile` directly.** A
+webview has no save dialog, so in the Mini App the page asks `POST /download-links` for
+a link to that one file and hands it to Telegram's `downloadFile` (8.0+) or the phone's
+browser (`openLink`); in a browser it fetches the file as before. See **Identity** for
+what the link is. A new file route gets `@DownloadLink()`.
 
 **App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
 download the whole app. A tab left open across a deploy asks for chunk files the new
@@ -957,7 +998,7 @@ the advert and campaign, or "Website sign-up form", plus the site it arrived on
 *Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform routes,
 so no role can be given it). The jobs (`TELEGRAM_JOBS`): **support** (live chat to
 a group, answered by reply), **leads** (new leads to a group; with no token of its
-own it uses the support bot) and **debtors**. Tokens are write-only and AES-256-GCM
+own it uses the support bot), **debtors** and **miniapp** (below). Tokens are write-only and AES-256-GCM
 encrypted in `telegram_settings`; saving one asks Telegram's `getMe` first, so a
 typo is refused with Telegram's reason, and keeps the bot's @name. The same token
 may sit in several slots and that one bot then does each job.
@@ -1011,6 +1052,26 @@ owed sums from the timeline engine, plus "so far": what Debtors' Jami shows. The
 registers these controls with `TelegramBotsService.useDirectorControls`, which sees a
 private message or a `d:` button first; everyone else still gets the language buttons.
 
+**The Mini App bot opens the website inside Telegram** (the owner's decisions of
+2026-12-10). **Test and production each have a bot of their own**, which the owner makes
+in @BotFather and pastes on that site's dashboard; agents never handle the tokens.
+Saving the token asks `getMe`, registers the webhook as the other slots do, and sets the
+bot's menu button (`setChatMenuButton`, `web_app`, labelled "EduWay") to
+`https://<the host the owner is using>/login` (`MINI_APP_PATH`): sign-in, which sends
+someone already signed in on to their first page — the root is the public front page,
+an advert and an extra tap away from work. It also sets `/start` and the bot's
+descriptions in Uzbek (the default), Russian and English, best effort. The slot shows
+the menu button as Telegram reports it (`getChatMenuButton`), "this site" or another,
+like the webhook line. Anything said to the bot privately gets a short greeting with an
+"Open EduWay" `web_app` button (the menu button's own address) in the language the
+person's Telegram is in, Uzbek for any other, and buttons (`m:lang:`) to read it in the
+other two; in groups it says nothing. The webhook offers an update to the debtors job
+first, then the Mini App, then live chat, so one bot given both the debtors and the Mini
+App job answers private messages as the debtors bot (its menu button still opens the
+site). **Sign-in is phone and password, as on the website** (the owner's decision): no
+Telegram-account linking, and `initData` is never used to sign anyone in. The Mini App
+is the website, with the same accounts and permissions.
+
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.
@@ -1034,6 +1095,12 @@ edit `.env` on the server and press the manual `rollout` job, which re-creates t
 containers without shipping code. The deploy job refuses to start a stack whose
 `.env` lacks `JWT_ACCESS_SECRET` or `ENCRYPTION_KEY`, because those arrive via
 `env_file` where compose's own `:?` guards cannot see them.
+
+**The web image's nginx sets `Content-Security-Policy: frame-ancestors 'self'
+https://web.telegram.org`** on every page (and `X-Content-Type-Options: nosniff`): no
+other site may frame EduWay, and Telegram Web may, so its "Open in browser" note can show
+(see **Frontend**). It is the only CSP: scripts are not restricted, because the Google Ads
+tag and Telegram's script load from their own hosts. `deploy/smoke-test.sh` checks it.
 
 Migrations run as their own stage before deploy, from compiled output inside the API
 image (`npm run migration:run:prod`); the ts-node `migration:run` works only in

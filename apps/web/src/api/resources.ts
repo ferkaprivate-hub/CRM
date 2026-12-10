@@ -47,6 +47,8 @@ import type {
   TelegramTestResultDto,
   UpdateTelegramBotDto,
 } from '@edu/contracts';
+import { currentLanguage } from '@/i18n/language';
+import { downloadFile } from '@/lib/download';
 import { announce, http, qs } from './http';
 
 /**
@@ -189,13 +191,15 @@ export const contractsApi = {
     return http.upload<ContractTemplateDto>(`/contract-templates/${id}/file`, form);
   }),
   removeTemplate: announce('deleted', (id: string) => http.delete<void>(`/contract-templates/${id}`)),
-  templateFile: (id: string) => http.download(`/contract-templates/${id}/file`),
-  sample: () => http.download('/contract-templates/sample'),
+  /** Saves the file on this device (see `downloadFile`, which also serves the Telegram Mini App). */
+  templateFile: (id: string, fileName: string) => downloadFile(`/contract-templates/${id}/file`, fileName),
+  sample: () => downloadFile(`/contract-templates/sample?lang=${currentLanguage()}`, 'contract-template.docx'),
 
   forStudent: (studentId: string) => http.get<StudentContractDto[]>(`/students/${studentId}/contracts`),
   make: announce('added', (studentId: string, templateId: string) =>
     http.post<StudentContractDto>(`/students/${studentId}/contracts`, { templateId })),
-  download: (id: string, format: 'pdf' | 'docx') => http.download(`/student-contracts/${id}/download?format=${format}`),
+  download: (id: string, format: 'pdf' | 'docx', fileName: string) =>
+    downloadFile(`/student-contracts/${id}/download?format=${format}`, fileName),
   remove: announce('deleted', (id: string) => http.delete<void>(`/student-contracts/${id}`)),
 };
 

@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n';
 import { MarketingPage } from '@/pages/MarketingPage';
 import { MARKETING_ROUTES } from '@/seo/site';
 import { lazyPage } from '@/router/lazyPage';
+import { TelegramBridge } from '@/components/TelegramBridge';
 
 // Every screen but the public pages is fetched the first time it is opened
 // (lazyPage), so the front page does not download the whole app first.
@@ -159,11 +160,15 @@ function NoOrganization() {
 
 export const router = createBrowserRouter([
   {
-    // What shows while a screen's code is fetched for the first time.
+    // What shows while a screen's code is fetched for the first time. The
+    // bridge is Telegram's Back button, in the Telegram Mini App only.
     element: (
-      <Suspense fallback={<FullPageSpinner />}>
-        <Outlet />
-      </Suspense>
+      <>
+        <TelegramBridge />
+        <Suspense fallback={<FullPageSpinner />}>
+          <Outlet />
+        </Suspense>
+      </>
     ),
     children: [
       {

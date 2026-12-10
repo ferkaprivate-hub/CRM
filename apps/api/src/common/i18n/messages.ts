@@ -136,6 +136,16 @@ export const MESSAGES = {
     uz: 'Telegram guruh chat ID raqam bo‘ladi, masalan: -1001234567890.',
     ru: 'ID чата группы Telegram — это число, например -1001234567890.',
   },
+  'downloadLink.badPath': {
+    en: 'This file cannot be downloaded by a link.',
+    uz: 'Bu faylni havola orqali yuklab bo‘lmaydi.',
+    ru: 'Этот файл нельзя скачать по ссылке.',
+  },
+  'downloadLink.expired': {
+    en: 'This download link has expired. Download the file again in EduWay.',
+    uz: 'Bu yuklab olish havolasining muddati o‘tgan. Faylni EduWay’da qaytadan yuklab oling.',
+    ru: 'Срок действия этой ссылки истёк. Скачайте файл в EduWay ещё раз.',
+  },
   'validation.phone': {
     en: 'Enter a valid Uzbek phone number, e.g. +998 90 123 45 67.',
     uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',
@@ -1122,6 +1132,30 @@ export const MESSAGES = {
       '2. В EduWay откройте окно редактирования группы и введите ID этого чата в поле «ID группы Telegram».\n\n' +
       'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.\n\n' +
       'Вы директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram»: здесь вы сможете выбрать время отправки, отправлять список когда угодно и смотреть статистику оплат.',
+  },
+  // The Mini App bot. Short descriptions are capped by Telegram at 120 characters.
+  'miniAppBot.greeting': {
+    en:
+      'Hello! This is EduWay, the ERP for education centres and private schools.\n\n' +
+      'Press “Open EduWay” below — or the EduWay button beside the message box — and sign in with your phone number and password, as on the website.',
+    uz:
+      'Assalomu alaykum! Bu EduWay — o‘quv markazlari va xususiy maktablar uchun ERP.\n\n' +
+      'Pastdagi «EduWay’ni ochish» tugmasini — yoki xabar maydoni yonidagi EduWay tugmasini — bosing va saytdagidek telefon raqamingiz va parolingiz bilan kiring.',
+    ru:
+      'Здравствуйте! Это EduWay — ERP для учебных центров и частных школ.\n\n' +
+      'Нажмите «Открыть EduWay» ниже — или кнопку EduWay рядом с полем сообщения — и войдите по номеру телефона и паролю, как на сайте.',
+  },
+  'miniAppBot.open': { en: 'Open EduWay', uz: 'EduWay’ni ochish', ru: 'Открыть EduWay' },
+  'miniAppBot.command': { en: 'Open EduWay', uz: 'EduWay’ni ochish', ru: 'Открыть EduWay' },
+  'miniAppBot.description': {
+    en: 'EduWay inside Telegram: students, groups, payments and debtors of your education centre or school. Open it with the EduWay button and sign in with your phone number and password, as on the website.',
+    uz: 'EduWay Telegram ichida: o‘quv markazingiz yoki maktabingizning o‘quvchilari, guruhlari, to‘lovlari va qarzdorlari. EduWay tugmasi bilan oching va saytdagidek telefon raqamingiz va parolingiz bilan kiring.',
+    ru: 'EduWay в Telegram: ученики, группы, оплаты и должники вашего учебного центра или школы. Откройте кнопкой EduWay и войдите по номеру телефона и паролю, как на сайте.',
+  },
+  'miniAppBot.shortDescription': {
+    en: 'EduWay, the ERP for education centres and schools, inside Telegram.',
+    uz: 'EduWay — o‘quv markazlari va maktablar uchun ERP, Telegram ichida.',
+    ru: 'EduWay — ERP для учебных центров и школ, прямо в Telegram.',
   },
   'debtorsBot.badTime': {
     en: 'Enter the time as HH:MM, for example 09:30.',

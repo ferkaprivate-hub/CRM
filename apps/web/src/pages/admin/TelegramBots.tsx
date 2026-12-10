@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bot } from 'lucide-react';
-import type { TelegramBotSlotDto, TelegramWebhookDto } from '@edu/contracts';
+import type { TelegramBotSlotDto, TelegramMenuButtonDto, TelegramWebhookDto } from '@edu/contracts';
 import { adminApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
 import { Button, Input, Spinner } from '@/components/ui';
@@ -10,8 +10,9 @@ import { useI18n } from '@/i18n';
 import { notify } from '@/lib/feedback';
 
 /**
- * The platform's Telegram bots, one slot per job: live chat, leads and the
- * morning debtor lists (the owner's decision). Owner only — the server
+ * The platform's Telegram bots, one slot per job: live chat, leads, the
+ * morning debtor lists and the Mini App, whose menu button opens this site
+ * inside Telegram (the owner's decisions). Owner only — the server
  * refuses everyone else. A token is write-only: it is sent, checked by
  * Telegram and kept encrypted, and only the bot's @name ever comes back.
  */
@@ -43,7 +44,8 @@ function SlotCard({ slot, time }: { slot: TelegramBotSlotDto; time: string }) {
   const [chatId, setChatId] = useState(slot.chatId ?? '');
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const hasChat = slot.job !== 'debtors';
+  // Only live chat and leads post to a group of their own.
+  const hasChat = slot.job === 'support' || slot.job === 'leads';
   const body = slot.job === 'debtors' ? tb.jobs.debtors.body(time) : tb.jobs[slot.job].body;
 
   const save = async () => {
@@ -74,8 +76,8 @@ function SlotCard({ slot, time }: { slot: TelegramBotSlotDto; time: string }) {
     setNote(null);
     try {
       const r = await adminApi.testTelegramBot(slot.job);
-      if (r.ok) notify.success(slot.job === 'debtors' ? tb.testOk(r.description ?? '') : tb.testSent);
-      else notify.error(tb.testFailed(r.description ?? ''));
+      if (r.ok) notify.success(slot.job === 'debtors' || slot.job === 'miniapp' ? tb.testOk(r.description ?? '') : tb.testSent);
+      else notify.error(r.code === 'noMenuButton' ? tb.noMenuButton : tb.testFailed(r.description ?? ''));
     } catch (err) {
       notify.error(err instanceof ApiError ? err.message : tb.testFailed(''));
     } finally {
@@ -106,6 +108,7 @@ function SlotCard({ slot, time }: { slot: TelegramBotSlotDto; time: string }) {
 
       {slot.borrowedFrom && <p className="mt-3 text-xs text-slate-500">{tb.borrowed}</p>}
       {slot.webhook && <WebhookLine webhook={slot.webhook} />}
+      {slot.menuButton && <MenuButtonLine button={slot.menuButton} />}
 
       <div className={`mt-4 grid grid-cols-1 gap-4 ${hasChat ? 'sm:grid-cols-2' : ''}`}>
         <Input
@@ -165,6 +168,23 @@ function WebhookLine({ webhook }: { webhook: TelegramWebhookDto }) {
         <p className="text-amber-700">{tb.webhookNone}</p>
       )}
       {webhook.lastError && <p className="text-rose-600">{tb.webhookError(webhook.lastError)}</p>}
+    </div>
+  );
+}
+
+/** Which site the Mini App bot's menu button opens. A bot has one button, so the slot shows where it points. */
+function MenuButtonLine({ button }: { button: TelegramMenuButtonDto }) {
+  const { t } = useI18n();
+  const tb = t.admin.telegramBots;
+  return (
+    <div className="mt-1 text-xs">
+      {button.url === null ? (
+        <p className="text-amber-700">{tb.menuNone}</p>
+      ) : button.here ? (
+        <p className="break-all text-emerald-700">{tb.menuHere(button.url)}</p>
+      ) : (
+        <p className="break-all text-amber-700">{tb.menuElsewhere(button.url)}</p>
+      )}
     </div>
   );
 }

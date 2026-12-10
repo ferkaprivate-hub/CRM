@@ -31,6 +31,7 @@ import { CentreGroupsFollowSchedules1791000000000 } from './1791000000000-Centre
 import { TelegramBots1791100000000 } from './1791100000000-TelegramBots';
 import { DebtorsBotDirector1791200000000 } from './1791200000000-DebtorsBotDirector';
 import { TeacherSalaries1791300000000 } from './1791300000000-TeacherSalaries';
+import { TelegramMiniApp1791400000000 } from './1791400000000-TelegramMiniApp';
 
 export const migrations = [
   Extensions1787900000000,
@@ -60,4 +61,5 @@ export const migrations = [
   TelegramBots1791100000000,
   DebtorsBotDirector1791200000000,
   TeacherSalaries1791300000000,
+  TelegramMiniApp1791400000000,
 ];

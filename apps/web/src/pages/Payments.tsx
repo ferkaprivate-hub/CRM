@@ -166,11 +166,11 @@ export function Payments() {
       />
 
       {/* Month selector */}
-      <div className="mb-4 flex items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <button onClick={() => changeMonth(-1)} className="rounded-lg border border-slate-300 p-2 text-slate-600 transition hover:bg-slate-50"><ChevronLeft size={18} /></button>
         <div className="min-w-[180px] text-center"><span className="text-base font-semibold text-slate-900">{getMonthLabel(monthDate)}</span></div>
         <button onClick={() => changeMonth(1)} className="rounded-lg border border-slate-300 p-2 text-slate-600 transition hover:bg-slate-50"><ChevronRight size={18} /></button>
-        <span className="ml-2 text-xs text-slate-400">{t.payments.monthNote}</span>
+        <span className="w-full text-xs text-slate-400 sm:ml-2 sm:w-auto">{t.payments.monthNote}</span>
       </div>
 
       {/* Summary cards */}

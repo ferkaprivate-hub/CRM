@@ -163,7 +163,7 @@ export function AcademicHistoryTab({ studentId }: { studentId: string }) {
           <EmptyState icon={<History size={32} />} title={t.school.profile.academicHistory} description={t.school.profile.historyEmpty} />
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -251,7 +251,7 @@ export function SchoolGradesTab({ studentId }: { studentId: string }) {
           ? year.periods
           : (years ?? []).find((y) => y.id === year.academicYearId)?.periods ?? [];
         return (
-          <div key={year.academicYearId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div key={year.academicYearId} className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
               <div>
                 <p className="text-sm font-semibold text-slate-900">{year.academicYearName}</p>
@@ -351,7 +351,7 @@ export function StudentAttendanceTab({ studentId }: { studentId: string }) {
           <EmptyState icon={<CalendarX size={32} />} title={t.school.attendance.title} description={t.school.attendance.none} />
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">

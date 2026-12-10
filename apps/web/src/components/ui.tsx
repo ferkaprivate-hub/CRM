@@ -1,5 +1,6 @@
 import { type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { X } from 'lucide-react';
+import { useCloseOnBack } from '@/lib/backStack';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 
@@ -18,6 +19,7 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, size = 'md', subtitle, leading, badge }: ModalProps) {
+  useCloseOnBack(open, onClose);
   if (!open) return null;
   const maxWidth = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-7xl' : 'max-w-xl';
   const full = size === 'full';
@@ -29,6 +31,8 @@ export function Modal({ open, onClose, title, children, size = 'md', subtitle, l
         onClick={onClose}
       />
       <div
+        role="dialog"
+        aria-modal="true"
         className={
           full
             ? 'relative flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[94vh] sm:max-w-[1500px] sm:rounded-2xl'

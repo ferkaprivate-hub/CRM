@@ -27,6 +27,10 @@ export class TelegramSettings extends TimestampedEntity {
   @Column({ type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
   debtorsBotToken: string | null;
 
+  /** The bot whose menu button opens this site as a Telegram Mini App. One per site. */
+  @Column({ type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
+  miniappBotToken: string | null;
+
   /** The bots' @names as Telegram reported them when their tokens were saved. */
   @Column({ type: 'varchar', length: 64, nullable: true })
   supportBotUsername: string | null;
@@ -36,6 +40,9 @@ export class TelegramSettings extends TimestampedEntity {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   debtorsBotUsername: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  miniappBotUsername: string | null;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   groupChatId: string | null;
