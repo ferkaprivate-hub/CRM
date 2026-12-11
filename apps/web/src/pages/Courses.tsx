@@ -12,6 +12,8 @@ import { GroupStateBadge } from '@/components/GroupStateBadge';
 import { scheduleSummary, shortDay } from '@/lib/sessions';
 import { weekdayLabel } from '@/lib/school';
 import type { Course, CourseInsert } from '@/types/database';
+import type { Language } from '@edu/contracts';
+import { LANGUAGE_OPTIONS } from '@/i18n/language';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
@@ -30,6 +32,8 @@ const emptyForm: CourseInsert = {
   officeId: null,
   billingWeekdays: [],
   telegramChatId: '',
+  parentsChatId: '',
+  reportLanguage: 'uz',
 };
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -112,6 +116,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
       officeId: c.officeId,
       billingWeekdays: c.billingWeekdays,
       telegramChatId: c.telegramChatId ?? '',
+      parentsChatId: c.parentsChatId ?? '',
+      reportLanguage: c.reportLanguage ?? 'uz',
     });
     setFee(String(Number(c.monthlyFee)));
     setError(null);
@@ -146,11 +152,18 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     setError(null);
 
     // The server sets the end date and the group follows its dates, so neither
-    // is sent. Lesson days and the Telegram chat are a centre's alone.
-    const { billingWeekdays, telegramChatId, ...rest } = form;
+    // is sent. Lesson days and the Telegram chats are a centre's alone.
+    const { billingWeekdays, telegramChatId, parentsChatId, reportLanguage, ...rest } = form;
     const payload = {
       ...rest,
-      ...(isSchool ? {} : { billingWeekdays, telegramChatId: telegramChatId?.trim() || null }),
+      ...(isSchool
+        ? {}
+        : {
+            billingWeekdays,
+            telegramChatId: telegramChatId?.trim() || null,
+            parentsChatId: parentsChatId?.trim() || null,
+            reportLanguage: reportLanguage ?? 'uz',
+          }),
       monthlyFee: Number(fee),
       startDate: form.startDate || null,
       description: form.description || null,
@@ -288,6 +301,27 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                 <Send size={15} /> {t.groups.startBot} — @{debtorsBot.username}
               </a>
             )}
+          </div>
+
+          {/* The parents' chat for the 21:00 attendance table (the owner's decisions of 2026-12-12). */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
+            <Input
+              label={t.groups.parentsChatId}
+              inputMode="numeric"
+              placeholder="-1001234567890"
+              value={form.parentsChatId ?? ''}
+              onChange={(e) => setForm({ ...form, parentsChatId: e.target.value })}
+            />
+            <Select
+              label={t.groups.reportLanguage}
+              value={form.reportLanguage ?? 'uz'}
+              onChange={(e) => setForm({ ...form, reportLanguage: e.target.value as Language })}
+            >
+              {LANGUAGE_OPTIONS.map((option) => (
+                <option key={option.code} value={option.code}>{option.label}</option>
+              ))}
+            </Select>
+            <p className="text-xs text-slate-500 sm:col-span-2">{t.groups.parentsChatIdHint}</p>
           </div>
         </div>
       )}

@@ -231,6 +231,12 @@ export const ru: Dictionary = {
       autoLabel: 'Отправлять списки должников автоматически каждый день',
       failed: 'Не удалось связаться с сервером. Попробуйте ещё раз.',
     },
+    teacherBot: {
+      title: 'Напоминания о посещаемости (Telegram)',
+      intro: 'Подключите Telegram к боту центра, чтобы получать там напоминания о посещаемости: после занятия, где она не отмечена, и в 20:30 перед её закрытием в 21:00. Они всегда приходят и в уведомления EduWay.',
+      notLinked: 'Аккаунт Telegram ещё не подключён. Напоминания приходят только в уведомления EduWay.',
+      confirmDisconnect: 'Отключить этот аккаунт Telegram? Тогда напоминания будут приходить только в уведомления EduWay.',
+    },
     currentPassword: 'Текущий пароль',
     currentPlaceholder: 'Ваш текущий пароль',
     newPassword: 'Новый пароль',
@@ -577,6 +583,10 @@ export const ru: Dictionary = {
     telegramChatId: 'ID группы Telegram',
     telegramChatIdHint: (time: string) => `Каждый день в ${time} бот должников отправляет должников этой группы в этот Telegram-чат.`,
     startBot: 'Запустить бота',
+    parentsChatId: 'ID группы родителей в Telegram',
+    parentsChatIdHint:
+      'Добавьте бота в группу родителей в Telegram и введите здесь ID этой группы (его можно узнать через @userinfobot, как для группы выше). Каждый день в 21:00, если посещаемость всех занятий дня отмечена, бот отправит туда таблицу посещаемости за день картинкой.',
+    reportLanguage: 'Язык отчёта',
   },
 
   groupDetail: {
@@ -670,6 +680,10 @@ export const ru: Dictionary = {
       since: (date: string) => `Работает с ${date}`,
       worked: (from: string, to: string) => `Период работы: ${from} – ${to}`,
       earlierPeriods: 'Прежние периоды работы',
+      telegram: 'Telegram (напоминания о посещаемости)',
+      telegramLinked: (who: string) => `Подключён: ${who}`,
+      telegramNotLinked: 'Не подключён: напоминания приходят только в уведомления EduWay',
+      telegramNoAccount: 'Нет входа в EduWay, поэтому напоминаний нет',
       periodOpen: (from: string) => `${from} – сейчас`,
       period: (from: string, to: string) => `${from} – ${to}`,
       tabs: { teaching: 'Занятия', salary: 'Зарплата', months: 'Месяцы зарплаты' },
@@ -1590,6 +1604,9 @@ export const ru: Dictionary = {
       future: 'Это занятие ещё не состоялось. Посещаемость отмечается в день занятия.',
       movedFrom: (date: string) => `Перенесено с ${date}`,
       locked: 'Занятие с отмеченной посещаемостью нельзя перенести',
+      closed: (time: string) =>
+        `Посещаемость закрыта в ${time}: преподаватель может отметить её до этого времени в день занятия. Чтобы исправить, обратитесь к директору или администратору.`,
+      closesAt: (time: string) => `Отметить посещаемость можно сегодня до ${time}. После этого — только директор или администратор.`,
     },
     my: {
       title: 'Мои занятия',
@@ -1597,6 +1614,8 @@ export const ru: Dictionary = {
       groups: 'Мои группы',
       takeAttendance: 'Отметить посещаемость',
       openAttendance: 'Посещаемость',
+      closed: 'Закрыто',
+      notTakenUntil: (time: string) => `Не отмечено · до ${time}`,
       students: (n: number) => `Учеников: ${n}`,
       noGroupsTitle: 'Групп пока нет',
       noGroupsBody: 'Назначенные вам группы появятся здесь.',

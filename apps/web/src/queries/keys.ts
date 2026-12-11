@@ -137,6 +137,8 @@ export const qk = {
     debtorsBot: ['telegram', 'debtorsBot'] as const,
     /** The director's own link to the bot, and the centre's sending time. */
     director: ['telegram', 'director'] as const,
+    /** A centre teacher's own link, for the attendance reminders. */
+    teacher: ['telegram', 'teacher'] as const,
   },
   search: (term: string) => ['search', term] as const,
   notifications: {
@@ -240,6 +242,8 @@ export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
 export const TELEGRAM_KEYS = [qk.admin.telegram, qk.telegram.debtorsBot];
 /** The director's bot panel; the group form's time hint follows the centre's time. */
 export const DIRECTOR_BOT_KEYS = [qk.telegram.director, qk.telegram.debtorsBot];
+/** A teacher's own link; the director sees it on the teacher's page. */
+export const TEACHER_BOT_KEYS = [qk.telegram.teacher, qk.teachers.all];
 
 /**
  * A schedule or a lesson moves more than its own calendar: group cards show the

@@ -18,6 +18,7 @@ import {
   type TelegramUpdate,
 } from '../integrations/telegram/telegram-bots.service';
 import { type InlineKeyboard, TelegramService } from '../integrations/telegram/telegram.service';
+import { AttendanceDayService } from '../attendance/attendance-day.service';
 import { debtorsMessage } from './debtors-telegram.message';
 import { DebtorsService } from './debtors.service';
 
@@ -72,6 +73,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     private readonly bots: TelegramBotsService,
     private readonly debtors: DebtorsService,
     private readonly timelines: PaymentTimelineService,
+    private readonly attendance: AttendanceDayService,
   ) {
     this.links = repos.forEntity(DebtorsBotLink);
     this.settings = repos.forEntity(Settings);
@@ -168,12 +170,11 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       const text = message.text.trim();
       const chatId = String(message.chat.id);
 
-      // `/start CODE` from the link, or the code typed in capitals.
+      // `/start CODE` from the link, or the code typed in capitals. A code
+      // that is not a director's is left to the teachers' link (attendance),
+      // which answers "not valid" if it is nobody's.
       const code = /^\/start\s+([A-Za-z0-9]{8})$/.exec(text)?.[1] ?? (/^[A-Z2-9]{8}$/.test(text) ? text : null);
-      if (code) {
-        await this.link(token, chatId, message.from, code.toUpperCase());
-        return true;
-      }
+      if (code) return await this.link(token, chatId, message.from, code.toUpperCase());
 
       const centre = await this.centreOf(chatId);
       if (!centre) return false;
@@ -218,7 +219,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     };
   }
 
-  private async link(token: string, chatId: string, from: TelegramSender | undefined, code: string): Promise<void> {
+  private async link(token: string, chatId: string, from: TelegramSender | undefined, code: string): Promise<boolean> {
     const rows: { id: string; org_id: string; org_name: string; language: string | null }[] = await this.admin.query(
       `SELECT l."id", o."id" AS org_id, o."name" AS org_name, u."language" AS language
          FROM "debtors_bot_links" l
@@ -230,10 +231,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       [hash(code)],
     );
     const row = rows[0];
-    if (!row) {
-      await this.telegram.send(token, chatId, translate('uz', 'debtorsBot.codeBad') + '\n\n' + translate('ru', 'debtorsBot.codeBad'));
-      return;
-    }
+    if (!row) return false;
     const language: Language = row.language && isLanguage(row.language) ? row.language : 'uz';
     const name = [from?.first_name, from?.last_name].filter(Boolean).join(' ').slice(0, 200) || null;
     // A Telegram account speaks for one centre: linking here frees it elsewhere.
@@ -254,6 +252,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     await this.telegram.send(token, chatId, translate(language, 'debtorsBot.linked', { centre: row.org_name }));
     const centre = await this.centreOf(chatId);
     if (centre) await this.showMenu(token, chatId, null, centre);
+    return true;
   }
 
   private async onButton(token: string, query: NonNullable<TelegramUpdate['callback_query']>): Promise<void> {
@@ -266,7 +265,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       await this.telegram.send(token, chatId, translate('uz', 'debtorsBot.notLinked') + '\n\n' + translate('ru', 'debtorsBot.notLinked'));
       return;
     }
-    const [, action, arg] = (query.data ?? '').split(':');
+    const [, action, arg, page] = (query.data ?? '').split(':');
     switch (action) {
       case 'send':
         if (!arg) await this.showGroups(token, chatId, messageId, centre);
@@ -285,6 +284,9 @@ export class DebtorsBotDirectorService implements OnModuleInit {
         return;
       case 'stats':
         await this.showStats(token, chatId, messageId, centre, arg);
+        return;
+      case 'att':
+        await this.showAttendance(token, chatId, messageId, centre, arg, page);
         return;
       default:
         await this.showMenu(token, chatId, messageId, centre);
@@ -319,6 +321,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
         [{ text: this.t(centre, 'debtorsBot.btnSend'), callback_data: 'd:send' }],
         [{ text: this.t(centre, 'debtorsBot.btnTime'), callback_data: 'd:time' }],
         [{ text: this.t(centre, 'debtorsBot.btnStats'), callback_data: 'd:stats' }],
+        [{ text: this.t(centre, 'debtorsBot.btnAttendance'), callback_data: 'd:att' }],
       ],
     });
   }
@@ -446,6 +449,68 @@ export class DebtorsBotDirectorService implements OnModuleInit {
   }
 
   /**
+   * The month's attendance discipline (the owner's decisions of 2026-12-12):
+   * per teacher, lessons skipped (no attendance by 21:00) out of lessons
+   * closed, then each skipped lesson, "filled later" where staff filled it
+   * afterwards. This month first, stepping back like the statistics; long
+   * months are cut into pages that stay within Telegram's 4096 characters.
+   */
+  private async showAttendance(
+    token: string,
+    chatId: string,
+    messageId: number | null,
+    centre: Centre,
+    arg?: string,
+    pageArg?: string,
+  ): Promise<void> {
+    const current = this.clock.currentMonthKey();
+    const month = arg && isMonthKey(arg) && arg <= current ? arg : current;
+    const language = centre.language;
+    const report = await this.jobs.run(centre.organization, () => this.attendance.month(month, this.t(centre, 'attendance.noTeacher')));
+    const title = this.t(centre, 'attendanceReport.title', { centre: centre.name, month: monthName(month, language) });
+    const head: string[] = [];
+    if (report.teachers.length === 0) head.push(this.t(centre, 'attendanceReport.empty'));
+    else {
+      head.push(this.t(centre, 'attendanceReport.byTeacher'));
+      for (const t of report.teachers) {
+        head.push(this.t(centre, 'attendanceReport.teacherLine', { teacher: t.name, skipped: t.skipped, total: t.total }));
+      }
+      head.push('');
+      if (report.skipped.length === 0) head.push(this.t(centre, 'attendanceReport.noSkips'));
+      else head.push(this.t(centre, 'attendanceReport.details'));
+    }
+    const details = report.skipped.map(
+      (s) =>
+        this.t(centre, 'attendanceReport.detailLine', {
+          date: `${s.date.slice(8, 10)}.${s.date.slice(5, 7)}`,
+          group: s.courseName,
+          time: `${s.startTime}–${s.endTime}`,
+          teacher: s.teacherName,
+        }) + (s.filledLater ? this.t(centre, 'attendanceReport.filledLater') : ''),
+    );
+    const pages = pageLines([...head, ...details], ATTENDANCE_PAGE_CHARS);
+    const page = Math.min(Math.max(Number(pageArg) || 1, 1), pages.length);
+    const footer = pages.length > 1 ? `\n\n${this.t(centre, 'attendanceReport.page', { page, pages: pages.length })}` : '';
+    const text = `${title}\n\n${pages[page - 1].join('\n')}${footer}`;
+
+    const nav: InlineKeyboard['inline_keyboard'] = [];
+    if (pages.length > 1) {
+      nav.push([
+        ...(page > 1 ? [{ text: this.t(centre, 'attendanceReport.btnOlder'), callback_data: `d:att:${month}:${page - 1}` }] : []),
+        ...(page < pages.length ? [{ text: this.t(centre, 'attendanceReport.btnNewer'), callback_data: `d:att:${month}:${page + 1}` }] : []),
+      ]);
+    }
+    const prev = addMonths(month, -1);
+    const next = addMonths(month, 1);
+    nav.push([
+      { text: `◀ ${monthName(prev, language)}`, callback_data: `d:att:${prev}` },
+      ...(next <= current ? [{ text: `${monthName(next, language)} ▶`, callback_data: `d:att:${next}` }] : []),
+    ]);
+    nav.push(this.back(centre));
+    await this.show(token, chatId, messageId, text, { inline_keyboard: nav });
+  }
+
+  /**
    * One month across the centre, by student: paid in full (nothing left to
    * pay), partly, or not at all; and the sums billed, collected and still owed.
    * The timeline engine's figures, so they match the Debtors and Payments pages.
@@ -482,6 +547,26 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     }
     return { full, partial, none, billed, collected, owed };
   }
+}
+
+/** Telegram allows 4096 characters a message; the title and page line take the rest. */
+const ATTENDANCE_PAGE_CHARS = 3500;
+
+/** Lines cut into pages of at most `limit` characters, never splitting a line; always one page. */
+function pageLines(lines: string[], limit: number): string[][] {
+  const pages: string[][] = [[]];
+  let size = 0;
+  for (const line of lines) {
+    const current = pages[pages.length - 1];
+    if (current.length > 0 && size + line.length + 1 > limit) {
+      pages.push([line]);
+      size = line.length;
+    } else {
+      current.push(line);
+      size += line.length + 1;
+    }
+  }
+  return pages;
 }
 
 /** `9:5`-style input is refused; `9:05`, `09.05` and `09:05` all become `09:05`. */

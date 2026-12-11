@@ -213,6 +213,27 @@ Bitta botni ikkala muhitga qo'ymang: oxirgi saqlangan sayt tugmani va webhook'ni
 o'ziga oladi. Telegram Web (web.telegram.org) qo'llab-quvvatlanmaydi — u yerda
 "Brauzerda ochish" eslatmasi chiqadi.
 
+## Davomat intizomi (faqat o'quv markazlari)
+
+Eslatmalar, soat 21:00 dagi qulf, ota-onalarga jadval rasmi va direktorga
+o'tkazib yuborilgan darslar ro'yxati. Serverda hech narsa sozlanmaydi: `.env`,
+compose va Caddy o'zgarmaydi; `AttendanceDiscipline1791500000000` migratsiyasi
+odatdagi migrate bosqichida ishlaydi.
+
+- **Jadval rasmi API ichida, brauzersiz chiziladi**: `@napi-rs/canvas` (Alpine/musl
+  uchun tayyor binar, `pnpm install` o'zi tanlaydi) va repodagi Noto Sans shrifti
+  (`apps/api/src/assets/fonts`, build paytida `dist/assets` ga ko'chadi). Image'ga
+  `apk` paket yoki tizim shrifti qo'shish shart emas.
+- **Xabarlarni markazning qarzdorlar boti yuboradi** (Admin panel → *Telegram
+  botlar* → Qarzdorlar). U saqlanmagan bo'lsa eslatmalar faqat EduWay
+  bildirishnomalariga keladi, Telegram'ga hech narsa ketmaydi. Xabardagi
+  "Open EduWay" tugmasi shu saytning Mini App boti saqlangan bo'lsagina chiqadi.
+- Test va prod bitta @eduwayerpbot'ni ulashgani uchun o'qituvchi yuborgan ulanish
+  kodi faqat botning webhook'i turgan serverda ishlaydi (kartadagi "bu server").
+- Vaqtlar (20:30, 21:00) `APP_TIMEZONE` bo'yicha, hamma markaz uchun bir xil.
+  `ATTENDANCE_TICK_MS` ixtiyoriy (standart 60000 ms). `DEV_CLOCK_FILE` faqat lokal
+  tekshiruv uchun: production'da u bo'lsa API ishga tushmaydi.
+
 ## Yangi serverga ko'chish
 
 1. Yangi serverda Docker, `caddy_net` va markaziy Caddy'ni tayyorlang.

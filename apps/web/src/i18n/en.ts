@@ -242,6 +242,12 @@ export const en = {
       autoLabel: 'Send the debtors lists automatically every day',
       failed: 'Could not reach the server. Try again.',
     },
+    teacherBot: {
+      title: 'Attendance reminders (Telegram)',
+      intro: 'Connect your Telegram to the centre’s bot to get the attendance reminders there: after a lesson whose attendance is not taken, and at 20:30 before attendance closes at 21:00. They also always come to EduWay’s Notifications.',
+      notLinked: 'No Telegram account is connected yet. Reminders come only to EduWay’s Notifications.',
+      confirmDisconnect: 'Disconnect this Telegram account? Reminders will then come only to EduWay’s Notifications.',
+    },
     currentPassword: 'Current Password',
     currentPlaceholder: 'Your current password',
     newPassword: 'New Password',
@@ -596,6 +602,10 @@ export const en = {
     telegramChatId: 'Telegram group ID',
     telegramChatIdHint: (time: string) => `Every day at ${time} the debtors bot posts this group’s debtors to this Telegram group.`,
     startBot: 'Start the bot',
+    parentsChatId: 'Parents’ Telegram group ID',
+    parentsChatIdHint:
+      'Add the bot to the parents’ Telegram group and type that group’s ID here (find it with @userinfobot, as for the group above). Every day at 21:00, once all of the day’s lessons are taken, the bot posts the day’s attendance table there as a picture.',
+    reportLanguage: 'Report language',
   },
 
   groupDetail: {
@@ -690,6 +700,10 @@ export const en = {
       since: (date: string) => `Working since ${date}`,
       worked: (from: string, to: string) => `Worked ${from} – ${to}`,
       earlierPeriods: 'Earlier work periods',
+      telegram: 'Telegram (attendance reminders)',
+      telegramLinked: (who: string) => `Connected: ${who}`,
+      telegramNotLinked: 'Not connected: reminders come only to EduWay’s Notifications',
+      telegramNoAccount: 'No EduWay login, so no reminders',
       periodOpen: (from: string) => `${from} – now`,
       period: (from: string, to: string) => `${from} – ${to}`,
       tabs: { teaching: 'Teaching', salary: 'Salary', months: 'Salary months' },
@@ -1603,6 +1617,9 @@ export const en = {
       future: 'This lesson has not happened yet. Attendance is taken on the day.',
       movedFrom: (date: string) => `Moved from ${date}`,
       locked: 'A lesson with attendance taken cannot be moved',
+      closed: (time: string) =>
+        `Attendance closed at ${time}: a teacher can take it until then on the lesson’s day. Ask the director or an administrator to correct it.`,
+      closesAt: (time: string) => `You can take this attendance until ${time} today. After that only the director or an administrator can.`,
     },
     my: {
       title: 'My lessons',
@@ -1610,6 +1627,8 @@ export const en = {
       groups: 'My groups',
       takeAttendance: 'Take attendance',
       openAttendance: 'Attendance',
+      closed: 'Closed',
+      notTakenUntil: (time: string) => `Not taken · until ${time}`,
       students: (n: number) => `${n} students`,
       noGroupsTitle: 'No groups yet',
       noGroupsBody: 'Groups you teach will appear here once they are assigned to you.',

@@ -235,6 +235,18 @@ export interface LessonDetailDto {
   billingType: BillingType;
   /** Whether this person may switch it: staff with `groups.attendance`, never a teacher account. */
   canCharge: boolean;
+  /**
+   * When the lesson's register closes for teacher accounts, `HH:MM` on its date:
+   * `21:00` (`ATTENDANCE_CLOSES_AT`), or `24:00` for a lesson that starts at
+   * 21:00 or later. Added 2026-12-12; absent from older servers.
+   */
+  attendanceClosesAt?: string;
+  /**
+   * True when this account can no longer take or change the lesson's
+   * attendance: a teacher account, after the register closed. The director and
+   * staff are never closed out. Saving then answers 403 `attendance.closed`.
+   */
+  attendanceClosed?: boolean;
 }
 
 export interface LessonAttendanceInput {
@@ -297,6 +309,10 @@ export interface MyGroupDto {
 export interface MyLessonDto extends CalendarLessonDto {
   courseId: string;
   courseName: string;
+  /** As on `LessonDetailDto`: the teacher can no longer mark this lesson. Added 2026-12-12. */
+  attendanceClosed?: boolean;
+  /** As on `LessonDetailDto`. Added 2026-12-12. */
+  attendanceClosesAt?: string;
 }
 
 export interface MyLessonsDto {
@@ -305,3 +321,21 @@ export interface MyLessonsDto {
   lessons: MyLessonDto[];
   groups: MyGroupDto[];
 }
+
+// ── Attendance discipline (course centres; the owner's decisions of 2026-12-12) ──
+
+/**
+ * At this time (`APP_TIMEZONE`) every teacher with lessons today is told that
+ * attendance closes at `ATTENDANCE_CLOSES_AT`. Fixed for every centre.
+ */
+export const ATTENDANCE_EVENING_AT = '20:30';
+
+/**
+ * A day's registers close for teacher accounts, the parents' tables go out and
+ * the director hears of skipped lessons. Fixed for every centre. A lesson that
+ * starts at this time or later closes at the end of its day instead.
+ */
+export const ATTENDANCE_CLOSES_AT = '21:00';
+
+/** Minutes after a lesson ends before its teacher is reminded. */
+export const ATTENDANCE_REMIND_AFTER_MINUTES = 10;

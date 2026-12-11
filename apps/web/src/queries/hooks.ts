@@ -32,6 +32,7 @@ import {
   teachersApi,
   telegramApi,
   directorBotApi,
+  teacherBotApi,
   type ListParams,
 } from '@/api/resources';
 import { FINANCE_KEYS, qk } from './keys';
@@ -215,6 +216,10 @@ export const useDebtorsBot = (enabled = true) =>
 /** `poll` re-asks every few seconds while a code waits to be used, so "connected" shows by itself. */
 export const useDirectorBot = (enabled = true, poll = false) =>
   useQuery({ queryKey: qk.telegram.director, queryFn: directorBotApi.status, enabled, refetchInterval: poll ? 4000 : false });
+
+/** A centre teacher's own Telegram link; `poll` as for the director's. */
+export const useTeacherBot = (enabled = true, poll = false) =>
+  useQuery({ queryKey: qk.telegram.teacher, queryFn: teacherBotApi.status, enabled, refetchInterval: poll ? 4000 : false });
 
 export const useTeam = (enabled = true) =>
   useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });

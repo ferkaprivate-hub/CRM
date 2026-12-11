@@ -234,6 +234,36 @@ export class TelegramService {
   }
 
   /**
+   * A picture with a plain-text caption, uploaded as `multipart/form-data`
+   * (the parents' attendance table). Never throws, like `call`.
+   */
+  async sendPhoto(
+    token: string,
+    chatId: string | number,
+    png: Buffer,
+    opts: { caption?: string; filename?: string } = {},
+  ): Promise<TelegramResult<{ message_id?: number }>> {
+    const base = this.env.TELEGRAM_API_URL ?? 'https://api.telegram.org';
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    if (opts.caption) form.append('caption', opts.caption.slice(0, 1024));
+    form.append('photo', new Blob([new Uint8Array(png)], { type: 'image/png' }), opts.filename ?? 'attendance.png');
+    try {
+      const res = await fetch(`${base}/bot${token}/sendPhoto`, {
+        method: 'POST',
+        body: form,
+        // An upload takes longer than a message.
+        signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+      });
+      const answer = (await res.json()) as { ok?: boolean; result?: { message_id?: number }; description?: string };
+      return { ok: Boolean(answer.ok), result: answer.result, description: answer.description, answered: true };
+    } catch (error) {
+      this.logger.warn(`Telegram sendPhoto failed: ${(error as Error).message}`);
+      return { ok: false, description: (error as Error).message, answered: false };
+    }
+  }
+
+  /**
    * Post a visitor message into the support group.
    *
    * Never throws: an outage at Telegram must not fail the user's send. The

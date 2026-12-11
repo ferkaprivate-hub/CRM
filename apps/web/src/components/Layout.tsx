@@ -113,6 +113,10 @@ export function Layout({ children }: SidebarProps) {
   ].filter((item) => can(item.perm as OrgPermission));
   const navigate = useNavigate();
   const location = useLocation();
+  // A notification's link inside the panel (`/my-lessons` from an attendance reminder).
+  const openLink = (link: string) => {
+    if (link.startsWith('/')) navigate(link);
+  };
   // The active item comes from the URL rather than a prop, so a deep link or a
   // back-button press highlights the right thing without anyone syncing state.
   const current = location.pathname as PageKey;
@@ -149,7 +153,7 @@ export function Layout({ children }: SidebarProps) {
             <LanguageSwitcher />
             <ThemeToggle />
           </div>
-          <NotificationBell onOpenChat={() => setChatOpen(true)} />
+          <NotificationBell onOpenChat={() => setChatOpen(true)} onNavigate={openLink} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
           <button
             type="button"
@@ -175,7 +179,7 @@ export function Layout({ children }: SidebarProps) {
         <div className="flex shrink-0 items-center gap-2 pl-4">
           <LanguageSwitcher />
           <ThemeToggle />
-          <NotificationBell onOpenChat={() => setChatOpen(true)} />
+          <NotificationBell onOpenChat={() => setChatOpen(true)} onNavigate={openLink} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
         </div>
       </div>

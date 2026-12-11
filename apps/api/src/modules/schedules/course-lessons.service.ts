@@ -1,5 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { In, LessThanOrEqual } from 'typeorm';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { In, IsNull, LessThanOrEqual } from 'typeorm';
 import type {
   AttendanceChangeDto,
   AttendanceStatus,
@@ -16,6 +16,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import {
+  AttendanceCheck,
   type Course,
   CourseAttendance,
   CourseLesson,
@@ -29,6 +30,7 @@ import {
 import { BillingTypeService } from '../finance/billing-type.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import { isoWeekday } from '../school/school.dates';
+import { attendanceClosed, attendanceClosesAt } from './attendance-close';
 import type { AttendanceEntryDto, MoveLessonDto } from './dto/schedule.dto';
 import { LessonCalendarService, type Occurrence } from './lesson-calendar.service';
 import { effectiveRange, hhmm, scheduleStatus } from './lesson-dates';
@@ -69,6 +71,7 @@ export class CourseLessonsService {
   private readonly teachers: TenantRepository<Teacher>;
   private readonly users: TenantRepository<User>;
   private readonly students: TenantRepository<Student>;
+  private readonly checks: TenantRepository<AttendanceCheck>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -87,6 +90,19 @@ export class CourseLessonsService {
     this.teachers = repos.forEntity(Teacher);
     this.users = repos.forEntity(User);
     this.students = repos.forEntity(Student);
+    this.checks = repos.forEntity(AttendanceCheck);
+  }
+
+  /**
+   * Whether the register is closed for the signed-in account: a centre's
+   * teacher account, once the lesson's day reached 21:00 (or its end, for a
+   * lesson starting at 21:00 or later). The director and staff never are; they
+   * correct a closed register, and the correction is noted as filled later.
+   */
+  private closedForMe(occurrence: Occurrence): boolean {
+    if (this.tenant.role !== 'teacher') return false;
+    const now = this.clock.now();
+    return attendanceClosed(occurrence, this.clock.today(now), this.clock.time(now));
   }
 
   /**
@@ -195,6 +211,8 @@ export class CourseLessonsService {
       recordedByName: recorder?.fullName ?? null,
       billingType: daily ? 'daily' : 'monthly',
       canCharge: canCharge && daily,
+      attendanceClosesAt: attendanceClosesAt(occurrence.startTime),
+      attendanceClosed: this.closedForMe(occurrence),
     };
   }
 
@@ -207,10 +225,15 @@ export class CourseLessonsService {
     entries: AttendanceEntryDto[],
     canCharge = false,
   ): Promise<SaveLessonAttendanceResultDto> {
+    // The 21:00 close takes the same lock, so a register saved at 20:59 is
+    // either in it or refused, never lost between the two.
     await this.clash.lock();
     const resolved = await this.resolve(course, sessionId, originalDate);
     const { occurrence } = resolved;
     if (occurrence.date > this.clock.today()) throw new BadRequestException(msg('lesson.futureAttendance'));
+    if (this.closedForMe(occurrence)) {
+      throw new ForbiddenException(msg('attendance.closed', { time: attendanceClosesAt(occurrence.startTime) }));
+    }
 
     const actor = this.tenant.actor;
     if (!actor) throw new BadRequestException(msg('generic.forbidden'));
@@ -256,6 +279,17 @@ export class CourseLessonsService {
       attendanceCompletedByType: actor.type,
       attendanceCompletedById: actor.id,
     } as Partial<CourseLesson>);
+
+    // A lesson its day's 21:00 close found without attendance stays skipped
+    // by its teacher; the first register saved afterwards is "filled later".
+    const skipped = await this.checks.findOne({ where: { sessionId, originalDate, onTime: false, filledAt: IsNull() } });
+    if (skipped) {
+      await this.checks.update(skipped.id, {
+        filledAt: this.clock.now(),
+        filledByType: actor.type,
+        filledById: actor.id,
+      } as Partial<AttendanceCheck>);
+    }
 
     return { lesson: await this.detail(course, sessionId, originalDate, canCharge), changes };
   }

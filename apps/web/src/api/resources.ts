@@ -10,6 +10,7 @@ import type {
   DebtorsResponseDto,
   DirectorBotCodeDto,
   DirectorBotDto,
+  TeacherBotDto,
   UpdateDirectorBotDto,
   DiscountDto,
   EnrollmentDto,
@@ -390,6 +391,14 @@ export const directorBotApi = {
   code: () => http.post<DirectorBotCodeDto>('/debtors-bot/code'),
   disconnect: announce('saved', () => http.delete<DirectorBotDto>('/debtors-bot/link')),
   update: announce('saved', (body: UpdateDirectorBotDto) => http.patch<DirectorBotDto>('/debtors-bot', body)),
+};
+
+/** A course centre teacher's own Telegram link, for the attendance reminders (their profile window). */
+export const teacherBotApi = {
+  status: () => http.get<TeacherBotDto>('/my-telegram'),
+  /** A fresh one-time code — no popup: the code itself is what appears. */
+  code: () => http.post<DirectorBotCodeDto>('/my-telegram/code'),
+  disconnect: announce('saved', () => http.delete<TeacherBotDto>('/my-telegram/link')),
 };
 
 export const publicApi = {

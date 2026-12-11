@@ -102,6 +102,16 @@ export const envSchema = z
     // Where the Bot API lives. Only ever set to point tests at a fake Telegram.
     TELEGRAM_API_URL: optionalString,
 
+    /**
+     * Local checks only, refused in production: a file holding an ISO instant
+     * (`2026-12-14T20:31:00+05:00`) that `ClockService` takes as "now" while it
+     * exists. It is read again whenever it changes, so a check moves the
+     * clock by rewriting it, without restarting the API.
+     */
+    DEV_CLOCK_FILE: optionalString,
+    /** How often the attendance sweep looks for work, in ms; a minute unless a local check wants it faster. */
+    ATTENDANCE_TICK_MS: z.coerce.number().int().min(1000).default(60_000),
+
     ESKIZ_EMAIL: optionalString,
     ESKIZ_PASSWORD: optionalString,
     ESKIZ_SENDER: optionalString,
@@ -135,6 +145,13 @@ export const envSchema = z
   )
   .superRefine(allOrNone('Eskiz SMS', ['ESKIZ_EMAIL', 'ESKIZ_PASSWORD', 'ESKIZ_SENDER']))
   .superRefine((obj, ctx) => {
+    if (obj.NODE_ENV === 'production' && obj.DEV_CLOCK_FILE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'DEV_CLOCK_FILE is for local checks only and must not be set in production.',
+        path: ['DEV_CLOCK_FILE'],
+      });
+    }
     if (obj.NODE_ENV === 'production' && !obj.COOKIE_SECURE) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bell, Check, MessageSquare } from 'lucide-react';
+import { Bell, CalendarCheck, Check, MessageSquare } from 'lucide-react';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useI18n } from '@/i18n';
 import { formatDate } from '@/lib/format';
@@ -91,23 +91,30 @@ export function NotificationBell({ onOpenChat, onNavigate }: NotificationBellPro
               </div>
             ) : (
               <div className="py-1">
-                {notifications.map((n) => (
+                {notifications.map((n) => {
+                  // The attendance reminders and the director's skipped lessons are lists, read whole (#15).
+                  const attendance = n.type.startsWith('attendance.');
+                  const Icon = attendance ? CalendarCheck : MessageSquare;
+                  return (
                   <button
                     key={n.id}
                     onClick={() => handleNotificationClick(n.id, n.link)}
                     className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50 ${n.readAt === null ? 'bg-sky-50/50' : ''}`}
                   >
-                    <div className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${n.type === 'chat_reply' ? 'bg-sky-100' : 'bg-slate-100'}`}>
-                      <MessageSquare size={14} className={n.type === 'chat_reply' ? 'text-sky-600' : 'text-slate-500'} />
+                    <div className={`mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${n.type === 'chat_reply' ? 'bg-sky-100' : attendance ? 'bg-amber-100' : 'bg-slate-100'}`}>
+                      <Icon size={14} className={n.type === 'chat_reply' ? 'text-sky-600' : attendance ? 'text-amber-700' : 'text-slate-500'} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-slate-900">{n.type === 'chat_reply' ? t.notifications.chatReply : n.title}</p>
-                      {n.body && <p className="mt-0.5 truncate text-xs text-slate-500">{n.body}</p>}
+                      {n.body && (
+                        <p className={`mt-0.5 text-xs text-slate-500 ${attendance ? 'whitespace-pre-line break-words' : 'truncate'}`}>{n.body}</p>
+                      )}
                       <p className="mt-1 text-[11px] text-slate-400">{formatTime(n.createdAt)}</p>
                     </div>
                     {n.readAt === null && <div className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-sky-500" />}
                   </button>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

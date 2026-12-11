@@ -746,7 +746,8 @@ student's own Davomat tab (`GET /students/:id/lessons`). The marks are the schoo
 journal's (came, absent, late, excused). The register is who was in the group that day:
 `enrollment_date` and `enrollments.ended_on`, which is set when someone leaves, plus
 anyone already marked. The month's percentage is came (late included) over everyone
-marked. Attendance is refused on a future lesson, and a lesson with attendance cannot be
+marked. Attendance is refused on a future lesson (and, for a teacher account, once it has
+closed — see **Attendance discipline**), and a lesson with attendance cannot be
 moved, since it happened on that date. A lesson dated before its schedule existed is
 `unrecorded` rather than `notTaken`: nobody could have marked it, and otherwise every
 group would have opened on a month of red squares on the day this shipped.
@@ -1092,7 +1093,9 @@ come, and not at all while switched off); and statistics — a month (this one f
 stepping back) by student: paid in full, partly, not at all, with billed, collected and
 owed sums from the timeline engine, plus "so far": what Debtors' Jami shows. The bot
 registers these controls with `TelegramBotsService.useDirectorControls`, which sees a
-private message or a `d:` button first; everyone else still gets the language buttons.
+private message or a `d:` button first; then a linked teacher's controls (`useTeacherControls`,
+see **Attendance discipline**, which also adds the director's *Davomat hisoboti* button);
+everyone else still gets the language buttons.
 
 **The Mini App bot opens the website inside Telegram** (the owner's decisions of
 2026-12-10). **Test and production each have a bot of their own**, which the owner makes
@@ -1113,6 +1116,84 @@ App job answers private messages as the debtors bot (its menu button still opens
 site). **Sign-in is phone and password, as on the website** (the owner's decision): no
 Telegram-account linking, and `initData` is never used to sign anyone in. The Mini App
 is the website, with the same accounts and permissions.
+
+## Attendance discipline
+
+**Course centres only** (the owner's scope of 2026-12-12, work item #15: "this all changes are
+for centers part for now"). Reminders, the 21:00 lock, the parents' tables, the director's
+skipped list and the monthly report never touch a school: the sweep picks only active
+`course_center` organizations, `/my-telegram` is `@CentreOnly()`, a school's group form drops
+the two new fields, and a teacher's page shows no Telegram line there. The times are fixed
+for every centre (`ATTENDANCE_EVENING_AT` 20:30, `ATTENDANCE_CLOSES_AT` 21:00,
+`ATTENDANCE_REMIND_AFTER_MINUTES` 10 in `@edu/contracts/schedules.ts`).
+
+**The 21:00 lock is for teacher accounts only** (`users.role === 'teacher'`;
+`schedules/attendance-close.ts`). A lesson's register closes at 21:00 on its own date, and
+every earlier day is closed; a lesson that **starts** at 21:00 or later closes at 24:00 and is
+left out of the 21:00 close, the parents' table and the skipped list (one that only ends
+after 21:00 still closes at 21:00). The director, "Full access" and every other staff
+account can still take or correct any day — there is no permission for it, the rule is the
+account's kind. `CourseLessonsService.saveAttendance` refuses with 403 `attendance.closed`
+(inside the clash lock, after resolving the lesson), and the lesson detail and
+`/my-lessons` carry `attendanceClosesAt` and `attendanceClosed` so the web (and the mobile
+app, see `board/contracts/mobile-api.md`) can show the lock without its own clock.
+
+**Reminders** (`attendance/attendance-reminders.ts`, pure): a lesson not taken 10 minutes
+after its end gets one reminder, except the day's last lesson, whose reminder is the day
+reminder listing everything still untaken (so a one-lesson day gets one message); from 20:30
+to 21:00 one evening notice to every teacher with lessons replaces both (it says "all taken"
+when they are). Who taught is the lesson's own teacher from `LessonCalendarService`, so a
+moved lesson or a substitute is reminded on the right day to the right person. Each goes to
+the EduWay bell always (`attendance.*` notifications, linking `/my-lessons`) and to Telegram
+when the teacher linked it, with an "Open EduWay" button when this site's Mini App bot is
+set.
+
+**At 21:00 the day closes** (`AttendanceDayService.close`, under the clash lock, once per
+date): every lesson that closes with the day is written to `attendance_checks` as on time
+(its register taken by then) or skipped. Then each group whose lessons that day were all on
+time and which has a parents' chat (`courses.parents_chat_id`, *Ota-onalar Telegram guruhi
+ID*, beside *Hisobot tili* `courses.report_language` on the centre's group form) gets its
+table as a PNG in its report language; then the director gets the skipped list, in the bot
+if linked and in the bell. A skipped lesson saved later stays skipped and gains
+`filled_at`/`filled_by_*`, shown as "filled later". A day is only closed on its own date: a
+server down from 21:00 to midnight never closes that day.
+
+**Everything that goes out is stamped** in `attendance_notices` (`UNIQUE (organization_id,
+key)`: `lesson:<session>:<originalDate>`, `day:<teacher>:<date>`, `evening:<teacher>:<date>`,
+`close:<date>`, `parents:<course>:<date>`, `director:<date>`), so a restart never sends twice
+and a server back the same evening catches up. As with the debtors lists, a message counts
+once Telegram answered, even with a refusal; one that got no answer (and its bell) is tried
+on the next tick. Changing a group's parents' chat drops that day's `parents:` stamp.
+`AttendanceSweep` looks 10 s after start and then every `ATTENDANCE_TICK_MS` (a minute), and
+works each centre through `TenantJobRunner`.
+
+**The table picture is drawn on the server without a browser**: `@napi-rs/canvas` (prebuilt
+for Windows and for `node:22-alpine`'s musl) with the bundled Noto Sans in
+`apps/api/src/assets/fonts/` (OFL; Latin, Cyrillic and `‘`/`’`), copied to `dist/assets` by
+`nest-cli.json`'s `assets`. Do not rely on system fonts: the Alpine image has none.
+`attendance-report.image.ts` draws 30 students a picture; `columnsFor` is where a readiness
+column goes later.
+
+**A teacher links Telegram with a one-time code** (`TeacherBotService`, `/my-telegram`,
+`myLessons.view`, the profile window's `TeacherBotPanel`), exactly as the director links the
+debtors bot: 8 characters, 10 minutes, stored hashed in `teacher_bot_links`, dead once used,
+`t.me/<bot>?start=<code>` to fill it in. One Telegram account per teacher (linking again
+replaces it); one Telegram account may serve several teacher accounts (someone teaching at
+two centres), and its status reply names them all. Checked on every message — still an
+active teacher account of an active centre with an active teacher record — or the chat is
+anyone's again. The bot is the centre's debtors bot; its webhook offers a message to the
+director's controls, then the teacher's (`useTeacherControls`), then the language buttons.
+A linked teacher's message gets their status; replies are in their EduWay language, else
+their Telegram's. The director sees each teacher's link on the teacher's page.
+
+**The director's monthly report** is the bot's *📅 Davomat hisoboti* button (`d:att`):
+per teacher, lessons closed and skipped that month, then each skipped lesson with "filled
+later", paged under Telegram's limit, stepping back by month.
+
+**Local checks drive a day with a fake clock**: `DEV_CLOCK_FILE` (refused in production) is a
+file holding one ISO instant that `ClockService.now()` returns while it exists, and
+`ATTENDANCE_TICK_MS=2000` makes the sweep quick; `TELEGRAM_API_URL` points the bots at a fake
+Telegram. The seed does not reset `telegram_settings`: clear any fake token with SQL after.
 
 ## Deployment
 

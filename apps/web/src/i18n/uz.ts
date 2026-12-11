@@ -234,6 +234,12 @@ export const uz: Dictionary = {
       autoLabel: 'Qarzdorlar ro‘yxatini har kuni avtomatik yuborish',
       failed: 'Serverga ulanib bo‘lmadi. Qayta urinib ko‘ring.',
     },
+    teacherBot: {
+      title: 'Davomat eslatmalari (Telegram)',
+      intro: 'Davomat eslatmalarini Telegramda olish uchun markaz botiga ulaning: davomati olinmagan darsdan keyin va soat 21:00 da davomat yopilishidan oldin, 20:30 da. Ular har doim EduWay’dagi Bildirishnomalarga ham keladi.',
+      notLinked: 'Hali Telegram hisobi ulanmagan. Eslatmalar faqat EduWay’dagi Bildirishnomalarga keladi.',
+      confirmDisconnect: 'Bu Telegram hisobi uzilsinmi? Shundan keyin eslatmalar faqat EduWay’dagi Bildirishnomalarga keladi.',
+    },
     currentPassword: 'Joriy parol',
     currentPlaceholder: 'Hozirgi parolingiz',
     newPassword: 'Yangi parol',
@@ -580,6 +586,10 @@ export const uz: Dictionary = {
     telegramChatId: 'Telegram guruh ID',
     telegramChatIdHint: (time: string) => `Har kuni soat ${time} da qarzdorlar boti shu guruh qarzdorlarini shu Telegram guruhga yuboradi.`,
     startBot: 'Botni ishga tushirish',
+    parentsChatId: 'Ota-onalar Telegram guruhi ID',
+    parentsChatIdHint:
+      'Botni ota-onalar Telegram guruhiga qo‘shing va shu guruh ID sini bu yerga yozing (yuqoridagi guruh kabi @userinfobot orqali topiladi). Har kuni soat 21:00 da, kunning barcha darslari davomati olingan bo‘lsa, bot o‘sha kungi davomat jadvalini rasm qilib shu guruhga yuboradi.',
+    reportLanguage: 'Hisobot tili',
   },
 
   groupDetail: {
@@ -674,6 +684,10 @@ export const uz: Dictionary = {
       since: (date: string) => `${date} dan beri ishlaydi`,
       worked: (from: string, to: string) => `${from} – ${to} ishlagan`,
       earlierPeriods: 'Avvalgi ish davrlari',
+      telegram: 'Telegram (davomat eslatmalari)',
+      telegramLinked: (who: string) => `Ulangan: ${who}`,
+      telegramNotLinked: 'Ulanmagan: eslatmalar faqat EduWay’dagi Bildirishnomalarga keladi',
+      telegramNoAccount: 'EduWay’ga kirish hisobi yo‘q, shuning uchun eslatma kelmaydi',
       periodOpen: (from: string) => `${from} – hozirgacha`,
       period: (from: string, to: string) => `${from} – ${to}`,
       tabs: { teaching: 'Darslari', salary: 'Ish haqi', months: 'Ish haqi oylari' },
@@ -1590,6 +1604,9 @@ export const uz: Dictionary = {
       future: 'Bu dars hali bo‘lmagan. Davomat o‘sha kuni olinadi.',
       movedFrom: (date: string) => `${date}dan ko‘chirilgan`,
       locked: 'Davomat olingan dars ko‘chirilmaydi',
+      closed: (time: string) =>
+        `Davomat soat ${time} da yopildi: o‘qituvchi uni dars kuni shu vaqtgacha olishi mumkin. Tuzatish uchun direktor yoki administratorga murojaat qiling.`,
+      closesAt: (time: string) => `Bu davomatni bugun soat ${time} gacha olishingiz mumkin. Undan keyin faqat direktor yoki administrator oladi.`,
     },
     my: {
       title: 'Mening darslarim',
@@ -1597,6 +1614,8 @@ export const uz: Dictionary = {
       groups: 'Mening guruhlarim',
       takeAttendance: 'Davomat olish',
       openAttendance: 'Davomat',
+      closed: 'Yopilgan',
+      notTakenUntil: (time: string) => `Olinmagan · ${time} gacha`,
       students: (n: number) => `${n} o‘quvchi`,
       noGroupsTitle: 'Hali guruh yo‘q',
       noGroupsBody: 'Sizga biriktirilgan guruhlar shu yerda ko‘rinadi.',

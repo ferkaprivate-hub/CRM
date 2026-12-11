@@ -105,6 +105,21 @@ export function TeacherDetail({ teacherId, onBack, onEdit }: { teacherId: string
           <InfoItem label={t.common.email} value={teacher.email} />
           <InfoItem label={t.common.subjects} value={teacher.subjects.length > 0 ? teacher.subjects.join(', ') : null} />
           {teacher.notes && <InfoItem label={t.common.notes} value={teacher.notes} />}
+          {/* Whether the attendance reminders reach their Telegram (a centre's, #15). */}
+          {isCentre && teaching?.telegram && (
+            <InfoItem
+              label={t.teachers.detail.telegram}
+              value={
+                teaching.telegram.linked
+                  ? t.teachers.detail.telegramLinked(
+                      teaching.telegram.username ? `@${teaching.telegram.username}` : (teaching.telegram.name ?? 'Telegram'),
+                    )
+                  : teaching.telegram.hasAccount
+                    ? t.teachers.detail.telegramNotLinked
+                    : t.teachers.detail.telegramNoAccount
+              }
+            />
+          )}
         </div>
 
         {earlierPeriods.length > 0 && (

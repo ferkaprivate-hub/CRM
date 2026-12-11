@@ -285,6 +285,22 @@ export interface TeacherTeachingDto {
   classSubjects: TeacherClassSubjectDto[];
   /** Every work period, newest first. */
   workPeriods: TeacherWorkPeriodDto[];
+  /**
+   * A course centre only: whether the teacher's account has linked a Telegram
+   * account to the centre bot, for the attendance reminders. Null at a school.
+   */
+  telegram?: TeacherTelegramDto | null;
+}
+
+/** A teacher's link to the centre bot, as their page shows it. */
+export interface TeacherTelegramDto {
+  /** False when the teacher has no sign-in, or has not linked Telegram. */
+  linked: boolean;
+  /** The teacher has a sign-in, without which nothing can be linked. */
+  hasAccount: boolean;
+  username: string | null;
+  name: string | null;
+  linkedAt: Timestamp | null;
 }
 
 export interface TeacherWorkPeriodDto {
@@ -338,6 +354,14 @@ export interface CourseDto {
   billingWeekdays: number[];
   /** The group's Telegram chat for overdue warnings. Null when not set, and always at a school. */
   telegramChatId: string | null;
+  /**
+   * The parents' Telegram chat, a separate chat from `telegramChatId`, where the
+   * centre bot posts the day's attendance table at 21:00. Null when not set, and
+   * always at a school.
+   */
+  parentsChatId: string | null;
+  /** The language of that table. `uz` until changed, and at a school. */
+  reportLanguage: Language;
   officeId: string | null;
   officeName: string | null;
   enrolledCount: number;
@@ -372,6 +396,10 @@ export interface CreateCourseDto {
   billingWeekdays?: number[];
   /** A course centre only: a Telegram chat id such as `-1001234567890`. */
   telegramChatId?: string | null;
+  /** A course centre only: the parents' Telegram chat id. Empty clears it. */
+  parentsChatId?: string | null;
+  /** A course centre only: the language of the parents' attendance table. */
+  reportLanguage?: Language;
 }
 
 export type UpdateCourseDto = Partial<CreateCourseDto>;

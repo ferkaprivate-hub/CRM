@@ -1569,6 +1569,109 @@ export const MESSAGES = {
     uz: 'Ish boshlangan sana undan oldingi oxirgi ish kunidan ({date}) keyin bo‘lishi kerak.',
     ru: 'Дата начала должна быть позже предыдущего последнего рабочего дня ({date}).',
   },
+  // ── Attendance discipline (course centres; the owner's decisions of 2026-12-12) ──
+  'attendance.closed': {
+    en: 'Attendance for this lesson is closed: a teacher can take or change it until {time} on the lesson’s day. The director or an administrator can still correct it.',
+    uz: 'Bu dars davomati yopilgan: o‘qituvchi uni dars kuni soat {time} gacha olishi yoki o‘zgartirishi mumkin. Direktor yoki administrator hali ham tuzata oladi.',
+    ru: 'Посещаемость этого занятия закрыта: преподаватель может отметить или изменить её до {time} в день занятия. Директор или администратор ещё могут её исправить.',
+  },
+  'teacherBot.notTeacher': {
+    en: 'Only a teacher’s own account can connect Telegram for attendance reminders.',
+    uz: 'Davomat eslatmalari uchun Telegramni faqat o‘qituvchining o‘z hisobi ulay oladi.',
+    ru: 'Подключить Telegram для напоминаний о посещаемости может только аккаунт самого преподавателя.',
+  },
+  'teacherBot.linked': {
+    en: 'Connected! EduWay: {name}, {centre}. Attendance reminders will come here.',
+    uz: 'Ulandi! EduWay: {name}, {centre}. Davomat eslatmalari shu yerga keladi.',
+    ru: 'Подключено! EduWay: {name}, {centre}. Напоминания о посещаемости будут приходить сюда.',
+  },
+  'teacherBot.status': {
+    en: 'This Telegram account gets the attendance reminders of {who}.\n\nTo disconnect it, open your profile on the EduWay website.',
+    uz: 'Bu Telegram hisobiga {who} uchun davomat eslatmalari keladi.\n\nUzish uchun EduWay saytida profilingizni oching.',
+    ru: 'На этот аккаунт Telegram приходят напоминания о посещаемости: {who}.\n\nЧтобы отключить, откройте свой профиль на сайте EduWay.',
+  },
+  'attendance.lessonLine': { en: '• {group}, {time}', uz: '• {group}, {time}', ru: '• {group}, {time}' },
+  'attendance.remindTitle': { en: 'Take attendance', uz: 'Davomatni oling', ru: 'Отметьте посещаемость' },
+  'attendance.remindLesson': {
+    en: 'The lesson is over, and its attendance is not taken yet:\n{lessons}\n\nPlease take it. You can until {time} today.',
+    uz: 'Dars tugadi, lekin uning davomati hali olinmagan:\n{lessons}\n\nIltimos, davomatni oling. Bugun soat {time} gacha olish mumkin.',
+    ru: 'Занятие закончилось, а посещаемость ещё не отмечена:\n{lessons}\n\nПожалуйста, отметьте её. Это можно сделать сегодня до {time}.',
+  },
+  'attendance.remindDay': {
+    en: 'Your lessons for today are over. Attendance is not taken for:\n{lessons}\n\nPlease take it. You can until {time} today.',
+    uz: 'Bugungi darslaringiz tugadi. Quyidagi darslar davomati olinmagan:\n{lessons}\n\nIltimos, davomatni oling. Bugun soat {time} gacha olish mumkin.',
+    ru: 'Ваши занятия на сегодня закончились. Посещаемость не отмечена:\n{lessons}\n\nПожалуйста, отметьте её. Это можно сделать сегодня до {time}.',
+  },
+  'attendance.eveningTitle': { en: 'Attendance closes at {time}', uz: 'Davomat soat {time} da yopiladi', ru: 'Посещаемость закроется в {time}' },
+  'attendance.evening': {
+    en: 'At {time} attendance closes and the reports go to parents. Please take today’s attendance now.',
+    uz: 'Soat {time} da davomat yopiladi va ota-onalarga hisobot yuboriladi. Iltimos, bugungi davomatni hozir oling.',
+    ru: 'В {time} посещаемость закроется, а родителям уйдут отчёты. Пожалуйста, отметьте сегодняшнюю посещаемость сейчас.',
+  },
+  'attendance.eveningOpen': {
+    en: 'Not taken yet:\n{lessons}',
+    uz: 'Hali olinmagan:\n{lessons}',
+    ru: 'Ещё не отмечено:\n{lessons}',
+  },
+  'attendance.eveningDone': {
+    en: 'All of today’s lessons are taken. Thank you!',
+    uz: 'Bugungi barcha darslar davomati olingan. Rahmat!',
+    ru: 'Посещаемость всех сегодняшних занятий отмечена. Спасибо!',
+  },
+  'attendance.skippedTitle': {
+    en: 'Lessons without attendance, {date}',
+    uz: 'Davomati olinmagan darslar, {date}',
+    ru: 'Занятия без посещаемости, {date}',
+  },
+  'attendance.skipped': {
+    en: '{centre}, {date}\nThese lessons had no attendance by {time}:\n{lines}\n\nTheir groups’ parents got no report today.',
+    uz: '{centre}, {date}\nQuyidagi darslar davomati soat {time} gacha olinmadi:\n{lines}\n\nBu guruhlarning ota-onalariga bugun hisobot yuborilmadi.',
+    ru: '{centre}, {date}\nУ этих занятий к {time} не было посещаемости:\n{lines}\n\nРодители этих групп сегодня отчёт не получили.',
+  },
+  'attendance.skippedLine': { en: '• {time} · {group} · {teacher}', uz: '• {time} · {group} · {teacher}', ru: '• {time} · {group} · {teacher}' },
+  'attendance.noTeacher': { en: 'no teacher', uz: 'o‘qituvchisiz', ru: 'без преподавателя' },
+  // The director's monthly report in the bot.
+  'debtorsBot.btnAttendance': { en: '📅 Attendance report', uz: '📅 Davomat hisoboti', ru: '📅 Отчёт о посещаемости' },
+  'attendanceReport.title': {
+    en: '{centre}\nAttendance report, {month}',
+    uz: '{centre}\nDavomat hisoboti, {month}',
+    ru: '{centre}\nОтчёт о посещаемости, {month}',
+  },
+  'attendanceReport.empty': {
+    en: 'No lesson was closed at 21:00 this month.',
+    uz: 'Bu oyda soat 21:00 da yopilgan dars yo‘q.',
+    ru: 'В этом месяце в 21:00 не закрывалось ни одного занятия.',
+  },
+  'attendanceReport.byTeacher': {
+    en: 'Skipped / lessons, by teacher:',
+    uz: 'O‘qituvchilar bo‘yicha (olinmagan / darslar):',
+    ru: 'По преподавателям (без отметки / занятий):',
+  },
+  'attendanceReport.teacherLine': { en: '{teacher} — {skipped} of {total}', uz: '{teacher} — {total} tadan {skipped} ta', ru: '{teacher} — {skipped} из {total}' },
+  'attendanceReport.details': { en: 'Skipped lessons:', uz: 'Davomati olinmagan darslar:', ru: 'Занятия без отметки:' },
+  'attendanceReport.detailLine': {
+    en: '{date} · {group} · {time} · {teacher}',
+    uz: '{date} · {group} · {time} · {teacher}',
+    ru: '{date} · {group} · {time} · {teacher}',
+  },
+  'attendanceReport.filledLater': { en: ' (filled later)', uz: ' (keyin to‘ldirilgan)', ru: ' (заполнено позже)' },
+  'attendanceReport.noSkips': { en: 'No lesson was skipped.', uz: 'Davomati olinmagan dars yo‘q.', ru: 'Пропущенных отметок нет.' },
+  'attendanceReport.page': { en: 'Page {page} of {pages}', uz: '{pages} sahifadan {page}-sahifa', ru: 'Страница {page} из {pages}' },
+  'attendanceReport.btnOlder': { en: '« Back', uz: '« Oldingi', ru: '« Назад' },
+  'attendanceReport.btnNewer': { en: 'More »', uz: 'Keyingi »', ru: 'Далее »' },
+  // The parents' table, rendered as a picture.
+  'attendanceImage.title': { en: 'Attendance', uz: 'Davomat', ru: 'Посещаемость' },
+  'attendanceImage.student': { en: 'Student', uz: 'O‘quvchi', ru: 'Ученик' },
+  'attendanceImage.present': { en: 'Present', uz: 'Kelgan', ru: 'Был' },
+  'attendanceImage.late': { en: 'Late', uz: 'Kechikkan', ru: 'Опоздал' },
+  'attendanceImage.absent': { en: 'Absent', uz: 'Kelmagan', ru: 'Не был' },
+  'attendanceImage.excused': { en: 'Excused', uz: 'Sababli', ru: 'Уважит.' },
+  'attendanceImage.summary': {
+    en: '{came} of {total} came',
+    uz: '{total} tadan {came} ta keldi',
+    ru: 'Пришли {came} из {total}',
+  },
+  'attendanceImage.caption': { en: '{group}: attendance, {date}', uz: '{group}: davomat, {date}', ru: '{group}: посещаемость, {date}' },
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which
   // cuts a segment from 160 characters to 70. Russian cannot avoid that; the

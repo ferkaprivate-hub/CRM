@@ -109,9 +109,14 @@ export interface TelegramUpdate {
  * Test and production may share one bot (the owner's decision), and a bot has
  * one address, so the slot also says which server the bot is answering on.
  */
+/** How long the site's own Mini App address is trusted before Telegram is asked again. */
+const SITE_URL_TTL_MS = 10 * 60_000;
+
 @Injectable()
 export class TelegramBotsService {
   private director: DirectorControls | null = null;
+  private teacher: DirectorControls | null = null;
+  private siteUrl: { url: string | null; at: number } | null = null;
   private readonly settings;
 
   constructor(
@@ -129,6 +134,33 @@ export class TelegramBotsService {
    */
   useDirectorControls(controls: DirectorControls): void {
     this.director = controls;
+  }
+
+  /**
+   * A course centre teacher's link to the same bot (the attendance module),
+   * offered an update after the director's controls: a one-time code that is
+   * not a director's, or a message from a linked teacher.
+   */
+  useTeacherControls(controls: DirectorControls): void {
+    this.teacher = controls;
+  }
+
+  /**
+   * An "Open EduWay" button for a private message, opening this site as a Mini
+   * App: the page the site's own Mini App bot's menu button opens (one bot per
+   * site, so never the other site's). None while this site has no Mini App bot.
+   */
+  async openEduWay(language: Language): Promise<InlineKeyboard | undefined> {
+    if (!this.siteUrl || Date.now() - this.siteUrl.at > SITE_URL_TTL_MS) {
+      const token = (await this.telegram.config()).miniappBotToken;
+      const button = token ? await this.telegram.menuButton(token) : null;
+      const url = button?.ok && button.result?.type === 'web_app' ? (button.result.web_app?.url ?? null) : null;
+      // A failed lookup is not remembered: the next message asks again.
+      if (token && !button?.answered) return undefined;
+      this.siteUrl = { url, at: Date.now() };
+    }
+    const url = this.siteUrl.url;
+    return url ? { inline_keyboard: [[{ text: translate(language, 'miniAppBot.open'), web_app: { url } }]] } : undefined;
   }
 
   /** The time the caller's centre posts its lists; the default outside one. */
@@ -314,6 +346,7 @@ export class TelegramBotsService {
    */
   async handleDebtorsUpdate(token: string, update: TelegramUpdate): Promise<boolean> {
     if (this.director && (await this.director(token, update))) return true;
+    if (this.teacher && (await this.teacher(token, update))) return true;
     const query = update.callback_query;
     if (query) {
       const language = query.data?.startsWith('lang:') ? query.data.slice(5) : null;

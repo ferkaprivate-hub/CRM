@@ -7,7 +7,7 @@ import { ClockService } from '../../common/services/clock.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, CourseLesson, CourseSession, Payment, Room } from '../../database/entities';
+import { AttendanceNotice, Course, CourseLesson, CourseSession, Payment, Room } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
@@ -22,6 +22,7 @@ export class CoursesService extends CrudService<Course> {
   private readonly rooms: TenantRepository<Room>;
   private readonly payments: TenantRepository<Payment>;
   private readonly lessons: TenantRepository<CourseLesson>;
+  private readonly notices: TenantRepository<AttendanceNotice>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -38,6 +39,7 @@ export class CoursesService extends CrudService<Course> {
     this.rooms = repos.forEntity(Room);
     this.payments = repos.forEntity(Payment);
     this.lessons = repos.forEntity(CourseLesson);
+    this.notices = repos.forEntity(AttendanceNotice);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -83,12 +85,19 @@ export class CoursesService extends CrudService<Course> {
   private formFields<T extends UpdateCourseDto>(dto: T): T {
     const { endDate: _endDate, isActive: _isActive, ...kept } = dto;
     if (this.isSchool) {
-      const { billingWeekdays: _billingWeekdays, telegramChatId: _telegramChatId, ...rest } = kept;
+      const {
+        billingWeekdays: _billingWeekdays,
+        telegramChatId: _telegramChatId,
+        parentsChatId: _parentsChatId,
+        reportLanguage: _reportLanguage,
+        ...rest
+      } = kept;
       return rest as T;
     }
     const out = { ...kept } as T;
     if (out.billingWeekdays) out.billingWeekdays = [...new Set(out.billingWeekdays)].sort((a, b) => a - b);
     if (out.telegramChatId !== undefined) out.telegramChatId = out.telegramChatId?.trim() || null;
+    if (out.parentsChatId !== undefined) out.parentsChatId = out.parentsChatId?.trim() || null;
     return out;
   }
 
@@ -157,6 +166,11 @@ export class CoursesService extends CrudService<Course> {
     // A newly linked Telegram chat gets today's debtor list, not tomorrow's.
     if (fields.telegramChatId !== undefined && (fields.telegramChatId ?? null) !== (before.telegramChatId ?? null)) {
       await this.repo.update(id, { telegramDebtorsSentOn: null });
+    }
+    // A parents' chat set or corrected after 21:00 still gets today's table.
+    if (fields.parentsChatId !== undefined && (fields.parentsChatId ?? null) !== (before.parentsChatId ?? null)) {
+      const sent = await this.notices.findOne({ where: { key: `parents:${id}:${this.clock.today()}` } });
+      if (sent) await this.notices.delete(sent.id);
     }
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
     if (await this.billingMoved(before, updated)) {

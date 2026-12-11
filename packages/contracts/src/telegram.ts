@@ -112,3 +112,14 @@ export interface UpdateDirectorBotDto {
   time?: string;
   auto?: boolean;
 }
+
+/**
+ * A course centre teacher's own link to the centre bot (the debtors bot), as
+ * their profile window shows it: the attendance reminders go there.
+ */
+export interface TeacherBotDto {
+  /** The bot's @name, for the "open the bot" link. */
+  botUsername: string;
+  /** The Telegram account the reminders go to, or null while none is linked. */
+  linked: { username: string | null; name: string | null; linkedAt: string } | null;
+}

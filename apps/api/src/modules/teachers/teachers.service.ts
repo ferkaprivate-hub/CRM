@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { In, IsNull, MoreThanOrEqual, type FindManyOptions } from 'typeorm';
-import type { DateOnly, TeacherClassSubjectDto, TeacherGroupDto, TeacherTeachingDto } from '@edu/contracts';
+import type { DateOnly, TeacherClassSubjectDto, TeacherGroupDto, TeacherTeachingDto, TeacherTelegramDto } from '@edu/contracts';
+import { TenantContext } from '../../common/tenant/tenant-context';
 import { CrudService } from '../../common/services/crud.service';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
@@ -12,6 +13,7 @@ import {
   Lesson,
   SalaryPayout,
   Teacher,
+  TeacherBotLink,
   TeacherWorkPeriod,
 } from '../../database/entities';
 import { msg } from '../../common/i18n';
@@ -32,9 +34,12 @@ export class TeachersService extends CrudService<Teacher> {
   private readonly courses;
   private readonly assignments;
 
+  private readonly botLinks;
+
   constructor(
     repos: TenantRepositoryFactory,
     private readonly clock: ClockService,
+    private readonly tenant: TenantContext,
   ) {
     super(
       repos,
@@ -51,6 +56,25 @@ export class TeachersService extends CrudService<Teacher> {
     this.payouts = repos.forEntity(SalaryPayout);
     this.courses = repos.forEntity(Course);
     this.assignments = repos.forEntity(ClassSubjectAssignment);
+    this.botLinks = repos.forEntity(TeacherBotLink);
+  }
+
+  /**
+   * Whether the teacher's account linked Telegram for the attendance
+   * reminders, for the director on the teacher's page. A course centre's only;
+   * a school has none of #15.
+   */
+  private async telegramOf(teacher: Teacher): Promise<TeacherTelegramDto | null> {
+    if (this.tenant.orgType !== 'course_center') return null;
+    const link = teacher.userId ? await this.botLinks.findOne({ where: { userId: teacher.userId } }) : null;
+    const linked = Boolean(link?.chatId && link.linkedAt);
+    return {
+      hasAccount: teacher.userId !== null,
+      linked,
+      username: linked ? (link?.telegramUsername ?? null) : null,
+      name: linked ? (link?.telegramName ?? null) : null,
+      linkedAt: linked && link?.linkedAt ? link.linkedAt.toISOString() : null,
+    };
   }
 
   /** The sign-in account and work periods come along: the list shows login status and the start date. */
@@ -198,6 +222,7 @@ export class TeachersService extends CrudService<Teacher> {
       workPeriods: [...(teacher.workPeriods ?? [])]
         .sort((a, b) => b.startedOn.localeCompare(a.startedOn))
         .map((p) => ({ startedOn: p.startedOn, endedOn: p.endedOn })),
+      telegram: await this.telegramOf(teacher),
     };
   }
 

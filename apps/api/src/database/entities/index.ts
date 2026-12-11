@@ -52,10 +52,12 @@ import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
 import { DebtorsBotLink } from './debtors-bot-link.entity';
+import { AttendanceCheck, AttendanceNotice, TeacherBotLink } from './attendance-discipline.entity';
 import { SalaryPayout, SalaryTariff, SalaryTariffRate, TeacherSalaryTerm, TeacherWorkPeriod } from './salary.entity';
 import { User } from './user.entity';
 
 export * from './base.entity';
+export type { AttendanceNoticeKind } from './attendance-discipline.entity';
 export {
   ActionLog,
   AcademicYear,
@@ -108,6 +110,9 @@ export {
   Teacher,
   TelegramSettings,
   DebtorsBotLink,
+  TeacherBotLink,
+  AttendanceNotice,
+  AttendanceCheck,
   SalaryTariff,
   SalaryTariffRate,
   TeacherSalaryTerm,
@@ -168,6 +173,9 @@ export const entities = [
   Teacher,
   TelegramSettings,
   DebtorsBotLink,
+  TeacherBotLink,
+  AttendanceNotice,
+  AttendanceCheck,
   SalaryTariff,
   SalaryTariffRate,
   TeacherSalaryTerm,

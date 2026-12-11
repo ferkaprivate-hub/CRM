@@ -30,6 +30,7 @@ import { RolesModule } from './modules/roles/roles.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DebtorsModule } from './modules/debtors/debtors.module';
+import { AttendanceModule } from './modules/attendance/attendance.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { FinanceModule } from './modules/finance/finance.module';
 import { PaymentsModule } from './modules/payments/payments.module';
@@ -71,6 +72,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     StudentsModule,
     CoursesModule,
     SchedulesModule,
+    AttendanceModule,
     SalariesModule,
     CamerasModule,
     TasksModule,

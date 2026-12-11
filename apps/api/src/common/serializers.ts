@@ -133,6 +133,8 @@ export function toCourseDto(c: Course, phase: GroupPhase, enrolledCount = 0): Co
     phase,
     billingWeekdays: c.billingWeekdays ?? [],
     telegramChatId: c.telegramChatId ?? null,
+    parentsChatId: c.parentsChatId ?? null,
+    reportLanguage: c.reportLanguage ?? 'uz',
     officeId: c.officeId,
     officeName: c.office?.name ?? null,
     enrolledCount,

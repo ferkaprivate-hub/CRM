@@ -8,6 +8,7 @@ import { Button, Modal, Spinner } from '@/components/ui';
 import { ChargeToggle } from './ChargeToggle';
 import { useI18n } from '@/i18n';
 import { formatDateTime, formatDayMonth } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
 import { dotClass, weekdayOf } from '@/lib/schedule';
 import { ATTENDANCE_VALUES, attendanceInitial, attendanceLabel, attendanceTone, weekdayLabel } from '@/lib/school';
@@ -188,6 +189,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   const [charging, setCharging] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canMark = can('groups.attendance', 'myLessons.attendance');
+  const { user } = useAuth();
 
   // Switching a missed lesson's money side on a register already taken: saved at
   // once, shown from the save's own answer, while bills and debtors catch up.
@@ -253,7 +255,13 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
 
   const future = lesson?.state === 'upcoming';
   const taken = lesson?.state === 'taken';
-  const showRegister = Boolean(detail) && !future && canMark && (!taken || editing);
+  // A teacher account's register closes at 21:00 on the lesson's day (the
+  // owner's decision of 2026-12-12); the server says so, and refuses a save.
+  const closed = detail?.attendanceClosed === true;
+  const mayMark = canMark && !closed;
+  const showRegister = Boolean(detail) && !future && mayMark && (!taken || editing);
+  const closesToday =
+    !closed && !future && lesson?.date === detail?.today && user?.role === 'teacher' && detail?.attendanceClosesAt;
 
   const counts = { present: 0, absent: 0, late: 0, excused: 0 };
   for (const row of Object.values(draft)) counts[row.status]++;
@@ -306,6 +314,16 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
               <Clock size={15} className="shrink-0 text-slate-400" /> {t.schedules.window.future}
             </p>
           )}
+          {closed && (
+            <p className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <Lock size={15} className="mt-0.5 shrink-0" /> {t.schedules.window.closed(detail.attendanceClosesAt ?? '21:00')}
+            </p>
+          )}
+          {closesToday && !taken && (
+            <p className="mb-3 flex items-center gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">
+              <Clock size={15} className="shrink-0" /> {t.schedules.window.closesAt(detail.attendanceClosesAt ?? '21:00')}
+            </p>
+          )}
           {lesson?.moved && lesson.originalDate !== lesson.date && (
             <p className="mb-3 text-sm text-violet-700">
               {t.schedules.window.movedFrom(formatDayMonth(lesson.originalDate))}
@@ -348,7 +366,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
           {/* Not taken, and either still to come or not this person's to mark: who is on it. */}
           {!showRegister && !taken && (
             <>
-              {!future && !canMark && (
+              {!future && !mayMark && (
                 <p className="mb-2 text-sm text-slate-500">{t.school.attendance.notTaken}</p>
               )}
               <div className="divide-y divide-slate-100">
@@ -387,7 +405,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
                   {saving ? t.common.saving : t.school.attendance.save}
                 </Button>
               </>
-            ) : taken && canMark ? (
+            ) : taken && mayMark ? (
               <Button variant="secondary" onClick={() => setEditing(true)}>
                 <Pencil size={15} /> {t.common.edit}
               </Button>
