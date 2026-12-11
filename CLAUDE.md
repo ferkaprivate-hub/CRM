@@ -755,9 +755,12 @@ group would have opened on a month of red squares on the day this shipped.
 `StudentLessonCalendar`), with the list one tap away and the choice remembered on the
 browser (`studentLessons.view`). Both read `GET /students/:id/lessons`, so the API did not
 change. Every day of the month is a square, Monday first; a lesson is a chip in its group's
-colour with the student's mark (a letter below 640 px, the word above), a moved lesson is
-drawn as on the group's calendar (crossed out where it was, `← date` where it went while
-unmarked), and days with nothing are plain. **A group's colour there is the student's own**
+colour with the student's mark as a letter (the words are in the key, the hover text and the
+day), a moved lesson is drawn as on the group's calendar (crossed out where it was, `← date`
+where it went while unmarked), and days with nothing are plain. **It does not fill the page**
+(the owner's "make that smaller", 2026-12-11, #14b): a phone gets the whole width, but from
+640 px the calendar keeps a fixed width of about 550 px at the start of the page, and from
+1280 px the month's attendance and the key, with a count beside each sign, stand beside it. **A group's colour there is the student's own**
 (`groupColours` in `lib/schedule.ts`, the groups in name order), not its schedule's: a
 schedule's colour is chosen within its group, so two groups nearly always shared the first
 one. The list uses the same colours. Tapping a day opens its lessons in a `Modal` (so

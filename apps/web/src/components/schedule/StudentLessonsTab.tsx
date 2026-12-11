@@ -98,7 +98,8 @@ export function StudentLessonsTab({ studentId }: { studentId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      {/* Beside the compact calendar from 640 px up, rather than at the far edge of the page. */}
+      <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
         <div role="group" aria-label={t.studentLessons.view} className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-white p-0.5">
           {views.map((item) => (
             <button
