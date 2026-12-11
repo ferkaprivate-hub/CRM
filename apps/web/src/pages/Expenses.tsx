@@ -10,6 +10,7 @@ import type { Expense, ExpenseInsert, ExpenseCategory } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 /** Expenses feed the dashboard's net figures, so both families move together. */
 const EXPENSE_KEYS = [qk.expenses.all, qk.dashboard.all];
@@ -151,7 +152,7 @@ export function Expenses() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.common.date, t.expenses.category, t.common.description, t.expenses.vendor, t.common.amount, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.common.date}</th>
@@ -174,7 +175,7 @@ export function Expenses() {
                     <td className="px-6 py-4 text-sm text-slate-900">{e.description}</td>
                     <td className="px-6 py-4 text-sm text-slate-500">{e.vendor || '—'}</td>
                     <td className="px-6 py-4 text-sm font-medium text-slate-900">{formatCurrency(Number(e.amount))}</td>
-                    <td className="px-6 py-4">
+                    <td data-phone="actions" className="px-6 py-4">
                       <div className="flex justify-end">
                         {can('expenses.delete') && (
                           <button
@@ -193,7 +194,7 @@ export function Expenses() {
               <tfoot>
                 <tr className="border-t border-slate-200 bg-slate-50">
                   <td colSpan={4} className="px-6 py-3 text-sm font-semibold text-slate-700">{t.common.total}</td>
-                  <td className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(total)}</td>
+                  <td data-label={t.common.amount} className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(total)}</td>
                   <td></td>
                 </tr>
               </tfoot>

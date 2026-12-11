@@ -28,6 +28,7 @@ import { StudentOpenTasks, StudentTaskButton, StudentTaskHistory } from '@/compo
 import { StudentContractButton, StudentContractList } from '@/components/StudentContracts';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 interface StudentDetailProps {
   studentId: string;
@@ -416,7 +417,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <EmptyState icon={<BookOpen size={32} />} title={t.studentDetail.noGroupsTitle} description={t.studentDetail.noGroupsBody} />
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="w-full">
+              <table className="w-full phone-cards" style={phoneCardLabels([t.common.group, t.common.subject, t.studentDetail.monthlyFee, t.common.enrolled, t.common.status, t.common.action])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-6 py-3">{t.common.group}</th>
@@ -430,12 +431,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 <tbody className="divide-y divide-slate-100">
                   {enrollments.map((e) => (
                     <tr key={e.id} className="transition hover:bg-slate-50/50">
-                      <td className="px-6 py-4 font-medium text-slate-900">{e.courseName ?? '—'}</td>
+                      <td data-phone="title" className="px-6 py-4 font-medium text-slate-900">{e.courseName ?? '—'}</td>
                       <td className="px-6 py-4">{'—'}</td>
                       <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(feeOf(e))}</td>
                       <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                       <td className="px-6 py-4"><Badge status={e.status} /></td>
-                      <td className="px-6 py-4 text-right">
+                      <td data-phone="actions" className="px-6 py-4 text-right">
                         {e.status === 'active' && can('groups.enroll') && (
                           <button onClick={() => handleWithdraw(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.studentDetail.removeFromGroup}>
                             <Trash2 size={16} />
@@ -468,7 +469,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <EmptyState icon={<Wallet size={32} />} title={t.studentDetail.noPaymentsTitle} description={t.studentDetail.noPaymentsBody} />
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="w-full">
+              <table className="w-full phone-cards" style={phoneCardLabels([t.studentDetail.monthOrDate, t.common.group, t.common.type, t.common.billed, t.common.paid, t.common.owed, t.common.method, t.common.status, t.common.actions])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-6 py-3">{t.studentDetail.monthOrDate}</th>
@@ -487,7 +488,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                     const owed = Number(p.amount) - Number(p.amountPaid);
                     return (
                       <tr key={p.id} className={`transition hover:bg-slate-50/50 ${p.status === 'overdue' ? 'bg-rose-50/30' : ''}`}>
-                        <td className="px-6 py-4 text-sm text-slate-700">
+                        <td data-phone="title" className="px-6 py-4 text-sm text-slate-700">
                           {p.paymentType === 'monthly' ? formatMonth(p.billingMonth.slice(0, 7)) : formatDate(p.billingMonth)}
                         </td>
                         <td className="px-6 py-4 text-sm text-slate-600">{p.courseName ?? '—'}</td>
@@ -501,7 +502,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                         <td className={`px-6 py-4 text-sm font-bold ${owed > 0 ? 'text-rose-600' : 'text-slate-400'}`}>{formatCurrency(owed)}</td>
                         <td className="px-6 py-4 text-sm capitalize text-slate-500">{labelOf(t.paymentMethods, p.paymentMethod)}</td>
                         <td className="px-6 py-4"><Badge status={p.status} /></td>
-                        <td className="px-6 py-4">
+                        <td data-phone="actions" className="px-6 py-4">
                           <div className="flex justify-end gap-1">
                             {p.status !== 'paid' && (
                               <>
@@ -522,9 +523,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50">
                     <td colSpan={3} className="px-6 py-3 text-sm font-semibold text-slate-700">{t.common.totals}</td>
-                    <td className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(totalDue)}</td>
-                    <td className="px-6 py-3 text-sm font-bold text-emerald-600">{formatCurrency(totalPaid)}</td>
-                    <td className="px-6 py-3 text-sm font-bold text-rose-600">{formatCurrency(outstanding)}</td>
+                    <td data-label={t.common.billed} className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(totalDue)}</td>
+                    <td data-label={t.common.paid} className="px-6 py-3 text-sm font-bold text-emerald-600">{formatCurrency(totalPaid)}</td>
+                    <td data-label={t.common.owed} className="px-6 py-3 text-sm font-bold text-rose-600">{formatCurrency(outstanding)}</td>
                     <td colSpan={3}></td>
                   </tr>
                 </tfoot>

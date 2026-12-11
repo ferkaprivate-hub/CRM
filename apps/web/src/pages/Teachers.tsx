@@ -18,6 +18,7 @@ import type { TeacherAccountResultDto } from '@edu/contracts';
 import { useCan } from '@/lib/permissions';
 import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 import { ask, notify } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 /**
  * A teacher's name is flattened onto every group row, so both families move;
@@ -319,7 +320,7 @@ export function Teachers() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.common.name, t.common.contact, t.common.subject, t.teachers.groups, t.common.status, t.school.teacherAccount.column, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.common.name}</th>
@@ -336,7 +337,7 @@ export function Teachers() {
                   const groups = getTeacherGroups(teacher.id);
                   return (
                     <tr key={teacher.id} className="transition hover:bg-slate-50/50">
-                      <td className="px-6 py-4">
+                      <td data-phone="title" className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700">
                             {teacher.firstName[0]}
@@ -386,7 +387,7 @@ export function Teachers() {
                       <td className="px-6 py-4">
                         <Badge status={teacher.status} />
                       </td>
-                      <td className="px-6 py-4">
+                      <td data-phone="wide" className="px-6 py-4">
                           {teacher.userId ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <Badge
@@ -430,7 +431,7 @@ export function Teachers() {
                             </Button>
                           ) : null}
                       </td>
-                      <td className="px-6 py-4">
+                      <td data-phone="actions" className="px-6 py-4">
                         <div className="flex justify-end gap-1">
                           {can('teachers.update') && (
                             <button

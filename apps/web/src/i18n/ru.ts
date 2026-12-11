@@ -67,6 +67,7 @@ export const ru: Dictionary = {
     theme: 'Тёмная тема',
     themeToDark: 'Включить тёмную тему',
     themeToLight: 'Включить светлую тему',
+    printInBrowser: 'В Telegram нельзя печатать. Страница открывается в браузере: войдите там, если попросят, и распечатайте.',
   },
   feedback: {
     done: {
@@ -164,6 +165,9 @@ export const ru: Dictionary = {
     profile: 'Профиль',
     signOut: 'Выйти',
     accountMenu: 'Меню учётной записи',
+    openMenu: 'Открыть меню',
+    closeMenu: 'Закрыть меню',
+    unreadChat: (count: number) => `Новых сообщений в чате поддержки: ${count}`,
     cameras: 'Камеры',
     tasks: 'Задачи',
     user: 'Пользователь',

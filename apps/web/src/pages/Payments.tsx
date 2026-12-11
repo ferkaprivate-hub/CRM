@@ -11,6 +11,7 @@ import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const emptyForm = {
   studentId: '',
@@ -220,7 +221,7 @@ export function Payments() {
           <EmptyState icon={<Wallet size={32} />} title={t.payments.emptyTitle} description={t.payments.emptyBody} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.common.student, t.common.group, t.common.type, t.common.billed, t.common.paid, t.common.method, t.common.dueDate, t.common.status, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.common.student}</th>
@@ -237,7 +238,7 @@ export function Payments() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((p) => (
                   <tr key={p.id} className="transition hover:bg-slate-50/50">
-                    <td className="px-6 py-4 font-medium text-slate-900">{p.studentName}</td>
+                    <td data-phone="title" className="px-6 py-4 font-medium text-slate-900">{p.studentName}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{p.courseName ?? '—'}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${p.paymentType === 'one_time' ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}`}>
@@ -252,7 +253,7 @@ export function Payments() {
                     <td className="px-6 py-4 text-sm capitalize text-slate-500">{labelOf(t.paymentMethods, p.paymentMethod)}</td>
                     <td className="px-6 py-4 text-sm text-slate-500">{formatDate(p.dueDate)}</td>
                     <td className="px-6 py-4"><Badge status={p.status} /></td>
-                    <td className="px-6 py-4">
+                    <td data-phone="actions" className="px-6 py-4">
                       <div className="flex justify-end gap-1">
                         {p.status !== 'paid' && (
                           <button onClick={() => handleMarkPaid(p)} className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-600" title={t.payments.markPaid}>

@@ -13,6 +13,7 @@ import { useCan } from '@/lib/permissions';
 import { useTeacherDetail } from '@/queries/hooks';
 import { useTeacherSalary, useTeacherSalaryMonths, useTeacherTeaching } from '@/queries/salaries';
 import type { Teacher } from '@/types/database';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 type Tab = 'teaching' | 'salary' | 'months';
 
@@ -160,7 +161,7 @@ function TeachingTab({ teacherId, isSchool }: { teacherId: string; isSchool: boo
           </div>
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.common.group, t.common.subject, t.teachers.detail.role, t.common.status])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.common.group}</th>
@@ -172,7 +173,7 @@ function TeachingTab({ teacherId, isSchool }: { teacherId: string; isSchool: boo
               <tbody className="divide-y divide-slate-100">
                 {data.groups.map((g) => (
                   <tr key={g.id} className="transition hover:bg-slate-50/50">
-                    <td className="px-6 py-3">
+                    <td data-phone="title" className="px-6 py-3">
                       <Link to={`/groups/${g.id}`} className="font-medium text-sky-700 hover:underline">{g.name}</Link>
                     </td>
                     <td className="px-6 py-3 text-sm text-slate-600">{g.subject ?? '—'}</td>
@@ -289,7 +290,7 @@ function MonthsTab({ teacherId, teacherName }: { teacherId: string; teacherName:
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <table className="w-full">
+      <table className="w-full phone-cards" style={phoneCardLabels([t.common.month, t.salaries.columns.total, t.salaries.columns.paid, t.salaries.columns.owed, t.salaries.columns.status, null])}>
         <thead>
           <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <th className="px-4 py-3">{t.common.month}</th>
@@ -306,7 +307,7 @@ function MonthsTab({ teacherId, teacherName }: { teacherId: string; teacherName:
             return (
               <Fragment key={m.month}>
                 <tr className="cursor-pointer transition hover:bg-slate-50/50" onClick={() => setOpen(isOpen ? null : m.month)}>
-                  <td className="px-4 py-3 text-sm font-medium text-slate-900">
+                  <td data-phone="title" className="px-4 py-3 text-sm font-medium text-slate-900">
                     {formatMonth(m.month)}
                     {m.running && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{t.salaries.running}</span>}
                   </td>
@@ -314,7 +315,7 @@ function MonthsTab({ teacherId, teacherName }: { teacherId: string; teacherName:
                   <td className="px-4 py-3 text-right text-sm text-emerald-700">{formatCurrency(m.paid)}</td>
                   <td className="px-4 py-3 text-right text-sm text-rose-700">{formatCurrency(m.owed)}</td>
                   <td className="px-4 py-3"><SalaryStatusBadge status={m.status} /></td>
-                  <td className="px-4 py-3 text-right text-slate-400">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</td>
+                  <td data-phone="actions" className="px-4 py-3 text-right text-slate-400">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</td>
                 </tr>
                 {isOpen && (
                   <tr className="bg-slate-50/60">

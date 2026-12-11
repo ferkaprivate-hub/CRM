@@ -5,6 +5,7 @@ import { ApiError } from '@/api/http';
 import { useSocket } from '@/lib/socket';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/i18n';
+import { useCloseOnBack } from '@/lib/backStack';
 
 interface ChatMessage {
   id: string;
@@ -55,9 +56,18 @@ interface ChatContext {
 interface ChatWidgetProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * The round button in the corner, below the `lg` breakpoint. On a phone it
+   * sat on top of whatever was under it (a group's "Manage schedules", a
+   * row's delete), so a screen with its own way in (the panel's phone menu)
+   * turns it off there and opens the chat itself.
+   */
+  buttonOnPhones?: boolean;
+  /** Messages from support not yet seen, for a screen showing them elsewhere. */
+  onUnreadChange?: (count: number) => void;
 }
 
-export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetProps) {
+export function ChatWidget({ open: controlledOpen, onOpenChange, buttonOnPhones = true, onUnreadChange }: ChatWidgetProps) {
   const { user: profile, organization } = useAuth();
   const { t } = useI18n();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -248,6 +258,19 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
     markAsRead();
   };
 
+  // Opened from elsewhere (the phone menu, a notification): read all the same.
+  useEffect(() => {
+    if (open) markAsRead();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on opening, nothing else
+  }, [open]);
+
+  useEffect(() => {
+    onUnreadChange?.(unreadCount);
+  }, [unreadCount, onUnreadChange]);
+
+  // Telegram's Back button closes the panel first.
+  useCloseOnBack(open, () => setOpen(false));
+
   const hasThread = !!threadId;
 
   return (
@@ -256,7 +279,9 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
       {!open && (
         <button
           onClick={handleOpen}
-          className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-sky-600 text-white shadow-lg shadow-sky-600/30 transition hover:scale-105 hover:bg-sky-700"
+          aria-label={t.chat.title}
+          title={t.chat.title}
+          className={`fixed bottom-[calc(1.5rem_+_var(--safe-bottom))] right-6 z-40 h-14 w-14 items-center justify-center rounded-full bg-sky-600 text-white shadow-lg shadow-sky-600/30 transition hover:scale-105 hover:bg-sky-700 ${buttonOnPhones ? 'flex' : 'hidden lg:flex'}`}
         >
           <MessageCircle size={26} />
           {unreadCount > 0 && (
@@ -272,7 +297,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange }: ChatWidgetPro
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-6 right-6 z-40 flex h-[520px] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div className="fixed bottom-[calc(1rem_+_var(--safe-bottom))] right-4 z-40 flex h-[520px] max-h-[calc(100dvh_-_2rem_-_var(--safe-top)_-_var(--safe-bottom))] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:bottom-[calc(1.5rem_+_var(--safe-bottom))] sm:right-6">
           {/* Header */}
           <div className="flex items-center justify-between bg-sky-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2">

@@ -12,6 +12,7 @@ import { useRoleName } from '@/lib/roleName';
 import { useAuth } from '@/lib/auth';
 import { CredentialsModal, type Credentials } from '@/components/CredentialsModal';
 import { ask, notify } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const STAFF_KEYS = [qk.staff.all];
 
@@ -204,7 +205,7 @@ export function Staff() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.common.name, t.staff.position, t.common.office, t.common.contact, t.staff.role, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.common.name}</th>
@@ -218,7 +219,7 @@ export function Staff() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((s) => (
                   <tr key={s.id} className="transition hover:bg-slate-50/50">
-                    <td className="px-6 py-4">
+                    <td data-phone="title" className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         {s.avatarUrl ? (
                           <img src={s.avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover" />
@@ -244,7 +245,7 @@ export function Staff() {
                         label={s.isDirector ? t.permissions.kinds.director : s.roleName ? roleName({ name: s.roleName, code: (roles ?? []).find((r) => r.id === s.roleId)?.code ?? null }) : t.permissions.noRole}
                       />
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-phone="actions" className="px-6 py-4">
                       <div className="flex justify-end gap-1">
                         {can('staff.update') && mayTouch(s) && (
                           <button

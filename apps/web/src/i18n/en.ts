@@ -76,6 +76,7 @@ export const en = {
     theme: 'Dark mode',
     themeToDark: 'Switch to dark mode',
     themeToLight: 'Switch to light mode',
+    printInBrowser: 'Telegram cannot print. The page is opening in your browser: sign in there if asked, then print.',
   },
   feedback: {
     done: {
@@ -175,6 +176,9 @@ export const en = {
     profile: 'Profile',
     signOut: 'Sign Out',
     accountMenu: 'Account menu',
+    openMenu: 'Open menu',
+    closeMenu: 'Close menu',
+    unreadChat: (count: number) => `${count} new in the support chat`,
     cameras: 'Cameras',
     tasks: 'Tasks',
     user: 'User',

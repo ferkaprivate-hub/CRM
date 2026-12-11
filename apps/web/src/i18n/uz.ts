@@ -70,6 +70,7 @@ export const uz: Dictionary = {
     theme: 'Tungi rejim',
     themeToDark: 'Tungi rejimga o‘tish',
     themeToLight: 'Kunduzgi rejimga o‘tish',
+    printInBrowser: 'Telegramda chop etib bo‘lmaydi. Sahifa brauzeringizda ochilmoqda: so‘ralsa, u yerda kiring, so‘ng chop eting.',
   },
   feedback: {
     done: {
@@ -167,6 +168,9 @@ export const uz: Dictionary = {
     profile: 'Profil',
     signOut: 'Chiqish',
     accountMenu: 'Hisob menyusi',
+    openMenu: 'Menyuni ochish',
+    closeMenu: 'Menyuni yopish',
+    unreadChat: (count: number) => `Yordam chatida ${count} ta yangi xabar`,
     cameras: 'Kameralar',
     tasks: 'Topshiriqlar',
     user: 'Foydalanuvchi',

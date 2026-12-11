@@ -56,15 +56,15 @@ export function Dashboard() {
         </select>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Stat cards: two a row on a phone, a little smaller there. */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div key={stat.label} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center justify-between">
-              <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${stat.color}`}>{stat.icon}</div>
+              <div className={`flex h-10 w-10 items-center justify-center rounded-xl sm:h-11 sm:w-11 ${stat.color}`}>{stat.icon}</div>
             </div>
-            <p className="mt-4 text-2xl font-bold text-slate-900">{stat.value}</p>
-            <p className="mt-1 text-sm text-slate-500">{stat.label}</p>
+            <p className="mt-3 break-words text-lg font-bold text-slate-900 sm:mt-4 sm:text-2xl">{stat.value}</p>
+            <p className="mt-1 text-xs text-slate-500 sm:text-sm">{stat.label}</p>
           </div>
         ))}
       </div>

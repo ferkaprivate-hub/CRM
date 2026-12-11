@@ -23,6 +23,7 @@ import { useI18n } from '@/i18n';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 interface CourseDetailProps {
   courseId: string;
@@ -449,8 +450,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           {enrollments.length === 0 ? (
             <EmptyState icon={<Users size={32} />} title={t.groupDetail.noStudentsTitle} description={t.groupDetail.noStudentsBody} />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:overflow-visible">
-              <table className="w-full">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm max-sm:overflow-visible lg:overflow-visible">
+              {/* Overflow shows where nothing scrolls sideways (phone cards, a desktop), so a row's menu is not cut off. */}
+              <table className="w-full phone-cards" style={phoneCardLabels([t.common.student, t.common.phone, t.groupDetail.monthlyFee, t.groupDetail.discounts, t.groupDetail.thisMonth, t.common.enrolled, t.common.status, t.common.actions])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-6 py-3">{t.common.student}</th>
@@ -469,7 +471,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                     const feeDiffers = e.individualMonthlyFee !== null && feeOf(e) !== Number(course.monthlyFee);
                     return (
                       <tr key={e.id} className="transition hover:bg-slate-50/50">
-                        <td className="px-6 py-4">
+                        <td data-phone="title" className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">
                               {e.studentName?.[0]}
@@ -518,7 +520,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                         </td>
                         <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
                         <td className="px-6 py-4"><Badge status={e.status} /></td>
-                        <td className="px-6 py-4">
+                        <td data-phone="actions" className="px-6 py-4">
                           <div className="flex items-center justify-end gap-1">
                             {e.status === 'active' && (
                               <>
@@ -581,7 +583,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
             <EmptyState icon={<Wallet size={32} />} title={t.groupDetail.noPaymentsTitle} description={t.groupDetail.noPaymentsBody} />
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="w-full">
+              <table className="w-full phone-cards" style={phoneCardLabels([t.common.month, t.common.student, t.common.amount, t.common.paid, t.common.status])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-6 py-3">{t.common.month}</th>

@@ -437,6 +437,32 @@ a link to that one file and hands it to Telegram's `downloadFile` (8.0+) or the 
 browser (`openLink`); in a browser it fetches the file as before. See **Identity** for
 what the link is. A new file route gets `@DownloadLink()`.
 
+**Printing goes through `usePrint()` (`lib/print.ts`), never `window.print()`.** Telegram's
+webview cannot print and `window.print()` there does nothing, so in the Mini App the page
+opens in the phone's browser (`openLink`) with a note that it may ask the person to sign
+in first. In a browser it prints as before.
+
+**A phone gets the same app, laid out for a phone** (the owner's "Yes, fix them" of
+2026-12-10, #13; 360–430 px, in Telegram and in a phone's browser). Desktop is unchanged.
+- **A list table is cards below 640 px.** Put `phone-cards` on the `<table>` and
+  `style={phoneCardLabels([...])}` (`lib/phoneCards.ts`) with the header's own texts, one
+  per column. Each row becomes a card and each cell a line, with its column's name on the
+  left. On a cell, `data-phone` is `title` (the row's name, first), `actions` (the buttons,
+  last), `wide` (label above a long value) or `hide`. A totals row names its cells with
+  `data-label`, because a cell spanning columns throws the count off. The CSS is in
+  `index.css`, and from 640 px up none of it applies. A new list table gets the class.
+  Grids whose columns are the point stay tables that scroll sideways: the timetable, a
+  week, the register, the journal, the monitoring matrices, a period's marks, the Tabel.
+- **The support chat has no corner button below `lg` in the panel**, because it sat on
+  top of buttons ("Manage schedules", a row's delete). It is *Support chat* in the phone
+  menu, with the unread count, and the menu button shows a red dot when support has
+  answered. `ChatWidget`'s `buttonOnPhones={false}` turns the corner button off; the
+  screen then opens the chat itself. On the admin dashboard the owner's button is
+  desktop-only, since support is answered from Telegram. Telegram's Back closes the chat.
+- **The phone top bar** shows the organization's name on two lines. Below 640 px the
+  language and theme move to the foot of the phone menu, and the language list there
+  opens upwards (`placement="above"`).
+
 **App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
 download the whole app. A tab left open across a deploy asks for chunk files the new
 image lacks; that failure reloads the page once (guarded by a sessionStorage stamp)

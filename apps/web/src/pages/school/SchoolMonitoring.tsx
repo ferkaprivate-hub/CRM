@@ -4,6 +4,8 @@ import { AlertTriangle, CalendarCheck, GraduationCap, Printer, UserCheck, Users 
 import { Button, EmptyState, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { GRADE_VALUES, addDays, gradeTone, periodLabel, studentNumber, todayIso } from '@/lib/school';
+import { phoneCardLabels } from '@/lib/phoneCards';
+import { usePrint } from '@/lib/print';
 import {
   pickDefaultYear,
   useAcademicYears,
@@ -173,7 +175,7 @@ function MonitoringTable({
         <p className="px-5 py-4 text-sm text-slate-400">{t.school.monitoring.none}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[26rem]">
+          <table className="w-full min-w-[26rem] phone-cards" style={phoneCardLabels([t.school.monitoring.name, t.school.monitoring.lessons, t.school.journal.attendanceShort, t.school.journal.gradesShort, t.school.monitoring.absentToday])}>
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="px-5 py-2.5">{t.school.monitoring.name}</th>
@@ -186,7 +188,7 @@ function MonitoringTable({
             <tbody className="divide-y divide-slate-100">
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td className="px-5 py-2.5 text-sm font-medium text-slate-800">{row.name}</td>
+                  <td data-phone="title" className="px-5 py-2.5 text-sm font-medium text-slate-800">{row.name}</td>
                   <td className="px-2 py-2.5 text-center text-sm text-slate-600">{row.lessons}</td>
                   <td
                     className={`px-2 py-2.5 text-center text-sm font-medium ${
@@ -215,6 +217,7 @@ function MonitoringTable({
 /** Class attendance over a range, with each student's own denominator. */
 function AttendancePanel() {
   const { t } = useI18n();
+  const print = usePrint();
   const { data: years } = useAcademicYears();
   const yearId = pickDefaultYear(years)?.id;
   const { data: classes } = useSchoolClasses({ academicYearId: yearId });
@@ -253,7 +256,7 @@ function AttendancePanel() {
               <p className="text-sm font-semibold text-slate-900">{data?.className}</p>
               <p className="text-xs text-slate-500">{t.school.reports.sessions(data?.sessions ?? 0)}</p>
             </div>
-            <Button size="sm" variant="secondary" onClick={() => window.print()} data-print-hide>
+            <Button size="sm" variant="secondary" onClick={print} data-print-hide>
               <Printer size={15} /> {t.school.reports.print}
             </Button>
           </div>

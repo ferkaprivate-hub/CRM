@@ -18,6 +18,7 @@ import { labelOf } from '@/i18n/text';
 import { formatCurrency } from '@/lib/format';
 import { useCan } from '@/lib/permissions';
 import { useSalaryMonth } from '@/queries/salaries';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 /**
  * Teacher salaries for one month (course centres). The month's pay is worked
@@ -99,7 +100,7 @@ export function Salaries() {
           <EmptyState icon={<HandCoins size={32} />} title={t.salaries.emptyTitle} description={t.salaries.emptyBody} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.salaries.columns.teacher, t.salaries.columns.tariff, t.salaries.columns.worked, t.salaries.columns.total, t.salaries.columns.paid, t.salaries.columns.owed, t.salaries.columns.status, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-4 py-3">{t.salaries.columns.teacher}</th>
@@ -118,7 +119,7 @@ export function Salaries() {
                   return (
                     <Fragment key={row.teacherId}>
                       <tr className="align-top transition hover:bg-slate-50/50">
-                        <td className="px-4 py-3">
+                        <td data-phone="title" className="px-4 py-3">
                           <Link to={`/teachers/${row.teacherId}`} className="font-medium text-slate-900 hover:text-sky-700 hover:underline">
                             {row.teacherName}
                           </Link>
@@ -155,7 +156,7 @@ export function Salaries() {
                           {row.overpaid > 0 && <p className="text-xs text-violet-700">+{formatCurrency(row.overpaid)}</p>}
                         </td>
                         <td className="px-4 py-3"><SalaryStatusBadge status={row.status} /></td>
-                        <td className="px-4 py-3">
+                        <td data-phone="actions" className="px-4 py-3">
                           <div className="flex justify-end gap-1">
                             {can('salaries.pay') && row.owed > 0 && (
                               <Button size="sm" onClick={() => setPaying(row)}>

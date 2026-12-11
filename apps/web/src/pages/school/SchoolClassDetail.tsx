@@ -23,6 +23,7 @@ import { useRefresh, useStudents, useTeachers } from '@/queries/hooks';
 import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
 import { ask, notify } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 type Tab = 'students' | 'subjects' | 'schedule';
 
@@ -192,7 +193,7 @@ export function SchoolClassDetail() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="w-full">
+              <table className="w-full phone-cards" style={phoneCardLabels([t.school.profile.studentId, t.common.name, t.school.classes.joined, t.common.status, t.common.actions])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-6 py-3">{t.school.profile.studentId}</th>
@@ -216,7 +217,7 @@ export function SchoolClassDetail() {
                       </td>
                       <td className="px-6 py-4 text-sm text-slate-500">{formatDate(m.startDate)}</td>
                       <td className="px-6 py-4"><Badge status={m.status} /></td>
-                      <td className="px-6 py-4">
+                      <td data-phone="actions" className="px-6 py-4">
                         <div className="flex justify-end gap-1">
                           {can('classes.members') && (
                             <Button size="sm" variant="secondary" onClick={() => setTransferFor(m)}>
@@ -248,7 +249,7 @@ export function SchoolClassDetail() {
           </div>
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.school.common.subject, t.school.common.weeklyHours, t.school.curriculum.scheduled, t.school.common.teacher, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.school.common.subject}</th>
@@ -261,7 +262,7 @@ export function SchoolClassDetail() {
               <tbody className="divide-y divide-slate-100">
                 {(subjects ?? []).map((s) => (
                   <tr key={s.assignmentId} className="transition hover:bg-slate-50/50">
-                    <td className="px-6 py-4 font-medium text-slate-900">{s.subjectName}</td>
+                    <td data-phone="title" className="px-6 py-4 font-medium text-slate-900">{s.subjectName}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{s.weeklyHours}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{s.scheduledCount}</td>
                     <td className="px-6 py-4">
@@ -276,7 +277,7 @@ export function SchoolClassDetail() {
                         ))}
                       </select>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td data-phone="actions" className="px-6 py-4 text-right">
                       <Button
                         size="sm"
                         variant="secondary"

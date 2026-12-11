@@ -17,6 +17,7 @@ import {
   useSchoolSubjects,
 } from '@/queries/school';
 import { useTeachers } from '@/queries/hooks';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 type Tab = 'today' | 'previous' | 'future';
 
@@ -202,7 +203,7 @@ export function LessonJournal() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[46rem]">
+            <table className="w-full min-w-[46rem] phone-cards" style={phoneCardLabels([t.school.schedule.day, t.school.journal.lesson, t.school.common.class, t.school.common.subject, t.school.common.teacher, t.school.journal.attendanceShort, t.school.journal.gradesShort, null])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-3">{t.school.schedule.day}</th>
@@ -256,7 +257,7 @@ export function LessonJournal() {
                         }
                       />
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td data-phone="actions" className="px-5 py-3 text-right">
                       <Button
                         size="sm"
                         variant="secondary"

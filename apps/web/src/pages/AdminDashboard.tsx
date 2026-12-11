@@ -106,11 +106,11 @@ export function AdminDashboard() {
       {/* Top bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white pt-[var(--safe-top)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-8">
-          {/* On a phone the title gives way, so sign-out stays on screen. */}
+          {/* On a phone the title takes two lines, then gives way, so sign-out stays on screen. */}
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo className="h-9 w-9 shrink-0" />
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold text-slate-900">{t.admin.title}</h1>
+              <h1 className="line-clamp-2 break-words text-sm font-bold leading-tight text-slate-900 sm:truncate sm:text-lg">{t.admin.title}</h1>
               <p className="hidden truncate text-xs text-slate-400 sm:block">{t.admin.tagline}</p>
             </div>
           </div>
@@ -196,7 +196,8 @@ export function AdminDashboard() {
 
       <ProfileEditor open={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      {isOwner && <ChatWidget />}
+      {/* Not on a phone, where it covered the tabs' buttons: support is answered from Telegram. */}
+      {isOwner && <ChatWidget buttonOnPhones={false} />}
     </div>
   );
 }

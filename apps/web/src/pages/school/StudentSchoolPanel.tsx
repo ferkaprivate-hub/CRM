@@ -28,6 +28,7 @@ import {
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 /** Header actions on a school student: Tabel, transfer, remove from school. */
 export function SchoolStudentActions({ studentId, studentName }: { studentId: string; studentName: string }) {
@@ -164,7 +165,7 @@ export function AcademicHistoryTab({ studentId }: { studentId: string }) {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full">
+          <table className="w-full phone-cards" style={phoneCardLabels([t.school.common.academicYear, t.school.common.class, t.school.profile.period, t.common.status])}>
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="px-6 py-3">{t.school.common.academicYear}</th>
@@ -352,7 +353,7 @@ export function StudentAttendanceTab({ studentId }: { studentId: string }) {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full">
+          <table className="w-full phone-cards" style={phoneCardLabels([t.school.schedule.day, t.school.journal.lesson, t.school.common.subject, t.school.attendance.title, t.school.attendance.reason])}>
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="px-6 py-3">{t.school.schedule.day}</th>

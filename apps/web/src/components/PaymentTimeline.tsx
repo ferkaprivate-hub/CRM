@@ -3,6 +3,7 @@ import { monthLabel, shortMonthLabel, summarizeTimeline, type MonthEntry, type M
 import { CheckCircle, XCircle, AlertCircle, Clock, MinusCircle, Calendar } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React.ReactNode }> = {
   paid: { color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: <CheckCircle size={16} /> },
@@ -97,7 +98,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full table-fixed">
+          <table className="w-full table-fixed phone-cards" style={phoneCardLabels([t.common.month, t.common.status, t.timeline.fee, t.timeline.discount, t.common.billed, t.common.paid, t.common.owed, t.common.dueDate, t.common.method])}>
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="px-3 py-2.5 w-[15%]">{t.common.month}</th>
@@ -116,7 +117,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                 const cfg = statusConfig[entry.status];
                 return (
                   <tr key={entry.monthKey} className="transition hover:bg-slate-50/50">
-                    <td className="px-3 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{monthLabel(entry.monthKey)}</td>
+                    <td data-phone="title" className="px-3 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{monthLabel(entry.monthKey)}</td>
                     <td className="px-3 py-3">
                       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color} whitespace-nowrap`}>
                         {cfg.icon}

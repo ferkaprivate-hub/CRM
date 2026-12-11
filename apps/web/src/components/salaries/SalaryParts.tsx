@@ -13,6 +13,7 @@ import { useCan } from '@/lib/permissions';
 import { useRefresh, useSettings } from '@/queries/hooks';
 import { SALARY_KEYS } from '@/queries/keys';
 import { useSalaryDetail, useSalaryTariffs, useTeacherSalary } from '@/queries/salaries';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 /**
  * The pieces of a teacher's salary that the Salaries page and the teacher's
@@ -124,7 +125,7 @@ export function SalaryBreakdown({ teacherId, teacherName, month }: { teacherId: 
             <p className="text-sm text-slate-500">{t.salaries.noLessons}</p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm phone-cards" style={phoneCardLabels([t.common.date, t.common.group, t.salaries.came, t.common.amount])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-4 py-2">{t.common.date}</th>
