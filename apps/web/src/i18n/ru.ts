@@ -847,6 +847,11 @@ export const ru: Dictionary = {
     notMarked: 'Не отмечено',
     upcoming: 'Впереди',
     came: (came: number, total: number) => `Пришёл на ${came} из ${total}`,
+    view: 'Вид',
+    calendarView: 'Календарь',
+    listView: 'Список',
+    movedFrom: (date: string) => `Перенесено с ${date}`,
+    movedTo: (date: string) => `Перенесено на ${date}`,
   },
 
   monthPicker: {

@@ -866,6 +866,11 @@ export const en = {
     notMarked: 'Not marked',
     upcoming: 'Upcoming',
     came: (came: number, total: number) => `Came to ${came} of ${total}`,
+    view: 'View',
+    calendarView: 'Calendar',
+    listView: 'List',
+    movedFrom: (date: string) => `Moved from ${date}`,
+    movedTo: (date: string) => `Moved to ${date}`,
   },
 
   monthPicker: {

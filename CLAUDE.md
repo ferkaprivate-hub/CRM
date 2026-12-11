@@ -751,6 +751,19 @@ moved, since it happened on that date. A lesson dated before its schedule existe
 `unrecorded` rather than `notTaken`: nobody could have marked it, and otherwise every
 group would have opened on a month of red squares on the day this shipped.
 
+**A student's Lessons tab opens as a month calendar** (Boss's decisions of 2026-12-11, #14;
+`StudentLessonCalendar`), with the list one tap away and the choice remembered on the
+browser (`studentLessons.view`). Both read `GET /students/:id/lessons`, so the API did not
+change. Every day of the month is a square, Monday first; a lesson is a chip in its group's
+colour with the student's mark (a letter below 640 px, the word above), a moved lesson is
+drawn as on the group's calendar (crossed out where it was, `← date` where it went while
+unmarked), and days with nothing are plain. **A group's colour there is the student's own**
+(`groupColours` in `lib/schedule.ts`, the groups in name order), not its schedule's: a
+schedule's colour is chosen within its group, so two groups nearly always shared the first
+one. The list uses the same colours. Tapping a day opens its lessons in a `Modal` (so
+Telegram's Back closes it), with the charge switch for staff as on the list; nothing the
+list can do may be missing from the calendar.
+
 **Teacher accounts reach this through `myLessons.*`, not `groups.view`.** `groups.view`
 also opens the student and teacher lists, because pickers read them, and a teacher has no
 business there. `myLessons.view` opens `/my-lessons` and the calendar routes;

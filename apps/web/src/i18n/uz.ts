@@ -849,6 +849,11 @@ export const uz: Dictionary = {
     notMarked: 'Belgilanmagan',
     upcoming: 'Hali bo‘lmagan',
     came: (came: number, total: number) => `${total} darsdan ${came} tasiga keldi`,
+    view: 'Ko‘rinish',
+    calendarView: 'Kalendar',
+    listView: 'Ro‘yxat',
+    movedFrom: (date: string) => `${date}dan ko‘chirilgan`,
+    movedTo: (date: string) => `${date}ga ko‘chirilgan`,
   },
 
   monthPicker: {
