@@ -315,6 +315,20 @@ the socket; without that match every message showed twice.
 same row and time, pushed under the same id so the open chat changes its text, with no
 new bell or unread count; a repeated delivery changes nothing, and an edit that now
 points at another conversation is ignored, so one school never reads another's words.
+**Answers come only from the support group** (2026-12-12, work item #18): the chat live
+chat posts to (`telegram_settings.group_chat_id`, else `TELEGRAM_GROUP_CHAT_ID`), checked
+in `TelegramController.receive` after the centres' and Mini App handlers. A school reads an
+answer as EduWay's own words, and anybody can write to the bot or add it to a group, where
+`/reply` used to work. No group set means nobody can answer. What looks like an answer from
+elsewhere is logged with the two chat ids, never its text. `/reply` keeps its text as typed,
+line breaks included.
+**A support group that becomes a supergroup gets a new id, and live chat follows it**
+(`TelegramService.followSupportGroup`), told by Telegram's service message
+(`migrate_to_chat_id`) or by its refusal of a visitor's message, which is then sent once
+more; a site that shares its bot may only ever get the second. The id is saved only while
+the old one is still in use, and the call that changed it posts one note there in the three
+languages, because a message from before can no longer be answered by replying to it. The
+leads group and the centres' group chats do not follow.
 
 **A conversation is private to the person who opened it — the platform owner
 included.** `ChatService.assertAccess` and the socket's `subscribe:thread`
@@ -1031,8 +1045,9 @@ make a customer see an error. New leads notify every owner in-app and post
 plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
 message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
 on the Telegram tab (`TELEGRAM_LEADS_CHAT_ID` is only the fallback), with the
-bot *New leads* is on (see **Telegram bots**). The support webhook ignores anything said in
-that group. **A website sign-up (`POST /api/registrations`) is posted to the same
+bot *New leads* is on (see **Telegram bots**). Nothing said in that group reaches a customer;
+if live chat posts there too, a reply to a visitor's message does and a reply to a lead still
+does not. **A website sign-up (`POST /api/registrations`) is posted to the same
 group** (the owner's request of 2026-11-28), though it stays a registration
 request and does not become a lead. Both messages are built in
 `integrations/telegram/leads-group.messages.ts` and open with a `Source:` line:

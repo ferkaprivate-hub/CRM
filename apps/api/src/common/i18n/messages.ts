@@ -1158,6 +1158,12 @@ export const MESSAGES = {
       'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.\n\n' +
       'Вы директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram»: здесь вы сможете выбрать время отправки, отправлять список когда угодно и смотреть статистику оплат.',
   },
+  // Posted in the support group, all three together, when Telegram has made it a supergroup.
+  'supportGroup.moved': {
+    en: 'Telegram gave this group a new ID. EduWay support chat keeps working here. To answer a customer, reply to a message posted after this one.',
+    uz: 'Telegram bu guruhga yangi ID berdi. EduWay qo‘llab-quvvatlash chati shu yerda ishlashda davom etadi. Mijozga javob berish uchun shu xabardan keyin kelgan xabarga «Javob berish» (Reply) orqali yozing.',
+    ru: 'Telegram присвоил этой группе новый ID. Чат поддержки EduWay продолжает работать здесь. Чтобы ответить клиенту, нажмите «Ответить» на сообщении, которое пришло после этого.',
+  },
   // The Mini App bot. Short descriptions are capped by Telegram at 120 characters.
   'miniAppBot.greeting': {
     en:

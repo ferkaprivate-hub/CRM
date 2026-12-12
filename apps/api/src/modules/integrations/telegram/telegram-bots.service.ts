@@ -106,6 +106,8 @@ export interface TelegramUpdate {
     from?: TelegramSender;
     text?: string;
     reply_to_message?: { message_id: number };
+    /** Telegram's own message, with no text: the group is a supergroup now, with this id. */
+    migrate_to_chat_id?: number;
   };
   edited_message?: TelegramUpdate['message'];
   callback_query?: {

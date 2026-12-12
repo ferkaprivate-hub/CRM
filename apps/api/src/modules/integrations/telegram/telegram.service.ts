@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, type EntityManager, IsNull, Not } from 'typeorm';
 import {
   TELEGRAM_FUNCTIONS,
   TELEGRAM_RECEIVING_FUNCTIONS,
@@ -9,6 +9,7 @@ import {
   type TelegramGroupFunction,
   type TelegramTestResultDto,
 } from '@edu/contracts';
+import { translate } from '../../../common/i18n';
 import { ENV } from '../../../config/config.module';
 import type { Env } from '../../../config/env';
 import { ChatMessage, ChatThread, TelegramBot, TelegramFunctionBot, TelegramSettings } from '../../../database/entities';
@@ -51,6 +52,8 @@ export interface TelegramResult<T = unknown> {
    * will say the same thing in five minutes.
    */
   answered: boolean;
+  /** Refused because the group is a supergroup now: its new id. */
+  migratedTo?: string;
 }
 
 /** A button under a message: a press sent back to the bot, a link, or (private chats only) a Mini App to open. */
@@ -196,14 +199,36 @@ export class TelegramService {
   // ── What the owner's page saves ───────────────────────────────────────
 
   /** Upsert the single settings row. The secret is encrypted by the transformer. */
-  async saveSettings(patch: Partial<TelegramSettings>): Promise<void> {
-    const repo = this.ds.getRepository(TelegramSettings);
+  async saveSettings(patch: Partial<TelegramSettings>, m: EntityManager = this.ds.manager): Promise<void> {
+    const repo = m.getRepository(TelegramSettings);
     const existing = await repo.findOne({ where: {}, order: { createdAt: 'ASC' } });
     if (existing) {
       await repo.update(existing.id, patch);
     } else {
       await repo.save(repo.create(patch));
     }
+  }
+
+  /**
+   * The support group has become a supergroup, which gives it a new id: go on
+   * with that one, and say so there. Saved only while the old id is still the
+   * one in use, so a repeat changes nothing and a group the owner has just
+   * chosen stays. Only the call that changed it speaks.
+   */
+  async followSupportGroup(from: string, to: string): Promise<void> {
+    const changed = await this.ds.transaction(async (m) => {
+      // The table, not the row: while the group is the environment's there may be no row.
+      await m.query('LOCK TABLE "telegram_settings" IN SHARE ROW EXCLUSIVE MODE');
+      const row = await m.getRepository(TelegramSettings).findOne({ where: {}, order: { createdAt: 'ASC' } });
+      if ((row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID) !== from) return false;
+      await this.saveSettings({ groupChatId: to }, m);
+      return true;
+    });
+    if (!changed) return;
+    this.logger.log(`Support group ${from} became a supergroup: its id is now ${to}`);
+    const bot = (await this.config()).on.support;
+    const note = (['uz', 'ru', 'en'] as const).map((language) => translate(language, 'supportGroup.moved')).join('\n\n');
+    if (bot) await this.send(bot.token, to, note);
   }
 
   /** Keep a new bot; its token is encrypted by the transformer. */
@@ -311,8 +336,20 @@ export class TelegramService {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      const answer = (await res.json()) as { ok?: boolean; result?: T; description?: string };
-      return { ok: Boolean(answer.ok), result: answer.result, description: answer.description, answered: true };
+      const answer = (await res.json()) as {
+        ok?: boolean;
+        result?: T;
+        description?: string;
+        parameters?: { migrate_to_chat_id?: number };
+      };
+      const newId = answer.parameters?.migrate_to_chat_id;
+      return {
+        ok: Boolean(answer.ok),
+        result: answer.result,
+        description: answer.description,
+        answered: true,
+        ...(newId ? { migratedTo: String(newId) } : {}),
+      };
     } catch (error) {
       this.logger.warn(`Telegram ${method} failed: ${(error as Error).message}`);
       return { ok: false, description: (error as Error).message, answered: false };
@@ -406,14 +443,22 @@ export class TelegramService {
    *
    * Never throws: an outage at Telegram must not fail the user's send. The
    * message is already saved by the time this runs.
+   *
+   * A group that became a supergroup refuses, naming its new id, and the
+   * message is sent once more. The webhook says so too, but only to the site
+   * the bot's messages arrive on, and test and production may share a bot.
    */
-  async sendToGroup(threadId: string, text: string): Promise<{ messageId: number; source: string } | null> {
+  async sendToGroup(threadId: string, text: string, again = false): Promise<{ messageId: number; source: string } | null> {
     const config = await this.config();
     const bot = config.on.support;
     if (!bot || !config.groupChatId) return null;
     const source = TelegramService.sourceOf(bot.telegramId, config.groupChatId);
     const replyToMessageId = await this.lastTelegramMessageId(threadId, source);
     const r = await this.send(bot.token, config.groupChatId, text, { html: true, replyToMessageId });
+    if (r.migratedTo && !again) {
+      await this.followSupportGroup(config.groupChatId, r.migratedTo);
+      return this.sendToGroup(threadId, text, true);
+    }
     return r.ok && r.result?.message_id ? { messageId: r.result.message_id, source } : null;
   }
 
@@ -482,7 +527,8 @@ export class TelegramService {
    * Which thread an inbound group message belongs to.
    *
    * Two ways in, and nothing else:
-   *   1. `/reply <threadId> <text>` — explicit, wins over everything
+   *   1. `/reply <threadId> <text>` — explicit, wins over everything; the text
+   *      keeps its line breaks and spaces, as a native reply's does
    *   2. a native Telegram reply to a message we sent — matched by message id,
    *      within the same numbering (`source`)
    *
@@ -500,9 +546,7 @@ export class TelegramService {
     const text = message.text;
 
     if (text.startsWith('/reply ')) {
-      const parts = text.slice(7).trim().split(/\s+/);
-      const threadId = parts[0];
-      const replyText = parts.slice(1).join(' ');
+      const [, threadId, replyText] = /^(\S+)\s+([\s\S]+)$/.exec(text.slice(7).trim()) ?? [];
       if (!threadId || !replyText) return null;
       const exists = await this.ds
         .getRepository(ChatThread)

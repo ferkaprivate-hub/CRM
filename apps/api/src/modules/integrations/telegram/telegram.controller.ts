@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, ParseEnumPipe, Post, Put, Req, UseGuards,
+  Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Logger, Param, ParseEnumPipe, Post, Put, Req, UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -60,6 +60,8 @@ function baseUrlOf(req: Request): string {
 
 @Controller('integrations/telegram')
 export class TelegramController {
+  private readonly logger = new Logger(TelegramController.name);
+
   constructor(
     private readonly telegram: TelegramService,
     private readonly bots: TelegramBotsService,
@@ -132,14 +134,25 @@ export class TelegramController {
     if (!functions.includes('support')) return { ok: true };
 
     const message = update.message ?? update.edited_message;
-    if (!message?.text || !message.chat || !telegramId) return { ok: true };
+    if (!message?.chat || !telegramId) return { ok: true };
 
-    // The bot may sit in the leads group too. Nothing said there is ever a
-    // reply to a customer, whatever it looks like.
-    const leadsChat = config.leadsChatId;
-    if (leadsChat && String(message.chat.id) === leadsChat) return { ok: true };
+    // A school reads an answer as EduWay's own words, so only the support
+    // group may give one. The bot can be added to any other chat, or written
+    // to privately, by anybody.
+    const chatId = String(message.chat.id);
+    if (chatId !== config.groupChatId) {
+      if (message.text && (message.reply_to_message || /^\/reply\b/.test(message.text))) {
+        this.logger.warn(`Reply in chat ${chatId} ignored: the support group is ${config.groupChatId ?? 'not set'}`);
+      }
+      return { ok: true };
+    }
+    if (message.migrate_to_chat_id) {
+      await this.telegram.followSupportGroup(chatId, String(message.migrate_to_chat_id));
+      return { ok: true };
+    }
+    if (!message.text) return { ok: true };
 
-    const source = TelegramService.sourceOf(telegramId, message.chat.id);
+    const source = TelegramService.sourceOf(telegramId, chatId);
     const to = await this.telegram.resolveInbound({
       text: message.text,
       replyToMessageId: message.reply_to_message?.message_id ?? null,

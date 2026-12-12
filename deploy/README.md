@@ -210,7 +210,11 @@ ko'rinadi.
   `.env` da bor). Kalit noto'g'ri bo'lsa migratsiya bekor bo'ladi va eski versiya
   ishlashda davom etadi. Telegram'ga hech qanday so'rov yuborilmaydi.
 - `TELEGRAM_BOT_TOKEN` va `TELEGRAM_GROUP_CHAT_ID` faqat zaxira: egasi sahifada
-  chat yoki lidlarni biror marta o'zgartirmaguncha ishlatiladi.
+  chat yoki lidlarni biror marta o'zgartirmaguncha ishlatiladi. Qo'llab-quvvatlash
+  guruhi superguruhga aylansa, Telegram unga yangi ID beradi: sayt uni bazaga o'zi
+  saqlaydi va `TELEGRAM_GROUP_CHAT_ID` shundan keyin o'qilmaydi.
+- Mijozlarga javob faqat shu guruhdan qabul qilinadi. Guruh belgilanmagan bo'lsa,
+  hech qayerdan javob berib bo'lmaydi.
 - Bot xabarlarini faqat bitta saytga yetkazadi. Bot boshqa saytga ulangan bo'lsa,
   sahifa qaysi sayt ekanini yozadi va so'ramasdan uni tortib olmaydi.
 
