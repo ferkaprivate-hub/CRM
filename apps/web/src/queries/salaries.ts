@@ -11,7 +11,7 @@ export const useSalaryMonth = (month: string, enabled = true) =>
     placeholderData: (previous) => previous,
   });
 
-/** One teacher's month with its lessons, days and payouts. */
+/** One teacher's month with its lessons, days, payouts, KPI, penalties and skipped lessons. */
 export const useSalaryDetail = (teacherId: string | null, month: string) =>
   useQuery({
     queryKey: qk.salaries.detail(teacherId ?? '', { month }),
@@ -30,7 +30,7 @@ export const useTeacherSalary = (teacherId: string, enabled = true) =>
     enabled,
   });
 
-/** A teacher's months from their first tariff or payout to now. */
+/** A teacher's months from their first tariff, payout, KPI or penalty to now. */
 export const useTeacherSalaryMonths = (teacherId: string, enabled = true) =>
   useQuery({
     queryKey: qk.salaries.teacherMonths(teacherId),

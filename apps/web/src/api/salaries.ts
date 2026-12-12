@@ -1,8 +1,11 @@
 import type {
+  CancelSalaryAdjustmentInput,
   CancelSalaryPayoutInput,
   CreateSalaryTariffInput,
   DeleteSalaryTariffResultDto,
+  GiveSalaryAdjustmentInput,
   RecordSalaryPayoutInput,
+  SalaryAdjustmentResultDto,
   SalaryDetailDto,
   SalaryMonthDto,
   SalaryPayoutResultDto,
@@ -27,6 +30,10 @@ export const salariesApi = {
     http.post<SalaryPayoutResultDto>(`/salaries/${teacherId}/payouts`, body)),
   cancelPayout: announce('saved', (id: string, body: CancelSalaryPayoutInput) =>
     http.post<SalaryPayoutResultDto>(`/salaries/payouts/${id}/cancel`, body)),
+  giveAdjustment: announce('added', (teacherId: string, body: GiveSalaryAdjustmentInput) =>
+    http.post<SalaryAdjustmentResultDto>(`/salaries/${teacherId}/adjustments`, body)),
+  cancelAdjustment: announce('saved', (id: string, body: CancelSalaryAdjustmentInput) =>
+    http.post<SalaryAdjustmentResultDto>(`/salaries/adjustments/${id}/cancel`, body)),
 
   tariffs: () => http.get<SalaryTariffDto[]>('/salary-tariffs'),
   createTariff: announce('added', (body: CreateSalaryTariffInput) => http.post<SalaryTariffDto>('/salary-tariffs', body)),

@@ -37,6 +37,8 @@ export function describeActivity(
     // A date is stored as a date, and weekdays as their numbers, so each reads
     // in the language on screen.
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) extras[key] = formatDayMonth(value);
+    // A KPI or a penalty, in the words the Salaries pages use.
+    if (key === 'kind' && typeof value === 'string') extras[key] = labelOf(t.salaries.adjustments.kinds, value);
     if (key === 'days') extras[key] = String(value).split(',').map((day) => shortDay(t, Number(day))).join(', ');
   }
 

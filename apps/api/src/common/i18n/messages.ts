@@ -1530,6 +1530,16 @@ export const MESSAGES = {
     uz: 'Ish haqi to‘lovi topilmadi.',
     ru: 'Выплата зарплаты не найдена.',
   },
+  'notFound.salaryAdjustment': {
+    en: 'KPI or penalty not found.',
+    uz: 'KPI yoki jarima topilmadi.',
+    ru: 'KPI или штраф не найден.',
+  },
+  'notFound.skippedLesson': {
+    en: 'This teacher has no such skipped lesson.',
+    uz: 'Bu o‘qituvchida davomati olinmagan bunday dars yo‘q.',
+    ru: 'У этого преподавателя нет такого занятия без посещаемости.',
+  },
   'salaryTariff.nameTaken': {
     en: 'A tariff of this type with that name already exists.',
     uz: 'Bu turdagi shunday nomli tarif allaqachon bor.',
@@ -1574,6 +1584,47 @@ export const MESSAGES = {
     en: 'This payout is already cancelled.',
     uz: 'Bu to‘lov allaqachon bekor qilingan.',
     ru: 'Эта выплата уже отменена.',
+  },
+  'salaryAdjustment.amountWhole': {
+    en: 'Enter a whole amount in so‘m, greater than zero.',
+    uz: 'Summani noldan katta butun so‘mda kiriting.',
+    ru: 'Введите сумму в целых сумах, больше нуля.',
+  },
+  'salaryAdjustment.reasonRequired': {
+    en: 'Write the reason.',
+    uz: 'Sababini yozing.',
+    ru: 'Укажите причину.',
+  },
+  'salaryAdjustment.beforeStart': {
+    en: 'This teacher didn’t work here yet in {month}. If their start date is wrong, correct it first.',
+    uz: 'Bu o‘qituvchi {month} oyida hali bu yerda ishlamagan. Ish boshlagan sanasi noto‘g‘ri bo‘lsa, avval uni to‘g‘rilang.',
+    ru: 'В {month} этот преподаватель здесь ещё не работал. Если дата начала работы неверна, сначала исправьте её.',
+  },
+  'salaryAdjustment.lessonOnlyPenalty': {
+    en: 'Only a penalty can be given for a skipped lesson.',
+    uz: 'Davomati olinmagan dars uchun faqat jarima berish mumkin.',
+    ru: 'За занятие без посещаемости можно назначить только штраф.',
+  },
+  'salaryAdjustment.lessonMonth': {
+    en: 'A penalty for a skipped lesson counts in the month of the lesson: {month}.',
+    uz: 'Davomati olinmagan dars uchun jarima dars bo‘lgan oyga yoziladi: {month}.',
+    ru: 'Штраф за занятие без посещаемости учитывается в месяце этого занятия: {month}.',
+  },
+  'salaryAdjustment.lessonHasPenalty': {
+    en: 'This skipped lesson already has a penalty. Cancel it first to give another.',
+    uz: 'Bu dars uchun jarima allaqachon berilgan. Boshqasini berish uchun avval uni bekor qiling.',
+    ru: 'За это занятие штраф уже назначен. Чтобы назначить другой, сначала отмените его.',
+  },
+  'salaryAdjustment.cancelled': {
+    en: 'This is already cancelled.',
+    uz: 'Bu allaqachon bekor qilingan.',
+    ru: 'Это уже отменено.',
+  },
+  'teacher.hasAdjustments': {
+    // Says "salary records" and not which: whoever may delete a teacher need not be allowed to see them.
+    en: 'This teacher has salary records, so they can’t be deleted. Mark them inactive instead.',
+    uz: 'Bu o‘qituvchining ish haqi bo‘yicha yozuvlari bor, shuning uchun uni o‘chirib bo‘lmaydi. Uning o‘rniga nofaol qiling.',
+    ru: 'У этого преподавателя есть записи о зарплате, поэтому его нельзя удалить. Вместо этого сделайте его неактивным.',
   },
   'teacher.hasPayouts': {
     en: 'This teacher has salary payouts on record, so they can’t be deleted. Mark them inactive instead.',

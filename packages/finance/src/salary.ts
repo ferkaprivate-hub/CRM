@@ -2,6 +2,7 @@ import type {
   AttendanceCountsDto,
   DateOnly,
   MonthKey,
+  SalaryAdjustmentKind,
   SalaryStatus,
   SalaryType,
 } from '@edu/contracts';
@@ -27,6 +28,12 @@ import { daysInMonth, firstDayOfMonth, lastDayOfMonth, monthKeyOf } from '@edu/c
  * - a running month shows lesson pay "so far" and a monthly salary for the
  *   whole month, which can be paid up to it (the owner's answer to Q2);
  * - pay below what was paid shows as overpaid, settled by hand (Q3).
+ *
+ * And for KPI and penalties (2026-12-12), both given by hand:
+ * - the month's pay is salary + KPI − penalties, and penalties can't take it
+ *   below 0; what they could not take is not carried into another month;
+ * - a cancelled one no longer counts;
+ * - a teacher with no tariff is paid KPI − penalties.
  */
 
 /** A teacher's tariff from a month on; null takes them off any tariff. */
@@ -62,11 +69,21 @@ export interface SalaryLessonInput {
   counts: Pick<AttendanceCountsDto, 'present' | 'late'> | null;
 }
 
+/** A KPI or a penalty given for the month. */
+export interface SalaryAdjustmentInput {
+  kind: SalaryAdjustmentKind;
+  /** Always above 0: the kind says which way it goes. */
+  amount: number;
+  cancelled: boolean;
+}
+
 export interface SalaryMonthInput<L extends SalaryLessonInput> {
   month: MonthKey;
   terms: SalaryTerms | null;
   lessons: readonly L[];
   periods: readonly WorkPeriod[];
+  /** The month's KPI and penalties, cancelled ones included. */
+  adjustments?: readonly SalaryAdjustmentInput[];
   /** The sum of payouts that are not cancelled. */
   paid: number;
 }
@@ -80,7 +97,12 @@ export interface SalaryMonthResult<L extends SalaryLessonInput> {
   studentCount: number;
   daysWorked: number | null;
   daysInMonth: number | null;
-  /** Null when the month has no tariff. */
+  /** What the tariff earned. Null when the month has no tariff. */
+  salary: number | null;
+  /** Not cancelled, both positive or 0. */
+  kpi: number;
+  penalties: number;
+  /** Salary + KPI − penalties, never below 0. Null when there is nothing to work it out from. */
   total: number | null;
   paid: number;
   owed: number;
@@ -143,6 +165,25 @@ export function salaryStatus(total: number | null, paid: number): SalaryStatus {
   return 'paid';
 }
 
+/**
+ * The month's pay from its parts.
+ *
+ * With no tariff and no KPI or penalty there is nothing to work out, so it is
+ * null ("No tariff set"), as it always was. One that was cancelled counts for
+ * nothing, so it does not change that, unless the month was paid meanwhile: a
+ * KPI paid out and then cancelled leaves money handed over for a month now
+ * worth 0, which has to show as overpaid rather than disappear.
+ */
+export function salaryTotal(
+  salary: number | null,
+  kpi: number,
+  penalties: number,
+  cancelledButPaid = false,
+): number | null {
+  if (kpi === 0 && penalties === 0) return salary ?? (cancelledButPaid ? 0 : null);
+  return Math.max(0, Math.round(((salary ?? 0) + kpi - penalties) * 100) / 100);
+}
+
 export function salaryForMonth<L extends SalaryLessonInput>(
   input: SalaryMonthInput<L>,
   options: { today: DateOnly },
@@ -153,13 +194,13 @@ export function salaryForMonth<L extends SalaryLessonInput>(
   const counted: (L & { came: number; amount: number })[] = [];
   let daysWorked: number | null = null;
   let monthDays: number | null = null;
-  let total: number | null = null;
+  let salary: number | null = null;
 
   if (terms) {
     if (terms.type === 'monthly') {
       monthDays = daysInMonth(month);
       daysWorked = daysWorkedIn(month, input.periods);
-      total = Math.round((terms.rate * daysWorked) / monthDays);
+      salary = Math.round((terms.rate * daysWorked) / monthDays);
     } else {
       for (const lesson of input.lessons) {
         if (!lesson.attendanceSaved || monthKeyOf(lesson.date) !== month) continue;
@@ -168,9 +209,16 @@ export function salaryForMonth<L extends SalaryLessonInput>(
         counted.push({ ...lesson, came, amount });
       }
       counted.sort((a, b) => a.date.localeCompare(b.date));
-      total = counted.reduce((sum, lesson) => sum + lesson.amount, 0);
+      salary = counted.reduce((sum, lesson) => sum + lesson.amount, 0);
     }
   }
+
+  const adjustments = input.adjustments ?? [];
+  const sumOf = (kind: SalaryAdjustmentKind): number =>
+    adjustments.reduce((sum, a) => (a.kind === kind && !a.cancelled ? sum + a.amount : sum), 0);
+  const kpi = sumOf('kpi');
+  const penalties = sumOf('penalty');
+  const total = salaryTotal(salary, kpi, penalties, adjustments.length > 0 && paid > 0);
 
   return {
     running,
@@ -179,6 +227,9 @@ export function salaryForMonth<L extends SalaryLessonInput>(
     studentCount: counted.reduce((sum, lesson) => sum + lesson.came, 0),
     daysWorked,
     daysInMonth: monthDays,
+    salary,
+    kpi,
+    penalties,
     total,
     paid,
     owed: total === null ? 0 : Math.max(0, total - paid),

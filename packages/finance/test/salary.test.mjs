@@ -164,3 +164,109 @@ test('running is true only for today’s month; the monthly figure is the whole 
   assert.equal(now.total, 4000000);
   assert.equal(run({ month: '2026-11', terms: monthly, periods }, '2026-12-08').running, false);
 });
+
+// ── KPI and penalties (2026-12-12) ────────────────────────────────────
+
+const kpi = (amount, cancelled = false) => ({ kind: 'kpi', amount, cancelled });
+const penalty = (amount, cancelled = false) => ({ kind: 'penalty', amount, cancelled });
+const three = [lesson('2026-11-02', true, 5), lesson('2026-11-04', true, 5), lesson('2026-11-06', true, 5)]; // 240 000 per lesson
+
+test('a month with no KPI or penalty gives exactly what it gave before', () => {
+  const cases = [
+    { month: '2026-11', terms: perLesson, lessons: three, paid: 100000 },
+    { month: '2026-11', terms: perStudent, lessons: three, paid: 375000 },
+    { month: '2026-11', terms: monthly, periods: [{ startedOn: '2026-11-16', endedOn: null }], paid: 2500000 },
+    { month: '2026-11', terms: perLesson, lessons: [], paid: 0 },
+    { month: '2026-11', terms: null, lessons: three, paid: 0 },
+    { month: '2026-11', terms: null, lessons: three, paid: 50000 },
+    { month: '2026-11', terms: { ...perLesson, rate: 33.33 }, lessons: three, paid: 10 },
+  ];
+  for (const input of cases) {
+    const { salary, kpi: k, penalties, ...before } = run(input);
+    assert.equal(k, 0);
+    assert.equal(penalties, 0);
+    assert.equal(before.total, salary);
+    assert.equal(before.status, salaryStatus(salary, input.paid));
+    assert.deepEqual(run({ ...input, adjustments: [] }), run(input));
+  }
+  // The two with no tariff stay "No tariff set", money paid or not.
+  assert.deepEqual([run(cases[4]), run(cases[5])].map((r) => [r.total, r.owed, r.overpaid, r.status]), [
+    [null, 0, 0, 'noTariff'],
+    [null, 0, 0, 'noTariff'],
+  ]);
+});
+
+test('pay is salary + KPI − penalties, and the salary stays visible on its own', () => {
+  const r = run({ month: '2026-11', terms: perLesson, lessons: three, adjustments: [kpi(100000), kpi(50000), penalty(30000)] });
+  assert.equal(r.salary, 240000);
+  assert.equal(r.kpi, 150000);
+  assert.equal(r.penalties, 30000);
+  assert.equal(r.total, 360000);
+  assert.equal(r.owed, 360000);
+  assert.equal(r.status, 'unpaid');
+  // The lessons keep what they earned: a penalty is not spread over them.
+  assert.deepEqual(r.counted.map((l) => l.amount), [80000, 80000, 80000]);
+});
+
+test('KPI and penalties apply to every salary type', () => {
+  const add = [kpi(500000), penalty(200000)];
+  assert.equal(run({ month: '2026-11', terms: perStudent, lessons: three, adjustments: add }).total, 375000 + 300000);
+  const periods = [{ startedOn: '2026-11-16', endedOn: null }];
+  assert.equal(run({ month: '2026-11', terms: monthly, periods, adjustments: add }).total, 2000000 + 300000);
+});
+
+test('penalties can’t take the pay below 0', () => {
+  const r = run({ month: '2026-11', terms: perLesson, lessons: three, adjustments: [kpi(10000), penalty(900000)] });
+  assert.equal(r.total, 0);
+  assert.equal(r.penalties, 900000);
+  assert.equal(r.owed, 0);
+  assert.equal(r.status, 'none');
+  // Exactly the whole pay is 0 too.
+  assert.equal(run({ month: '2026-11', terms: perLesson, lessons: three, adjustments: [penalty(240000)] }).total, 0);
+});
+
+test('a cancelled KPI or penalty no longer counts', () => {
+  const r = run({ month: '2026-11', terms: perLesson, lessons: three, adjustments: [kpi(100000, true), penalty(50000, true), penalty(40000)] });
+  assert.deepEqual([r.kpi, r.penalties, r.total], [0, 40000, 200000]);
+  const none = run({ month: '2026-11', terms: perLesson, lessons: three, adjustments: [kpi(100000, true)] });
+  assert.equal(none.total, 240000);
+});
+
+test('a penalty in a month already paid in full shows overpaid; cancelling it settles the month', () => {
+  const paid = { month: '2026-11', terms: perLesson, lessons: three, paid: 240000 };
+  const r = run({ ...paid, adjustments: [penalty(40000)] });
+  assert.deepEqual([r.total, r.owed, r.overpaid, r.status], [200000, 0, 40000, 'overpaid']);
+  const back = run({ ...paid, adjustments: [penalty(40000, true)] });
+  assert.deepEqual([back.total, back.owed, back.overpaid, back.status], [240000, 0, 0, 'paid']);
+});
+
+test('a KPI in a month already paid is owed, and cancelling one that was paid out shows overpaid', () => {
+  const paid = { month: '2026-11', terms: perLesson, lessons: three };
+  const r = run({ ...paid, paid: 240000, adjustments: [kpi(60000)] });
+  assert.deepEqual([r.owed, r.status], [60000, 'partial']);
+  const back = run({ ...paid, paid: 300000, adjustments: [kpi(60000, true)] });
+  assert.deepEqual([back.total, back.overpaid, back.status], [240000, 60000, 'overpaid']);
+});
+
+test('no tariff: the pay is KPI − penalties, and the salary stays unknown', () => {
+  const r = run({ month: '2026-11', terms: null, lessons: three, adjustments: [kpi(300000), penalty(50000)] });
+  assert.equal(r.salary, null);
+  assert.equal(r.total, 250000);
+  assert.equal(r.owed, 250000);
+  assert.equal(r.status, 'unpaid');
+  const only = run({ month: '2026-11', terms: null, adjustments: [penalty(50000)] });
+  assert.deepEqual([only.salary, only.total, only.status], [null, 0, 'none']);
+});
+
+test('no tariff: once the only KPI is cancelled the month is "No tariff set" again, unless it was paid', () => {
+  const r = run({ month: '2026-11', terms: null, adjustments: [kpi(300000, true)] });
+  assert.deepEqual([r.total, r.status], [null, 'noTariff']);
+  // The money handed over must not disappear: it shows as overpaid.
+  const paid = run({ month: '2026-11', terms: null, paid: 300000, adjustments: [kpi(300000, true)] });
+  assert.deepEqual([paid.total, paid.overpaid, paid.status], [0, 300000, 'overpaid']);
+});
+
+test('a fraction in the salary does not leave a tail on the pay', () => {
+  const r = run({ month: '2026-11', terms: { ...perLesson, rate: 33.33 }, lessons: three, adjustments: [kpi(100)] });
+  assert.equal(r.total, 199.99);
+});

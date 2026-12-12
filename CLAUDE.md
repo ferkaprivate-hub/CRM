@@ -809,8 +809,8 @@ no Settings tab and nothing in its role editor: `CENTRE_MENUS = ['salaries']` in
 `Permissions.tsx`, via `isCentreOnlyPermission`), and the web's menu, route and
 `firstAllowedPath` check the organization's kind as well, because a school's director has
 `grants.all`. Permissions: `salaries.view` (the Salaries page, the tariff list, a teacher's
-salary tabs), `salaries.pay` (record and cancel payouts), `salaries.tariffs` (tariffs and
-a teacher's tariff). "Full access" holds all three and "Staff member" none. Mobile and the
+salary tabs), `salaries.pay` (record and cancel payouts, KPI and penalties),
+`salaries.tariffs` (tariffs and a teacher's tariff). "Full access" holds all three and "Staff member" none. Mobile and the
 teacher's own pay come later; nothing is in `board/contracts/mobile-api.md`.
 
 **Three types, chosen by the tariff** (the owner's decisions): `per_lesson` (each lesson
@@ -837,7 +837,8 @@ moves the month at once. **A running month shows the whole month and can be paid
 (Q2, 2026-12-08): lesson pay is marked *so far*, and a monthly salary counts an open work
 period to the month's end, marked *for the whole month*. **Pay below what was paid shows "Overpaid"**, settled by hand (Q3, 2026-12-08): the status
 (`salaryStatus`, never sent) is `noTariff`, `none`, `unpaid`, `partial`, `paid` or `overpaid`.
-A teacher with a work period, a counted lesson or a payout in a month is listed for it.
+A teacher with a work period, a counted lesson, a payout, a KPI or a penalty in a month is
+listed for it.
 
 **Payouts are their own ledger, apart from Expenses** (the owner's decision): no Expenses
 row and no change to the dashboard's profit. `POST /salaries/:teacherId/payouts` locks the
@@ -859,12 +860,45 @@ which never sees the dates.
 **A teacher account reads at most its own row and changes nothing** (`SalaryAccessService`),
 whatever menus its role opens; no default role gives it salaries.
 
+**KPI and penalties** (the owner's decisions of 2026-12-12, work item #19,
+`board/designs/teacher-kpi-penalties.md`). Both are given by hand for a teacher's month: whole
+so'm above 0 and a reason, nothing automatic. **The month's pay is salary + KPI − penalties,
+never below 0** (`salaryTotal` in `@edu/finance`), still worked out on every read; what
+penalties could not take is not carried into another month. `SalaryRowDto.total` is that pay,
+and `salary`, `kpi` and `penalties` beside it are the parts, so every total on screen can be
+explained. Status, owed, overpaid and "pay everything still owed" follow `total`. With no
+tariff the pay is KPI − penalties, and `salary` stays null (shown as *No tariff set*, with
+the link to set one); the month is `noTariff` only while it has neither. A KPI paid out and
+then cancelled in a month with no tariff shows as overpaid, never as nothing.
+
+**They are a ledger like payouts** (`salary_adjustments`): never edited or deleted, a mistake
+is cancelled (`POST /salaries/adjustments/:id/cancel`) and given again, and giving or
+cancelling locks the teacher's row as a payout does, since all of them change what is owed. A
+month may be any from the one the teacher started in (`earliestMonth`) to the current one. A
+teacher with any on record cannot be deleted (`teacher.hasAdjustments`, worded "salary
+records" because whoever deletes teachers may not be allowed to see them).
+
+**A penalty may name one skipped lesson**: the teacher's own `attendance_checks` row with
+`on_time = false`, the same rows as the director's monthly report, so a substitute's skip is
+theirs. It counts in the month of the lesson, and a lesson has at most one penalty that is not
+cancelled (the partial unique index `ux_salary_adjustments_check`). Filling the register in
+later changes neither the skip nor the penalty. The lesson's date, time and group name are
+copied onto the row, because deleting a group takes its checks with it: the penalty then
+keeps its money and its words, and only `check_id` becomes null.
+
+**The teacher is told nothing** (the owner's decision): no Telegram message, no bell, and a
+teacher account's own salary, where a director's role opens it, is worked out without them.
+`GET /activity` names sums and is open to anyone who can see students or groups, so it leaves
+out every entry about pay (payouts and tariffs too) for an account without `salaries.view`,
+and always for a teacher account. A new entry about pay joins `SALARY_ENTITIES` there.
+
 **On the web:** Finance → Salaries (`/finance/salaries`), Settings → Salary tariffs
 (`/settings/salaryTariffs`), and the teacher's page (`/teachers/:id`, both kinds of
-organization), which at a centre adds the Salary and Salary months tabs. The breakdown, the
-payout and cancel dialogs and the tariff picker are one set of components
-(`components/salaries/SalaryParts.tsx`) used by both screens, refreshed through
-`SALARY_KEYS`. A teacher's tariff is set when they are added or from their page's Salary
+organization), which at a centre adds the Salary, KPI and penalties, and Salary months tabs.
+The breakdown, the payout and cancel dialogs and the tariff picker are one set of components
+(`components/salaries/SalaryParts.tsx`, with `Adjustments.tsx` for KPI and penalties) used by
+both screens, refreshed through `SALARY_KEYS`. The KPI tab reads the same
+`GET /salaries/:teacherId?month=` as the breakdown. A teacher's tariff is set when they are added or from their page's Salary
 tab (with its history and the "applies from" note), not in the edit window.
 
 ## Tasks

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import type {
   DeleteSalaryTariffResultDto,
+  SalaryAdjustmentResultDto,
   SalaryPayoutResultDto,
   SalaryTariffDto,
   TeacherSalaryDto,
@@ -9,11 +10,14 @@ import { AuditLog } from '../../common/audit/audit.decorator';
 import { CentreOnly, Permission } from '../../common/decorators/access.decorator';
 import { SalariesService } from './salaries.service';
 import { SalaryAccessService } from './salary-access.service';
+import { SalaryAdjustmentsService } from './salary-adjustments.service';
 import { SalaryTariffsService } from './salary-tariffs.service';
 import { TeacherSalaryService } from './teacher-salary.service';
 import {
+  CancelSalaryAdjustmentDto,
   CancelSalaryPayoutDto,
   CreateSalaryTariffDto,
+  GiveSalaryAdjustmentDto,
   RecordSalaryPayoutDto,
   SalaryMonthQueryDto,
   SetTeacherSalaryDto,
@@ -27,6 +31,19 @@ const payoutEntry = (verb: string) => (r: SalaryPayoutResultDto) => ({
   entityName: r.teacherName,
   description: `${verb} a salary payout of ${r.payout.amount} for ${r.month} to ${r.teacherName}`,
   metadata: { amount: r.payout.amount, month: r.month, teacherId: r.teacherId },
+});
+
+const adjustmentEntry = (verb: string) => (r: SalaryAdjustmentResultDto) => ({
+  entityId: r.adjustment.id,
+  entityName: r.teacherName,
+  description: `${verb} a ${r.adjustment.kind === 'kpi' ? 'KPI' : 'penalty'} of ${r.adjustment.amount} for ${r.month}: ${r.teacherName}`,
+  metadata: {
+    kind: r.adjustment.kind,
+    amount: r.adjustment.amount,
+    month: r.month,
+    teacherId: r.teacherId,
+    reason: r.adjustment.reason,
+  },
 });
 
 const tariffEntry = (verb: string) => (t: SalaryTariffDto) => ({
@@ -43,7 +60,10 @@ const tariffEntry = (verb: string) => (t: SalaryTariffDto) => ({
 @Controller('salaries')
 @CentreOnly()
 export class SalariesController {
-  constructor(private readonly service: SalariesService) {}
+  constructor(
+    private readonly service: SalariesService,
+    private readonly adjustments: SalaryAdjustmentsService,
+  ) {}
 
   @Get()
   @Permission('salaries.view')
@@ -69,6 +89,21 @@ export class SalariesController {
   @AuditLog({ entityType: 'salary_payout', action: 'cancel', describe: payoutEntry('Cancelled') })
   cancel(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelSalaryPayoutDto) {
     return this.service.cancelPayout(id, dto);
+  }
+
+  /** KPI and penalties take the permission that records payouts: both change what a teacher is paid. */
+  @Post(':teacherId/adjustments')
+  @Permission('salaries.pay')
+  @AuditLog({ entityType: 'salary_adjustment', action: 'give', describe: adjustmentEntry('Gave') })
+  giveAdjustment(@Param('teacherId', ParseUUIDPipe) teacherId: string, @Body() dto: GiveSalaryAdjustmentDto) {
+    return this.adjustments.give(teacherId, dto);
+  }
+
+  @Post('adjustments/:id/cancel')
+  @Permission('salaries.pay')
+  @AuditLog({ entityType: 'salary_adjustment', action: 'cancel', describe: adjustmentEntry('Cancelled') })
+  cancelAdjustment(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelSalaryAdjustmentDto) {
+    return this.adjustments.cancel(id, dto);
   }
 }
 

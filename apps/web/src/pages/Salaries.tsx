@@ -1,10 +1,11 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronRight, HandCoins, Wallet } from 'lucide-react';
 import { currentMonthKey } from '@edu/core';
 import { SALARY_STATUSES, type SalaryRowDto, type SalaryStatus } from '@edu/contracts';
 import { MonthPicker } from '@/components/MonthPicker';
 import { Button, EmptyState, PageHeader, Spinner } from '@/components/ui';
+import { PayParts } from '@/components/salaries/Adjustments';
 import {
   PayoutModal,
   SalaryBreakdown,
@@ -17,12 +18,14 @@ import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 import { formatCurrency } from '@/lib/format';
 import { useCan } from '@/lib/permissions';
+import { signed } from '@/lib/salaryParts';
 import { useSalaryMonth } from '@/queries/salaries';
 import { phoneCardLabels } from '@/lib/phoneCards';
 
 /**
  * Teacher salaries for one month (course centres). The month's pay is worked
- * out by the server from the registers, the dated terms and the work periods;
+ * out by the server from the registers, the dated terms, the work periods, and
+ * the KPI and penalties given for it (each a line of its own under the total);
  * this page only shows it and records payouts. Nothing here touches Expenses.
  */
 export function Salaries() {
@@ -36,7 +39,11 @@ export function Salaries() {
   const [setting, setSetting] = useState<SalaryRowDto | null>(null);
   const { data, isLoading, error } = useSalaryMonth(month);
 
-  const rows = (data?.rows ?? []).filter((r) => status === 'all' || r.status === status);
+  // "No tariff set" lists everyone without one, a KPI in the month or not: with
+  // a KPI or a penalty the status follows the amounts instead.
+  const rows = (data?.rows ?? []).filter(
+    (r) => status === 'all' || (status === 'noTariff' ? r.salaryType === null : r.status === status),
+  );
   const current = data ? data.month === data.today.slice(0, 7) : month === thisMonth;
   const latest = data?.today.slice(0, 7) ?? thisMonth;
 
@@ -82,7 +89,22 @@ export function Salaries() {
 
       {data && (
         <div className={`mb-4 grid grid-cols-1 gap-3 ${data.totals.overpaid > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-          <Tile label={t.salaries.tiles.total} value={formatCurrency(data.totals.total)} />
+          <Tile label={t.salaries.tiles.total} value={formatCurrency(data.totals.total)}>
+            {(data.totals.kpi > 0 || data.totals.penalties > 0) && (
+              <p className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                {data.totals.kpi > 0 && (
+                  <span className="whitespace-nowrap text-emerald-700">
+                    {t.salaries.adjustments.kinds.kpi}: {signed('kpi', data.totals.kpi)}
+                  </span>
+                )}
+                {data.totals.penalties > 0 && (
+                  <span className="whitespace-nowrap text-rose-700">
+                    {t.salaries.adjustments.penalties}: {signed('penalty', data.totals.penalties)}
+                  </span>
+                )}
+              </p>
+            )}
+          </Tile>
           <Tile label={t.salaries.tiles.paid} value={formatCurrency(data.totals.paid)} tone="text-emerald-600" />
           <Tile label={t.salaries.tiles.owed} value={formatCurrency(data.totals.owed)} tone="text-rose-600" />
           {data.totals.overpaid > 0 && (
@@ -144,11 +166,12 @@ export function Salaries() {
                         <td className="px-4 py-3"><SalaryWorked row={row} /></td>
                         <td className="px-4 py-3 text-right text-sm font-medium text-slate-900">
                           {row.total === null ? '—' : formatCurrency(row.total)}
-                          {row.total !== null && current && (
+                          {row.salary !== null && current && (
                             <p className="text-xs font-normal text-slate-400">
                               {row.salaryType === 'monthly' ? t.salaries.wholeMonth : t.salaries.soFar}
                             </p>
                           )}
+                          <PayParts row={row} />
                         </td>
                         <td className="px-4 py-3 text-right text-sm text-emerald-700">{formatCurrency(row.paid)}</td>
                         <td className="px-4 py-3 text-right text-sm text-rose-700">
@@ -157,7 +180,8 @@ export function Salaries() {
                         </td>
                         <td className="px-4 py-3"><SalaryStatusBadge status={row.status} /></td>
                         <td data-phone="actions" className="px-4 py-3">
-                          <div className="flex justify-end gap-1">
+                          {/* Wraps where the table is short of room, so Details stays in sight. */}
+                          <div className="flex flex-wrap justify-end gap-1">
                             {can('salaries.pay') && row.owed > 0 && (
                               <Button size="sm" onClick={() => setPaying(row)}>
                                 <Wallet size={14} /> {t.salaries.pay}
@@ -165,7 +189,7 @@ export function Salaries() {
                             )}
                             <button
                               onClick={() => setOpenRow(open ? null : row.teacherId)}
-                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100"
                               aria-expanded={open}
                             >
                               {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {t.salaries.open}
@@ -207,11 +231,22 @@ export function Salaries() {
   );
 }
 
-function Tile({ label, value, tone = 'text-slate-900' }: { label: string; value: string; tone?: string }) {
+function Tile({
+  label,
+  value,
+  tone = 'text-slate-900',
+  children,
+}: {
+  label: string;
+  value: string;
+  tone?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <p className="text-xs font-medium text-slate-400">{label}</p>
       <p className={`mt-1 text-xl font-bold ${tone}`}>{value}</p>
+      {children}
     </div>
   );
 }

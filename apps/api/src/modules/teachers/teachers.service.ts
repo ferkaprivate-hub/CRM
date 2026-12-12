@@ -11,6 +11,7 @@ import {
   Course,
   CourseSchedule,
   Lesson,
+  SalaryAdjustment,
   SalaryPayout,
   Teacher,
   TeacherBotLink,
@@ -32,6 +33,7 @@ export class TeachersService extends CrudService<Teacher> {
   private readonly years;
   private readonly periods;
   private readonly payouts;
+  private readonly adjustments;
   private readonly courses;
   private readonly assignments;
 
@@ -56,6 +58,7 @@ export class TeachersService extends CrudService<Teacher> {
     this.years = repos.forEntity(AcademicYear);
     this.periods = repos.forEntity(TeacherWorkPeriod);
     this.payouts = repos.forEntity(SalaryPayout);
+    this.adjustments = repos.forEntity(SalaryAdjustment);
     this.courses = repos.forEntity(Course);
     this.assignments = repos.forEntity(ClassSubjectAssignment);
     this.botLinks = repos.forEntity(TeacherBotLink);
@@ -150,8 +153,8 @@ export class TeachersService extends CrudService<Teacher> {
    * 2026-11-26): deleting one left their running lessons with no teacher.
    * At a centre that is a schedule that has not ended; at a school a
    * timetable lesson in a year that has not ended. Give those lessons another
-   * teacher (or let them end) first. Nor can one who has been paid a salary,
-   * cancelled payouts included: money depends on them.
+   * teacher (or let them end) first. Nor can one who has been paid a salary or
+   * given a KPI or a penalty, cancelled ones included: money depends on them.
    */
   override async remove(id: string): Promise<Teacher> {
     await this.findOne(id);
@@ -166,6 +169,7 @@ export class TeachersService extends CrudService<Teacher> {
     }
     if (teaching || timetable) throw new ConflictException(msg('teacher.stillTeaching'));
     if (await this.payouts.exists({ teacherId: id })) throw new ConflictException(msg('teacher.hasPayouts'));
+    if (await this.adjustments.exists({ teacherId: id })) throw new ConflictException(msg('teacher.hasAdjustments'));
     return super.remove(id);
   }
 

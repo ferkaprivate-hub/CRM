@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Ban, Wallet } from 'lucide-react';
 import { currentDate } from '@edu/core';
@@ -14,6 +14,8 @@ import { useRefresh, useSettings } from '@/queries/hooks';
 import { SALARY_KEYS } from '@/queries/keys';
 import { useSalaryDetail, useSalaryTariffs, useTeacherSalary } from '@/queries/salaries';
 import { phoneCardLabels } from '@/lib/phoneCards';
+import { isCapped } from '@/lib/salaryParts';
+import { AdjustmentList, PayParts } from './Adjustments';
 
 /**
  * The pieces of a teacher's salary that the Salaries page and the teacher's
@@ -69,8 +71,9 @@ export function SalaryTerms({ row }: { row: Pick<SalaryRowDto, 'salaryType' | 't
 }
 
 /**
- * One teacher's month: terms, the lessons or days it was worked out from, and
- * the payouts, with Record payout and Cancel for whoever may pay.
+ * One teacher's month: terms, the lessons or days it was worked out from, the
+ * KPI and penalties, and the payouts, with Record payout and Cancel for
+ * whoever may pay.
  */
 export function SalaryBreakdown({ teacherId, teacherName, month }: { teacherId: string; teacherName: string; month: string }) {
   const { t } = useI18n();
@@ -88,7 +91,9 @@ export function SalaryBreakdown({ teacherId, teacherName, month }: { teacherId: 
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Figure label={t.salaries.columns.total} value={data.total === null ? '—' : formatCurrency(data.total)}
-          note={data.total === null ? null : data.running ? (data.salaryType === 'monthly' ? t.salaries.wholeMonth : t.salaries.soFar) : null} />
+          note={data.salary === null ? null : data.running ? (data.salaryType === 'monthly' ? t.salaries.wholeMonth : t.salaries.soFar) : null}>
+          <PayParts row={data} />
+        </Figure>
         <Figure label={t.salaries.columns.paid} value={formatCurrency(data.paid)} tone="emerald" />
         <Figure label={t.salaries.columns.owed} value={formatCurrency(data.owed)} tone="rose" />
         <div>
@@ -149,6 +154,14 @@ export function SalaryBreakdown({ teacherId, teacherName, month }: { teacherId: 
               </table>
             </div>
           )}
+        </section>
+      )}
+
+      {data.adjustments.length > 0 && (
+        <section>
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{t.teachers.detail.tabs.adjustments}</h4>
+          {isCapped(data) && <p className="mb-2 text-xs text-slate-500">{t.salaries.adjustments.capped}</p>}
+          <AdjustmentList adjustments={data.adjustments} />
         </section>
       )}
 
@@ -218,13 +231,26 @@ export function SalaryBreakdown({ teacherId, teacherName, month }: { teacherId: 
   );
 }
 
-function Figure({ label, value, note, tone }: { label: string; value: string; note?: string | null; tone?: 'emerald' | 'rose' }) {
+function Figure({
+  label,
+  value,
+  note,
+  tone,
+  children,
+}: {
+  label: string;
+  value: string;
+  note?: string | null;
+  tone?: 'emerald' | 'rose';
+  children?: ReactNode;
+}) {
   const color = tone === 'emerald' ? 'text-emerald-600' : tone === 'rose' ? 'text-rose-600' : 'text-slate-900';
   return (
     <div>
       <p className="text-xs text-slate-400">{label}</p>
       <p className={`mt-1 text-lg font-bold ${color}`}>{value}</p>
       {note && <p className="text-xs text-slate-400">{note}</p>}
+      {children}
     </div>
   );
 }

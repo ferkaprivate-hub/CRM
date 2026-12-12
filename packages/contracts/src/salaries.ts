@@ -9,6 +9,10 @@
  * on every read from the lessons and register, the dated terms and the
  * teacher's work periods. Payouts are a ledger of their own, never deleted,
  * and apart from Expenses.
+ *
+ * KPI and penalties are a second ledger, given by hand for a month: the month's
+ * pay is the salary + KPI − penalties, never below 0. The teacher is told
+ * nothing: a teacher account gets a month without them (see CLAUDE.md).
  */
 import type { DateOnly, MonthKey, Timestamp } from './common';
 import type { TeacherStatus } from './enums';
@@ -21,9 +25,13 @@ import type { TeacherStatus } from './enums';
 export const SALARY_TYPES = ['per_lesson', 'per_student', 'monthly'] as const;
 export type SalaryType = (typeof SALARY_TYPES)[number];
 
+/** A sum given by hand on top of a month's salary, or taken off it. */
+export const SALARY_ADJUSTMENT_KINDS = ['kpi', 'penalty'] as const;
+export type SalaryAdjustmentKind = (typeof SALARY_ADJUSTMENT_KINDS)[number];
+
 /**
  * Worked out from the amounts, never sent. `noTariff`: no tariff in that
- * month, so nothing can be worked out. `none`: the month is worth nothing and
+ * month and no KPI or penalty either, so nothing can be worked out. `none`: the month is worth nothing and
  * nothing was paid. `overpaid`: more was paid than the month is worth now (a
  * register was corrected after the payout), settled by hand.
  */
@@ -116,7 +124,15 @@ export interface SalaryRowDto {
   daysInMonth: number | null;
   /** This teacher's lessons before today in the month with no attendance saved: not counted. */
   unmarkedLessons: number;
-  /** Null when there is no tariff in the month. */
+  /** What the tariff earned, before KPI and penalties. Null when there is no tariff in the month. */
+  salary: number | null;
+  /** The month's KPI and penalties, cancelled ones left out. Both positive, or 0. */
+  kpi: number;
+  penalties: number;
+  /**
+   * The month's pay: salary + KPI − penalties, never below 0. Null when there
+   * is no tariff in the month and no KPI or penalty.
+   */
   total: number | null;
   paid: number;
   owed: number;
@@ -125,6 +141,9 @@ export interface SalaryRowDto {
 }
 
 export interface SalaryTotalsDto {
+  /** KPI and penalties across the rows. They need not add up to `total`: one teacher's penalties can't take their pay below 0. */
+  kpi: number;
+  penalties: number;
   total: number;
   paid: number;
   owed: number;
@@ -136,7 +155,7 @@ export interface SalaryMonthDto {
   today: DateOnly;
   /** The month is today's month: lesson pay is "so far", a monthly salary is the whole month. */
   running: boolean;
-  /** The earliest month any teacher had a tariff or a payout; the current month if none. */
+  /** The earliest month any teacher had a tariff, a payout, a KPI or a penalty; the current month if none. */
   firstMonth: MonthKey;
   /** The centre has at least one tariff. */
   hasTariffs: boolean;
@@ -170,6 +189,49 @@ export interface SalaryPayoutDto {
   cancelReason: string | null;
 }
 
+/** The lesson a penalty was given for, as it was then: kept when the group or its schedule is deleted. */
+export interface SalaryAdjustmentLessonDto {
+  date: DateOnly;
+  startTime: string;
+  endTime: string;
+  courseName: string;
+}
+
+/** One KPI or penalty. Never edited or deleted: a mistake is cancelled and given again. */
+export interface SalaryAdjustmentDto {
+  id: string;
+  teacherId: string;
+  kind: SalaryAdjustmentKind;
+  month: MonthKey;
+  /** Whole so'm, always above 0: the kind says which way it goes. */
+  amount: number;
+  reason: string;
+  /** Set on a penalty for a lesson whose attendance was skipped. */
+  lesson: SalaryAdjustmentLessonDto | null;
+  givenByName: string | null;
+  createdAt: Timestamp;
+  cancelledAt: Timestamp | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+}
+
+/**
+ * A lesson of this teacher whose attendance was not taken by its day's 21:00
+ * close, from the same record as the director's monthly report.
+ */
+export interface SkippedLessonDto {
+  id: string;
+  date: DateOnly;
+  startTime: string;
+  endTime: string;
+  courseId: string;
+  courseName: string;
+  /** When somebody filled the register in afterwards; it stays skipped. */
+  filledAt: Timestamp | null;
+  /** The penalty it has now, if any. A cancelled one leaves it free for another. */
+  penalty: { id: string; amount: number } | null;
+}
+
 export interface SalaryWorkPeriodDto {
   startedOn: DateOnly;
   endedOn: DateOnly | null;
@@ -186,6 +248,12 @@ export interface SalaryDetailDto extends SalaryRowDto {
   workPeriods: SalaryWorkPeriodDto[];
   /** Cancelled ones included, marked. */
   payouts: SalaryPayoutDto[];
+  /** The month's KPI and penalties in the order given, cancelled ones included, marked. */
+  adjustments: SalaryAdjustmentDto[];
+  /** The month's lessons with attendance not taken in time, oldest first. */
+  skippedLessons: SkippedLessonDto[];
+  /** The earliest month a KPI or a penalty can be given for: when they started here, or earlier if a month on record is. */
+  firstMonth: MonthKey;
 }
 
 /** A teacher's months from their first salary month to now, newest first. */
@@ -211,5 +279,25 @@ export interface RecordSalaryPayoutInput {
 }
 
 export interface CancelSalaryPayoutInput {
+  reason?: string | null;
+}
+
+/** What giving or cancelling a KPI or a penalty answers: the month again, and the one it touched. */
+export interface SalaryAdjustmentResultDto extends SalaryDetailDto {
+  adjustment: SalaryAdjustmentDto;
+}
+
+export interface GiveSalaryAdjustmentInput {
+  kind: SalaryAdjustmentKind;
+  /** The month it counts in. A penalty for a skipped lesson always counts in the lesson's month. */
+  month: MonthKey;
+  /** Whole so'm above 0. */
+  amount: number;
+  reason: string;
+  /** Penalties only: the skipped lesson it is for (`SkippedLessonDto.id`). */
+  skippedLessonId?: string | null;
+}
+
+export interface CancelSalaryAdjustmentInput {
   reason?: string | null;
 }

@@ -36,9 +36,14 @@ export class SalaryAccessService {
     this.assertCanWrite();
   }
 
+  /** A teacher account is told nothing of KPI and penalties, its own included (the owner's decision of 2026-12-12). */
+  isTeacherAccount(): boolean {
+    return this.tenant.role === 'teacher';
+  }
+
   /** A teacher account may at most read its own row. */
   assertCanWrite(): void {
-    if (this.tenant.role === 'teacher') throw new ForbiddenException(msg('generic.forbidden'));
+    if (this.isTeacherAccount()) throw new ForbiddenException(msg('generic.forbidden'));
   }
 
   /**
@@ -46,7 +51,7 @@ export class SalaryAccessService {
    * teacher record, so it sees nothing); undefined for every other account.
    */
   async ownTeacherId(): Promise<string | null | undefined> {
-    if (this.tenant.role !== 'teacher') return undefined;
+    if (!this.isTeacherAccount()) return undefined;
     const actor = this.tenant.actor;
     if (!actor || actor.type !== 'user') return null;
     const own = await this.teachers.findOne({ where: { userId: actor.id }, select: { id: true } });

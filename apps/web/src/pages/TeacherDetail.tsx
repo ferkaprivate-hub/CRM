@@ -1,9 +1,11 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BookOpen, CalendarRange, ChevronDown, ChevronRight, HandCoins, Pencil, Wallet } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarRange, ChevronDown, ChevronRight, HandCoins, Pencil, Scale, Wallet } from 'lucide-react';
 import { ApiError } from '@/api/http';
 import { Badge, Button, EmptyState, Spinner } from '@/components/ui';
 import { GroupStateBadge } from '@/components/GroupStateBadge';
+import { PayParts } from '@/components/salaries/Adjustments';
+import { AdjustmentsTab } from '@/components/salaries/AdjustmentsTab';
 import { SalaryBreakdown, SalaryStatusBadge, SalaryTerms, SetTariffModal } from '@/components/salaries/SalaryParts';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -15,20 +17,23 @@ import { useTeacherSalary, useTeacherSalaryMonths, useTeacherTeaching } from '@/
 import type { Teacher } from '@/types/database';
 import { phoneCardLabels } from '@/lib/phoneCards';
 
-type Tab = 'teaching' | 'salary' | 'months';
+type Tab = 'teaching' | 'salary' | 'adjustments' | 'months';
 
 /**
  * A teacher's page, opened from the Teachers list. Both kinds of organization
  * see the details and what the teacher teaches; a course centre's people with
- * the Salaries menu also see the tariff and the salary months, which reuse the
- * Salaries page's breakdown rather than drawing a second one.
+ * the Salaries menu also see the tariff, the KPI and penalties, and the salary
+ * months, which reuse the Salaries page's breakdown rather than drawing a
+ * second one. A teacher account never sees the KPI and penalties, its own
+ * included, whatever its role opens (the owner's decision of 2026-12-12).
  */
 export function TeacherDetail({ teacherId, onBack, onEdit }: { teacherId: string; onBack: () => void; onEdit: (t: Teacher) => void }) {
   const { t } = useI18n();
   const can = useCan();
-  const { organization } = useAuth();
+  const { organization, user } = useAuth();
   const isCentre = organization?.type === 'course_center';
   const showSalary = isCentre && can('salaries.view');
+  const showAdjustments = showSalary && user?.role !== 'teacher';
   const { data: teacher, isLoading, error } = useTeacherDetail(teacherId);
   const { data: teaching } = useTeacherTeaching(teacherId);
   const [tab, setTab] = useState<Tab>('teaching');
@@ -70,6 +75,9 @@ export function TeacherDetail({ teacherId, onBack, onEdit }: { teacherId: string
     ...(showSalary
       ? [
           { key: 'salary' as const, label: t.teachers.detail.tabs.salary, icon: <Wallet size={16} /> },
+          ...(showAdjustments
+            ? [{ key: 'adjustments' as const, label: t.teachers.detail.tabs.adjustments, icon: <Scale size={16} /> }]
+            : []),
           { key: 'months' as const, label: t.teachers.detail.tabs.months, icon: <CalendarRange size={16} /> },
         ]
       : []),
@@ -157,6 +165,7 @@ export function TeacherDetail({ teacherId, onBack, onEdit }: { teacherId: string
 
       {tab === 'teaching' && <TeachingTab teacherId={teacherId} isSchool={!isCentre} />}
       {tab === 'salary' && showSalary && <SalaryTab teacherId={teacherId} teacherName={name} />}
+      {tab === 'adjustments' && showAdjustments && <AdjustmentsTab teacherId={teacherId} teacherName={name} />}
       {tab === 'months' && showSalary && <MonthsTab teacherId={teacherId} teacherName={name} />}
     </div>
   );
@@ -288,7 +297,7 @@ function SalaryTab({ teacherId, teacherName }: { teacherId: string; teacherName:
   );
 }
 
-/** Every month from the first tariff or payout to now; opening one shows the Salaries page's breakdown. */
+/** Every month from the first tariff, payout, KPI or penalty to now; opening one shows the Salaries page's breakdown. */
 function MonthsTab({ teacherId, teacherName }: { teacherId: string; teacherName: string }) {
   const { t } = useI18n();
   const { data, isLoading, error } = useTeacherSalaryMonths(teacherId);
@@ -326,7 +335,10 @@ function MonthsTab({ teacherId, teacherName }: { teacherId: string; teacherName:
                     {formatMonth(m.month)}
                     {m.running && <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">{t.salaries.running}</span>}
                   </td>
-                  <td className="px-4 py-3 text-right text-sm text-slate-900">{m.total === null ? '—' : formatCurrency(m.total)}</td>
+                  <td className="px-4 py-3 text-right text-sm text-slate-900">
+                    {m.total === null ? '—' : formatCurrency(m.total)}
+                    <PayParts row={m} />
+                  </td>
                   <td className="px-4 py-3 text-right text-sm text-emerald-700">{formatCurrency(m.paid)}</td>
                   <td className="px-4 py-3 text-right text-sm text-rose-700">{formatCurrency(m.owed)}</td>
                   <td className="px-4 py-3"><SalaryStatusBadge status={m.status} /></td>

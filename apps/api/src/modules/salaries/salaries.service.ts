@@ -5,11 +5,13 @@ import type {
   AttendanceCountsDto,
   DateOnly,
   MonthKey,
+  SalaryAdjustmentDto,
   SalaryDetailDto,
   SalaryMonthDto,
   SalaryPayoutDto,
   SalaryPayoutResultDto,
   SalaryRowDto,
+  SkippedLessonDto,
   TeacherSalaryMonthsDto,
 } from '@edu/contracts';
 import {
@@ -25,8 +27,10 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import {
+  AttendanceCheck,
   CourseLesson,
   CourseSchedule,
+  SalaryAdjustment,
   SalaryPayout,
   Teacher,
   TeacherSalaryTerm,
@@ -36,6 +40,7 @@ import {
 import { toNumber } from '../../database/transformers';
 import { SettingsService } from '../settings/settings.service';
 import { LessonCalendarService } from '../schedules/lesson-calendar.service';
+import { hhmm } from '../schedules/lesson-dates';
 import type { CancelSalaryPayoutDto, RecordSalaryPayoutDto } from './dto/salary.dto';
 import { SalaryAccessService } from './salary-access.service';
 import { SalaryTariffsService } from './salary-tariffs.service';
@@ -66,6 +71,8 @@ interface Loaded {
   tariffs: Map<string, SalaryTariffRow>;
   lessons: Map<string, LessonInput[]>;
   payouts: Map<string, SalaryPayout[]>;
+  /** KPI and penalties, cancelled ones included; none for a teacher account (see `load`). */
+  adjustments: Map<string, SalaryAdjustment[]>;
   /** `teacherId|YYYY-MM` → lessons before today with no attendance saved. */
   unmarked: Map<string, number>;
 }
@@ -81,7 +88,9 @@ const push = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
  * every rule about what a month is worth. A month's pay is never stored.
  *
  * Payouts are a ledger apart from Expenses (the owner's decision): recording
- * one creates no Expenses row and does not move the dashboard's profit.
+ * one creates no Expenses row and does not move the dashboard's profit. KPI and
+ * penalties are a second ledger, written by `SalaryAdjustmentsService` and
+ * counted here: the month's pay is salary + KPI − penalties.
  */
 @Injectable()
 export class SalariesService {
@@ -89,6 +98,8 @@ export class SalariesService {
   private readonly periods: TenantRepository<TeacherWorkPeriod>;
   private readonly terms: TenantRepository<TeacherSalaryTerm>;
   private readonly payouts: TenantRepository<SalaryPayout>;
+  private readonly adjustments: TenantRepository<SalaryAdjustment>;
+  private readonly checks: TenantRepository<AttendanceCheck>;
   private readonly lessons: TenantRepository<CourseLesson>;
   private readonly schedules: TenantRepository<CourseSchedule>;
   private readonly users: TenantRepository<User>;
@@ -106,6 +117,8 @@ export class SalariesService {
     this.periods = repos.forEntity(TeacherWorkPeriod);
     this.terms = repos.forEntity(TeacherSalaryTerm);
     this.payouts = repos.forEntity(SalaryPayout);
+    this.adjustments = repos.forEntity(SalaryAdjustment);
+    this.checks = repos.forEntity(AttendanceCheck);
     this.lessons = repos.forEntity(CourseLesson);
     this.schedules = repos.forEntity(CourseSchedule);
     this.users = repos.forEntity(User);
@@ -115,7 +128,8 @@ export class SalariesService {
 
   /**
    * One month for every teacher who worked in it, taught a counted lesson in
-   * it or was paid for it. A teacher account sees its own row only.
+   * it, was paid for it or was given a KPI or a penalty in it. A teacher
+   * account sees its own row only.
    */
   async month(requested?: MonthKey): Promise<SalaryMonthDto> {
     const month = this.assertNotFuture(requested ?? this.clock.currentMonthKey());
@@ -131,18 +145,21 @@ export class SalariesService {
       );
       const taught = (loaded.lessons.get(teacher.id) ?? []).length > 0;
       const paid = (loaded.payouts.get(teacher.id) ?? []).length > 0;
-      if (worked || taught || paid) rows.push(this.compute(loaded, teacher, month).row);
+      const adjusted = (loaded.adjustments.get(teacher.id) ?? []).length > 0;
+      if (worked || taught || paid || adjusted) rows.push(this.compute(loaded, teacher, month).row);
     }
     rows.sort((a, b) => a.teacherName.localeCompare(b.teacherName));
 
     const totals = rows.reduce(
       (sum, r) => ({
+        kpi: cents(sum.kpi + r.kpi),
+        penalties: cents(sum.penalties + r.penalties),
         total: cents(sum.total + (r.total ?? 0)),
         paid: cents(sum.paid + r.paid),
         owed: cents(sum.owed + r.owed),
         overpaid: cents(sum.overpaid + r.overpaid),
       }),
-      { total: 0, paid: 0, owed: 0, overpaid: 0 },
+      { kpi: 0, penalties: 0, total: 0, paid: 0, owed: 0, overpaid: 0 },
     );
 
     return {
@@ -163,7 +180,7 @@ export class SalariesService {
     return this.detailOf(teacher, month);
   }
 
-  /** A teacher's months from their first tariff or payout to now, newest first. */
+  /** A teacher's months from their first tariff, payout, KPI or penalty to now, newest first. */
   async months(teacherId: string): Promise<TeacherSalaryMonthsDto> {
     const teacher = await this.access.requireTeacher(teacherId);
     const today = this.clock.today();
@@ -249,7 +266,7 @@ export class SalariesService {
 
   // ── Internals ──────────────────────────────────────────────────────────
 
-  private assertNotFuture(month: MonthKey): MonthKey {
+  assertNotFuture(month: MonthKey): MonthKey {
     if (month > this.clock.currentMonthKey()) throw new BadRequestException(msg('salary.futureMonth', { month }));
     return month;
   }
@@ -269,7 +286,12 @@ export class SalariesService {
     }
   }
 
-  private async lockTeacher(id: string): Promise<Teacher> {
+  /**
+   * The row every write to a teacher's pay takes first: a payout, a KPI, a
+   * penalty and their cancelling all change what is owed, so they wait for each
+   * other (`recordPayout` says why).
+   */
+  async lockTeacher(id: string): Promise<Teacher> {
     const teacher = await this.teachers
       .createQueryBuilder('t')
       .setLock('pessimistic_write')
@@ -280,29 +302,60 @@ export class SalariesService {
   }
 
   /**
-   * The earliest month with a term or a payout — for one teacher, or for the
-   * organization; null when there is none. `null` as the argument (a teacher
-   * account with no teacher record) finds nothing.
+   * The earliest month with a term, a payout, a KPI or a penalty — for one
+   * teacher, or for the organization; null when there is none. `null` as the
+   * argument (a teacher account with no teacher record) finds nothing.
    */
   private async firstMonth(teacherId: string | null | undefined): Promise<MonthKey | null> {
     if (teacherId === null) return null;
     const termQuery = this.terms.createQueryBuilder('t').select('MIN(t.from_month)::text', 'first');
     const payoutQuery = this.payouts.createQueryBuilder('p').select('MIN(p.month)::text', 'first');
+    const adjustmentQuery = this.adjustments.createQueryBuilder('a').select('MIN(a.month)::text', 'first');
     if (teacherId) {
       termQuery.andWhere('t.teacher_id = :teacherId', { teacherId });
       payoutQuery.andWhere('p.teacher_id = :teacherId', { teacherId });
+      adjustmentQuery.andWhere('a.teacher_id = :teacherId', { teacherId });
     }
-    const [term, payout] = await Promise.all([
+    const [term, payout, adjustment] = await Promise.all([
       termQuery.getRawOne<{ first: string | null }>(),
       payoutQuery.getRawOne<{ first: string | null }>(),
+      this.access.isTeacherAccount() ? null : adjustmentQuery.getRawOne<{ first: string | null }>(),
     ]);
-    const dates = [term?.first, payout?.first].filter((d): d is string => !!d).sort();
+    const dates = [term?.first, payout?.first, adjustment?.first].filter((d): d is string => !!d).sort();
     return dates.length > 0 ? monthKeyOf(dates[0]) : null;
+  }
+
+  /**
+   * The earliest month a KPI or a penalty can be given for: the month the
+   * teacher started here, or earlier if a month on record is — a tariff, a
+   * payout, a skipped lesson. Never later than the current month.
+   */
+  async earliestMonth(teacherId: string): Promise<MonthKey> {
+    const [recorded, started, skipped] = await Promise.all([
+      this.firstMonth(teacherId),
+      this.periods
+        .createQueryBuilder('w')
+        .select('MIN(w.started_on)::text', 'first')
+        .andWhere('w.teacher_id = :teacherId', { teacherId })
+        .getRawOne<{ first: string | null }>(),
+      this.checks
+        .createQueryBuilder('c')
+        .select('MIN(c.date)::text', 'first')
+        .andWhere('c.teacher_id = :teacherId', { teacherId })
+        .andWhere('c.on_time = false')
+        .getRawOne<{ first: string | null }>(),
+    ]);
+    const months = [started?.first, skipped?.first].filter((d): d is string => !!d).map((d) => monthKeyOf(d));
+    return [...months, ...(recorded ? [recorded] : []), this.clock.currentMonthKey()].sort()[0];
   }
 
   /**
    * Load what the months `from`..`to` are worked out from, for one teacher or
    * all of them (`null`: a teacher account with no teacher record — nothing).
+   *
+   * A teacher account gets no KPI or penalty: the teacher is told nothing of
+   * them (the owner's decision), so a director's role that opens salaries to a
+   * teacher shows the salary alone.
    */
   private async load(from: MonthKey, to: MonthKey, teacherId: string | null | undefined): Promise<Loaded> {
     const today = this.clock.today();
@@ -314,6 +367,7 @@ export class SalariesService {
       tariffs: new Map(),
       lessons: new Map(),
       payouts: new Map(),
+      adjustments: new Map(),
       unmarked: new Map(),
     };
     if (teacherId === null) return empty;
@@ -329,7 +383,7 @@ export class SalariesService {
       .andWhere('l.date BETWEEN :first AND :last', { first, last });
     if (teacherId) lessonQuery.andWhere('l.teacher_id = :teacherId', { teacherId });
 
-    const [teachers, periodRows, termRows, tariffs, lessonRows, payoutRows] = await Promise.all([
+    const [teachers, periodRows, termRows, tariffs, lessonRows, payoutRows, adjustmentRows] = await Promise.all([
       teacherId ? this.teachers.find({ where: { id: teacherId } }) : this.teachers.find(),
       this.periods.find({ where: byTeacher }),
       this.terms.find({ where: byTeacher }),
@@ -339,12 +393,19 @@ export class SalariesService {
         where: { ...byTeacher, month: Between(first, firstDayOfMonth(to)) },
         order: { paidOn: 'ASC', createdAt: 'ASC' },
       }),
+      this.access.isTeacherAccount()
+        ? []
+        : this.adjustments.find({
+            where: { ...byTeacher, month: Between(first, firstDayOfMonth(to)) },
+            order: { createdAt: 'ASC' },
+          }),
     ]);
 
     const loaded: Loaded = { ...empty, teachers, tariffs };
     for (const p of periodRows) push(loaded.periods, p.teacherId, { startedOn: p.startedOn, endedOn: p.endedOn });
     for (const t of termRows) push(loaded.terms, t.teacherId, { fromMonth: monthKeyOf(t.fromMonth), tariffId: t.tariffId });
     for (const p of payoutRows) push(loaded.payouts, p.teacherId, p);
+    for (const a of adjustmentRows) push(loaded.adjustments, a.teacherId, a);
 
     const counts = await this.calendar.countsFor(lessonRows.map((l) => l.id));
     for (const l of lessonRows) {
@@ -394,13 +455,21 @@ export class SalariesService {
     loaded: Loaded,
     teacher: Teacher,
     month: MonthKey,
-  ): { row: SalaryRowDto; result: SalaryMonthResult<LessonInput>; payouts: SalaryPayout[] } {
+  ): { row: SalaryRowDto; result: SalaryMonthResult<LessonInput>; payouts: SalaryPayout[]; adjustments: SalaryAdjustment[] } {
     const terms = salaryTermsFor(month, loaded.terms.get(teacher.id) ?? [], loaded.tariffs);
     const payouts = (loaded.payouts.get(teacher.id) ?? []).filter((p) => monthKeyOf(p.month) === month);
     const paid = cents(payouts.filter((p) => !p.cancelledAt).reduce((sum, p) => sum + toNumber(p.amount), 0));
+    const adjustments = (loaded.adjustments.get(teacher.id) ?? []).filter((a) => monthKeyOf(a.month) === month);
     const lessons = (loaded.lessons.get(teacher.id) ?? []).filter((l) => monthKeyOf(l.date) === month);
     const result = salaryForMonth(
-      { month, terms, lessons, periods: loaded.periods.get(teacher.id) ?? [], paid },
+      {
+        month,
+        terms,
+        lessons,
+        periods: loaded.periods.get(teacher.id) ?? [],
+        adjustments: adjustments.map((a) => ({ kind: a.kind, amount: toNumber(a.amount), cancelled: a.cancelledAt !== null })),
+        paid,
+      },
       { today: loaded.today },
     );
     const row: SalaryRowDto = {
@@ -416,21 +485,30 @@ export class SalariesService {
       daysWorked: result.daysWorked,
       daysInMonth: result.daysInMonth,
       unmarkedLessons: terms?.type === 'monthly' ? 0 : (loaded.unmarked.get(`${teacher.id}|${month}`) ?? 0),
+      salary: result.salary === null ? null : cents(result.salary),
+      kpi: cents(result.kpi),
+      penalties: cents(result.penalties),
       total: result.total === null ? null : cents(result.total),
       paid: result.paid,
       owed: cents(result.owed),
       overpaid: cents(result.overpaid),
       status: result.status,
     };
-    return { row, result, payouts };
+    return { row, result, payouts, adjustments };
   }
 
   private async detailOf(teacher: Teacher, month: MonthKey): Promise<SalaryDetailDto> {
     const loaded = await this.load(month, month, teacher.id);
-    const { row, result, payouts } = this.compute(loaded, teacher, month);
+    const { row, result, payouts, adjustments } = this.compute(loaded, teacher, month);
     const first = firstDayOfMonth(month);
     const last = lastDayOfMonth(month);
+    const [skippedLessons, firstMonth] = await Promise.all([
+      this.skippedLessons(teacher.id, month, adjustments),
+      this.earliestMonth(teacher.id),
+    ]);
     const names = await this.namesOf([
+      ...adjustments.filter((a) => a.givenByType === 'user').map((a) => a.givenById),
+      ...adjustments.filter((a) => a.cancelledByType === 'user' && a.cancelledById).map((a) => a.cancelledById as string),
       ...payouts.filter((p) => p.recordedByType === 'user').map((p) => p.recordedById),
       ...payouts.filter((p) => p.cancelledByType === 'user' && p.cancelledById).map((p) => p.cancelledById as string),
     ]);
@@ -452,7 +530,41 @@ export class SalariesService {
         .filter((p) => p.startedOn <= last && (p.endedOn === null || p.endedOn >= first))
         .sort((a, b) => a.startedOn.localeCompare(b.startedOn)),
       payouts: payouts.map((p) => this.toPayoutDto(p, names)),
+      adjustments: adjustments.map((a) => this.toAdjustmentDto(a, names)),
+      skippedLessons,
+      firstMonth,
     };
+  }
+
+  /**
+   * The month's lessons of this teacher that their day's 21:00 close found
+   * without attendance: the rows the director's monthly report counts
+   * (`AttendanceDayService.month`), so the two cannot disagree. Each says the
+   * penalty it has now, if any. A teacher account gets none, like the penalties.
+   */
+  private async skippedLessons(teacherId: string, month: MonthKey, adjustments: SalaryAdjustment[]): Promise<SkippedLessonDto[]> {
+    if (this.access.isTeacherAccount()) return [];
+    const rows = await this.checks.find({
+      where: { teacherId, onTime: false, date: Between(firstDayOfMonth(month), lastDayOfMonth(month)) },
+      relations: { course: true },
+      order: { date: 'ASC', startTime: 'ASC' },
+    });
+    const penalties = new Map(
+      adjustments.filter((a) => a.checkId !== null && a.cancelledAt === null).map((a) => [a.checkId, a]),
+    );
+    return rows.map((c) => {
+      const penalty = penalties.get(c.id);
+      return {
+        id: c.id,
+        date: c.date,
+        startTime: hhmm(c.startTime),
+        endTime: hhmm(c.endTime),
+        courseId: c.courseId,
+        courseName: c.course?.name ?? '',
+        filledAt: c.filledAt ? c.filledAt.toISOString() : null,
+        penalty: penalty ? { id: penalty.id, amount: toNumber(penalty.amount) } : null,
+      };
+    });
   }
 
   private withPayout(detail: SalaryDetailDto, payoutId: string): SalaryPayoutResultDto {
@@ -466,6 +578,32 @@ export class SalariesService {
     if (unique.length === 0) return new Map();
     const users = await this.users.find({ where: { id: In(unique) }, select: { id: true, fullName: true } });
     return new Map(users.map((u) => [u.id, u.fullName]));
+  }
+
+  private toAdjustmentDto(a: SalaryAdjustment, names: Map<string, string>): SalaryAdjustmentDto {
+    return {
+      id: a.id,
+      teacherId: a.teacherId,
+      kind: a.kind,
+      month: monthKeyOf(a.month),
+      amount: toNumber(a.amount),
+      reason: a.reason,
+      // The copy made when it was given, so it reads the same after the group is deleted.
+      lesson:
+        a.lessonDate && a.lessonStartTime && a.lessonEndTime
+          ? {
+              date: a.lessonDate,
+              startTime: hhmm(a.lessonStartTime),
+              endTime: hhmm(a.lessonEndTime),
+              courseName: a.lessonCourseName ?? '',
+            }
+          : null,
+      givenByName: names.get(a.givenById) ?? null,
+      createdAt: a.createdAt.toISOString(),
+      cancelledAt: a.cancelledAt ? a.cancelledAt.toISOString() : null,
+      cancelledByName: a.cancelledById ? (names.get(a.cancelledById) ?? null) : null,
+      cancelReason: a.cancelReason,
+    };
   }
 
   private toPayoutDto(p: SalaryPayout, names: Map<string, string>): SalaryPayoutDto {

@@ -1,5 +1,6 @@
-import { IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
-import { SALARY_TYPES, type SalaryType } from '@edu/contracts';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
+import { SALARY_ADJUSTMENT_KINDS, SALARY_TYPES, type SalaryAdjustmentKind, type SalaryType } from '@edu/contracts';
+import { validationMessage } from '../../../common/i18n';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 import { IsMonthKey } from '../../../common/validators/is-month-key.validator';
 
@@ -55,6 +56,34 @@ export class RecordSalaryPayoutDto {
 }
 
 export class CancelSalaryPayoutDto {
+  @IsOptional() @IsString() @MaxLength(300)
+  reason?: string | null;
+}
+
+export class GiveSalaryAdjustmentDto {
+  @IsIn(SALARY_ADJUSTMENT_KINDS)
+  kind: SalaryAdjustmentKind;
+
+  /** A penalty for a skipped lesson counts in the lesson's month; another month is refused. */
+  @IsMonthKey()
+  month: string;
+
+  /** Whole so'm above 0. */
+  @IsInt({ message: validationMessage('salaryAdjustment.amountWhole') })
+  @Min(1, { message: validationMessage('salaryAdjustment.amountWhole') })
+  amount: number;
+
+  /** Only spaces are refused by the service, with the same message. */
+  @IsString({ message: validationMessage('salaryAdjustment.reasonRequired') })
+  @MinLength(1, { message: validationMessage('salaryAdjustment.reasonRequired') })
+  @MaxLength(500)
+  reason: string;
+
+  @IsOptional() @IsUUID()
+  skippedLessonId?: string | null;
+}
+
+export class CancelSalaryAdjustmentDto {
   @IsOptional() @IsString() @MaxLength(300)
   reason?: string | null;
 }

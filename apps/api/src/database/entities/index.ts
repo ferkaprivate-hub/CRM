@@ -54,7 +54,7 @@ import { TelegramSettings } from './telegram-settings.entity';
 import { TelegramBot, TelegramFunctionBot } from './telegram-bot.entity';
 import { DebtorsBotLink } from './debtors-bot-link.entity';
 import { AttendanceCheck, AttendanceNotice, TeacherBotLink } from './attendance-discipline.entity';
-import { SalaryPayout, SalaryTariff, SalaryTariffRate, TeacherSalaryTerm, TeacherWorkPeriod } from './salary.entity';
+import { SalaryAdjustment, SalaryPayout, SalaryTariff, SalaryTariffRate, TeacherSalaryTerm, TeacherWorkPeriod } from './salary.entity';
 import { User } from './user.entity';
 
 export * from './base.entity';
@@ -120,6 +120,7 @@ export {
   SalaryTariffRate,
   TeacherSalaryTerm,
   SalaryPayout,
+  SalaryAdjustment,
   TeacherWorkPeriod,
   User,
 };
@@ -185,6 +186,7 @@ export const entities = [
   SalaryTariffRate,
   TeacherSalaryTerm,
   SalaryPayout,
+  SalaryAdjustment,
   TeacherWorkPeriod,
   User,
 ];

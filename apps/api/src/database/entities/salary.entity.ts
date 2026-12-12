@@ -1,7 +1,8 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
-import type { ActorType, SalaryType } from '@edu/contracts';
+import type { ActorType, SalaryAdjustmentKind, SalaryType } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { NumericTransformer } from '../transformers';
+import { AttendanceCheck } from './attendance-discipline.entity';
 import type { Teacher } from './teacher.entity';
 
 /**
@@ -111,6 +112,79 @@ export class SalaryPayout extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'uuid' })
   recordedById: string;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  cancelledAt: Date | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  cancelledByType: ActorType | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  cancelledById: string | null;
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  cancelReason: string | null;
+}
+
+/**
+ * A KPI or a penalty given by hand for a teacher's month. The month's pay is
+ * salary + KPI − penalties, worked out by `@edu/finance` on every read and
+ * stored nowhere. Like a payout it is never edited or deleted: a mistake is
+ * cancelled and kept. `amount` is whole so'm and always above 0; `kind` says
+ * which way it goes.
+ */
+@Entity('salary_adjustments')
+export class SalaryAdjustment extends TimestampedOrgOwnedEntity {
+  @Column({ type: 'uuid' })
+  teacherId: string;
+
+  @ManyToOne('Teacher', { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'teacher_id' })
+  teacher: Teacher;
+
+  /** The month it counts in, always the 1st. */
+  @Column({ type: 'date' })
+  month: string;
+
+  @Column({ type: 'varchar', length: 10 })
+  kind: SalaryAdjustmentKind;
+
+  @Column({ type: 'numeric', precision: 14, scale: 2, transformer: NumericTransformer })
+  amount: number;
+
+  @Column({ type: 'varchar', length: 500 })
+  reason: string;
+
+  /**
+   * The skipped lesson a penalty is for: its row at the 21:00 close. A partial
+   * unique index allows one that is not cancelled per lesson. Null when it is
+   * for something else, and once the lesson's group is deleted (which takes
+   * the checks with it); the `lesson*` copies below then still say which it was.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  checkId: string | null;
+
+  @ManyToOne(() => AttendanceCheck, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'check_id' })
+  check?: AttendanceCheck | null;
+
+  @Column({ type: 'date', nullable: true })
+  lessonDate: string | null;
+
+  @Column({ type: 'time', nullable: true })
+  lessonStartTime: string | null;
+
+  @Column({ type: 'time', nullable: true })
+  lessonEndTime: string | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  lessonCourseName: string | null;
+
+  @Column({ type: 'varchar', length: 10 })
+  givenByType: ActorType;
+
+  @Column({ type: 'uuid' })
+  givenById: string;
 
   @Column({ type: 'timestamptz', nullable: true })
   cancelledAt: Date | null;

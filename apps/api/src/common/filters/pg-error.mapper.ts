@@ -69,6 +69,8 @@ const CONSTRAINT_MESSAGES: Record<string, MessageKey> = {
   ck_grades_value: 'school.gradeRange',
   ck_final_grades_value: 'school.gradeRange',
   ux_teachers_user: 'school.teacherHasLogin',
+  // Salaries
+  ux_salary_adjustments_check: 'salaryAdjustment.lessonHasPenalty',
 };
 
 /**
@@ -99,6 +101,7 @@ const IN_USE_MESSAGES: Record<string, MessageKey> = {
   fk_grades_subject_id_org: 'school.subjectInUse',
   fk_final_grades_subject_id_org: 'school.subjectInUse',
   fk_schedule_lessons_time_slot_id_org: 'school.slotInUse',
+  fk_salary_adjustments_teacher_id_org: 'teacher.hasAdjustments',
 };
 
 const UNIQUE_VIOLATION = '23505';

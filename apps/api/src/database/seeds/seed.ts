@@ -3,12 +3,13 @@ import { config as loadDotenv } from 'dotenv';
 import { hash } from '@node-rs/argon2';
 import type { DataSource } from 'typeorm';
 import { addMonths, currentDate, firstDayOfMonth, monthKeyOf, normalizePhone } from '@edu/core';
-import type { AttendanceStatus, SalaryType, Weekday } from '@edu/contracts';
+import type { AttendanceStatus, SalaryAdjustmentKind, SalaryType, Weekday } from '@edu/contracts';
 import { AppDataSource } from '../data-source';
 import { defaultRoles } from '../../modules/roles/default-roles';
 import { slotDates } from '../../modules/schedules/lesson-dates';
 import {
   Admin,
+  AttendanceCheck,
   Course,
   CourseAttendance,
   CourseLesson,
@@ -20,6 +21,7 @@ import {
   Office,
   Organization,
   Role,
+  SalaryAdjustment,
   SalaryPayout,
   SalaryTariff,
   SalaryTariffRate,
@@ -243,7 +245,7 @@ async function main(): Promise<void> {
       `  ${org.name}: ${offices.length} office(s), ${spec.staff.length} staff, ` +
         `${teachers.length} teacher(s), ${courses.length} group(s), ` +
         `${students.length} student(s), ${enrollments.length} enrollment(s), ` +
-        `${salaries.lessons} lesson(s) with attendance, ${salaries.tariffs} salary tariff(s), ${salaries.payouts} payout(s)`,
+        `${salaries.lessons} lesson(s) with attendance, ${salaries.tariffs} salary tariff(s), ${salaries.payouts} payout(s), ${salaries.adjustments} KPI or penalties`,
     );
   }
 
@@ -302,6 +304,12 @@ const SPEC_A = {
     { teacher: 0, amount: 400000, method: 'cash', notes: 'Avans' },
     { teacher: 1, amount: 100000, method: 'card', notes: null, cancelReason: 'Entered twice' },
   ],
+  // KPI and penalties for last month; `skipped` is for the teacher's lesson whose attendance was taken a day late.
+  adjustments: [
+    { teacher: 0, kind: 'kpi' as SalaryAdjustmentKind, amount: 300000, reason: 'Best exam results of the month', skipped: false },
+    { teacher: 0, kind: 'penalty' as SalaryAdjustmentKind, amount: 50000, reason: 'Attendance not taken by 21:00', skipped: true },
+    { teacher: 1, kind: 'penalty' as SalaryAdjustmentKind, amount: 70000, reason: 'Late for a lesson', skipped: false, cancelReason: 'Given to the wrong teacher' },
+  ],
 };
 
 const SPEC_B = {
@@ -334,6 +342,10 @@ const SPEC_B = {
   terms: [0, 1],
   substitute: 1,
   payouts: [{ teacher: 0, amount: 1000000, method: 'transfer', notes: null }],
+  adjustments: [
+    { teacher: 0, kind: 'kpi' as SalaryAdjustmentKind, amount: 450000, reason: 'Brought five new students', skipped: false },
+    { teacher: 0, kind: 'penalty' as SalaryAdjustmentKind, amount: 80000, reason: 'Attendance not taken by 21:00', skipped: true },
+  ],
 };
 
 type Spec = typeof SPEC_A | typeof SPEC_B;
@@ -347,13 +359,15 @@ function markFor(lessonIndex: number, studentIndex: number): AttendanceStatus {
 /**
  * Group schedules, last month's and this month's lessons with attendance, a
  * substitute lesson, work periods, one salary tariff of each type, every
- * teacher's tariff from last month, and payouts (one cancelled in A).
+ * teacher's tariff from last month, payouts (one cancelled in A), each past
+ * lesson's 21:00 close, and last month's KPI and penalties.
  *
  * Dates follow today (`APP_TIMEZONE`), so the Salaries page always has a
  * finished month and a running one. Tariffs and terms are backdated to last
  * month here only — through the API a tariff applies from the month it is set.
  * The latest past lesson of each group this month is left without attendance,
- * so the page shows a lesson that is not counted.
+ * so the page shows a lesson that is not counted; each group's second lesson
+ * last month was taken a day late, so it shows as skipped and filled in later.
  */
 async function seedSalaries(
   ds: DataSource,
@@ -365,7 +379,7 @@ async function seedSalaries(
     enrollments: Enrollment[];
     directorId: string;
   },
-): Promise<{ lessons: number; tariffs: number; payouts: number }> {
+): Promise<{ lessons: number; tariffs: number; payouts: number; adjustments: number }> {
   const { organizationId, spec, teachers, courses, enrollments, directorId } = ctx;
   const today = currentDate(process.env.APP_TIMEZONE ?? 'Asia/Tashkent');
   const thisMonth = monthKeyOf(today);
@@ -386,6 +400,7 @@ async function seedSalaries(
 
   let lessonCount = 0;
   const marked: { teacherId: string; date: string; came: number }[] = [];
+  const skipped: { check: AttendanceCheck; courseName: string }[] = [];
   for (const [i, course] of courses.entries()) {
     const plan = spec.courses[i];
     const schedule = await ds.getRepository(CourseSchedule).save(
@@ -422,6 +437,31 @@ async function seedSalaries(
     const unmarked = [...past].reverse().find((l) => monthKeyOf(l.date) === thisMonth) ?? null;
     const toMark = past.filter((l) => l !== unmarked);
     const substitute = i === 0 ? (toMark[toMark.length - 1] ?? null) : null;
+
+    // Every past lesson as its day's 21:00 close left it.
+    const late = past[1] ?? null;
+    const checks = await ds.getRepository(AttendanceCheck).save(
+      past.map((l) => {
+        const teacherId = substitute === l ? teachers[spec.substitute].id : course.teacherId;
+        const teacher = teachers.find((t) => t.id === teacherId);
+        return ds.getRepository(AttendanceCheck).create({
+          organizationId,
+          courseId: course.id,
+          sessionId: l.session.id,
+          originalDate: l.date,
+          date: l.date,
+          startTime: l.session.startTime,
+          endTime: l.session.endTime,
+          teacherId,
+          teacherName: teacher ? `${teacher.firstName} ${teacher.lastName}` : null,
+          onTime: l !== unmarked && l !== late,
+          filledAt: l === late ? new Date(Date.parse(`${l.date}T05:00:00Z`) + 86_400_000) : null,
+          filledByType: l === late ? by.type : null,
+          filledById: l === late ? by.id : null,
+        });
+      }),
+    );
+    skipped.push(...checks.filter((c) => !c.onTime).map((check) => ({ check, courseName: course.name })));
 
     for (const [n, { session, date }] of toMark.entries()) {
       const teacherId = substitute && substitute.date === date ? teachers[spec.substitute].id : course.teacherId;
@@ -516,7 +556,34 @@ async function seedSalaries(
     );
   }
 
-  return { lessons: lessonCount, tariffs: tariffs.length, payouts: spec.payouts.length };
+  for (const a of spec.adjustments) {
+    const teacherId = teachers[a.teacher].id;
+    const lesson = a.skipped ? skipped.find((s) => s.check.teacherId === teacherId && monthKeyOf(s.check.date) === lastMonth) : undefined;
+    const cancelReason = 'cancelReason' in a ? a.cancelReason : null;
+    await ds.getRepository(SalaryAdjustment).save(
+      ds.getRepository(SalaryAdjustment).create({
+        organizationId,
+        teacherId,
+        month: from,
+        kind: a.kind,
+        amount: a.amount,
+        reason: a.reason,
+        checkId: lesson?.check.id ?? null,
+        lessonDate: lesson?.check.date ?? null,
+        lessonStartTime: lesson?.check.startTime ?? null,
+        lessonEndTime: lesson?.check.endTime ?? null,
+        lessonCourseName: lesson?.courseName ?? null,
+        givenByType: by.type,
+        givenById: by.id,
+        cancelledAt: cancelReason ? new Date() : null,
+        cancelledByType: cancelReason ? by.type : null,
+        cancelledById: cancelReason ? by.id : null,
+        cancelReason,
+      }),
+    );
+  }
+
+  return { lessons: lessonCount, tariffs: tariffs.length, payouts: spec.payouts.length, adjustments: spec.adjustments.length };
 }
 
 main().catch((error) => {

@@ -253,7 +253,7 @@ export const TEACHER_BOT_KEYS = [qk.telegram.teacher, qk.teachers.all];
 export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all, qk.salaries.all];
 
 /**
- * A tariff, a teacher's tariff or a payout. Teachers come along because their
+ * A tariff, a teacher's tariff, a payout, a KPI or a penalty. Teachers come along because their
  * page shows the tariff and months, and the tariff list counts its teachers.
  */
 export const SALARY_KEYS = [qk.salaries.all, qk.salaryTariffs.all, qk.teachers.all];
