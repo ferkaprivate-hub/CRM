@@ -311,6 +311,10 @@ original fell back to "the most recently active conversation", which sent
 ordinary group chatter to whichever school wrote last. The widget draws a sent
 message at once and `settle()` swaps it for the real one when it arrives over
 the socket; without that match every message showed twice.
+**An edited reply corrects the message already saved** (2026-12-12, work item #17): the
+same row and time, pushed under the same id so the open chat changes its text, with no
+new bell or unread count; a repeated delivery changes nothing, and an edit that now
+points at another conversation is ignored, so one school never reads another's words.
 
 **A conversation is private to the person who opened it — the platform owner
 included.** `ChatService.assertAccess` and the socket's `subscribe:thread`

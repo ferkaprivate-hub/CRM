@@ -140,14 +140,18 @@ export class TelegramController {
     if (leadsChat && String(message.chat.id) === leadsChat) return { ok: true };
 
     const source = TelegramService.sourceOf(telegramId, message.chat.id);
-    const resolved = await this.telegram.resolveInbound({
+    const to = await this.telegram.resolveInbound({
       text: message.text,
       replyToMessageId: message.reply_to_message?.message_id ?? null,
       source,
     });
-    if (!resolved) return { ok: true };
-
-    await this.chat.receiveStaffMessage(resolved.threadId, resolved.text, { messageId: message.message_id, source });
+    await this.chat.receiveStaffMessage({
+      messageId: message.message_id,
+      source,
+      text: message.text,
+      to,
+      edited: !update.message,
+    });
     return { ok: true };
   }
 

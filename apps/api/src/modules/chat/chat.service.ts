@@ -1,6 +1,6 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
 import type { ActorType } from '@edu/contracts';
 import { Admin, ChatMessage, ChatThread, Organization, User } from '../../database/entities';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -40,8 +40,22 @@ interface Sender {
   phone: string | null;
 }
 
+/** Something written in the support group, as the webhook hands it over. */
+interface StaffMessage {
+  /** Its number in Telegram, and whose numbering that is (`ChatMessage.telegramSource`). */
+  messageId: number;
+  source: string;
+  /** What was typed, a `/reply <threadId>` in front included. */
+  text: string;
+  /** The conversation it points at and what it says there; null when it points at none. */
+  to: { threadId: string; text: string } | null;
+  edited: boolean;
+}
+
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
+
   constructor(
     // Threads can be opened by a signed-out visitor, so this table is not
     // tenant-scoped and cannot use the tenant repository.
@@ -262,23 +276,29 @@ export class ChatService {
     return null;
   }
 
-  /** A staff reply arriving from the Telegram webhook. */
-  async receiveStaffMessage(
-    threadId: string,
-    text: string,
-    telegram: { messageId: number; source: string },
-  ): Promise<ChatMessage> {
-    const { telegramSource: _, ...message } = await this.messages.save(
-      this.messages.create({
-        threadId,
-        sender: 'staff',
-        text,
-        telegramMessageId: String(telegram.messageId),
-        telegramSource: telegram.source,
-      }),
-    );
-    await this.threads.update(threadId, { lastMessageAt: new Date() });
+  /**
+   * A staff reply arriving from the Telegram webhook, or an edit of one.
+   *
+   * Telegram may deliver either more than once, and an edit at the same moment
+   * as its original, so a reply is announced only by the delivery that saved it.
+   * An edit that was never saved is a reply like any other: a mistyped `/reply`
+   * put right, or an edit that overtook its original.
+   */
+  async receiveStaffMessage(reply: StaffMessage): Promise<void> {
+    if (reply.edited && (await this.editStaffMessage(reply))) return;
+    if (!reply.to) return;
+
+    const message = await this.saveStaffMessage(reply, reply.to);
+    if (!message) {
+      // The original was saved while this edit was looking for it.
+      if (reply.edited) await this.editStaffMessage(reply);
+      return;
+    }
+
+    const { threadId, text } = message;
+    // Before anything is awaited, so an edit on its heels cannot be pushed first.
     this.gateway.emitToThread(threadId, 'chat:message', message);
+    await this.threads.update(threadId, { lastMessageAt: new Date() });
 
     const thread = await this.threads.findOne({ where: { id: threadId } });
     if (thread?.actorType && thread.actorId) {
@@ -292,7 +312,54 @@ export class ChatService {
         link: 'chat',
       });
     }
+  }
 
+  /** Save a reply, or null when it is here already. */
+  private async saveStaffMessage(
+    { messageId, source }: StaffMessage,
+    { threadId, text }: { threadId: string; text: string },
+  ): Promise<ChatMessage | null> {
+    const telegramMessageId = String(messageId);
+    // The unique index cannot see a repeat of a row that does not say whose numbering it is in.
+    const unsourced = { threadId, sender: 'staff' as const, telegramMessageId, telegramSource: IsNull() };
+    if (await this.messages.existsBy(unsourced)) return null;
+
+    const row = this.messages.create({ threadId, sender: 'staff', text, telegramMessageId, telegramSource: source });
+    const { raw } = await this.messages.createQueryBuilder().insert().values(row).orIgnore().execute();
+    if (!raw.length) return null;
+    const { telegramSource: _, ...message } = row;
     return message;
+  }
+
+  /**
+   * Put an edited reply's new text in the message already saved, and in the
+   * visitor's open chat. False when that reply was never saved.
+   *
+   * A message stays in the conversation it was sent to. An edit that points at
+   * another one changes nothing: its words are for a different school, and
+   * neither may see the other's.
+   */
+  private async editStaffMessage({ messageId, source, text, to }: StaffMessage): Promise<boolean> {
+    const number = { telegramMessageId: String(messageId), sender: 'staff' as const };
+    const saved =
+      (await this.messages.findOneBy({ ...number, telegramSource: source })) ??
+      // Without a source the number alone proves nothing, so the edit has to point somewhere too.
+      (to && (await this.messages.findOneBy({ ...number, telegramSource: IsNull() })));
+    if (!saved) return false;
+
+    // Still opening with `/reply`, it names no conversation that exists or says nothing to it.
+    const corrected = to?.text ?? text;
+    if ((to && to.threadId !== saved.threadId) || /^\/reply\b/.test(corrected)) {
+      this.logger.warn(`Edit of staff message ${messageId} (${source}) ignored: it no longer answers conversation ${saved.threadId}`);
+      return true;
+    }
+
+    const { affected } = await this.messages
+      .createQueryBuilder()
+      .update({ text: corrected })
+      .where('id = :id AND text <> :corrected', { id: saved.id, corrected })
+      .execute();
+    if (affected) this.gateway.emitToThread(saved.threadId, 'chat:message', { ...saved, text: corrected });
+    return true;
   }
 }

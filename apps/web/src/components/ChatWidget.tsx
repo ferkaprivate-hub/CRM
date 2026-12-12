@@ -22,9 +22,12 @@ interface ChatMessage {
  * once as the real one pushed over the socket — which only began happening
  * when the socket started working. The two have different ids, so matching
  * the placeholder by sender and text is the only way to know they are one.
+ *
+ * A reply that support has edited comes again under its own id, with the new text.
  */
 function settle(list: ChatMessage[], real: ChatMessage): ChatMessage[] {
-  if (list.some((m) => m.id === real.id)) return list;
+  const known = list.find((m) => m.id === real.id);
+  if (known) return known.text === real.text ? list : list.map((m) => (m === known ? real : m));
   if (real.sender === 'visitor') {
     const i = list.findIndex((m) => m.id.startsWith('temp-') && m.text === real.text);
     if (i !== -1) return [...list.slice(0, i), real, ...list.slice(i + 1)];
@@ -83,6 +86,8 @@ export function ChatWidget({ open: controlledOpen, onOpenChange, buttonOnPhones 
   const [threadId, setThreadId] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  /** Every message that has arrived, so an edited reply is not counted as another one. */
+  const arrived = useRef(new Set<string>());
   const { thread: threadKey, lastRead: lastReadKey } = storageKeys(profile?.actorType, profile?.id);
 
   const context: ChatContext = {
@@ -147,7 +152,8 @@ export function ChatWidget({ open: controlledOpen, onOpenChange, buttonOnPhones 
     const onMessage = (msg: ChatMessage & { threadId?: string }) => {
       if (msg.threadId && msg.threadId !== threadId) return;
       setMessages((prev) => settle(prev, msg));
-      if (msg.sender === 'staff' && !open) setUnreadCount((c) => c + 1);
+      if (msg.sender === 'staff' && !open && !arrived.current.has(msg.id)) setUnreadCount((c) => c + 1);
+      arrived.current.add(msg.id);
     };
 
     socket.on('chat:message', onMessage);
@@ -175,6 +181,7 @@ export function ChatWidget({ open: controlledOpen, onOpenChange, buttonOnPhones 
     try {
       const data = (await chatApi.messages(tId)) as unknown as ChatMessage[];
       setMessages(data);
+      data.forEach((m) => arrived.current.add(m.id));
 
       const lastRead = localStorage.getItem(lastReadKey);
       setUnreadCount(

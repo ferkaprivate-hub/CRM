@@ -508,7 +508,8 @@ export class TelegramService {
         .getRepository(ChatThread)
         .findOne({ where: { id: threadId } })
         .catch(() => null);
-      return exists ? { threadId, text: replyText } : null;
+      // The id as it is stored, not as it was typed: it names the socket room and is compared.
+      return exists ? { threadId: exists.id, text: replyText } : null;
     }
 
     if (message.replyToMessageId) {
