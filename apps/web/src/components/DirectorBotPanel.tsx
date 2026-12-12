@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import type { DirectorBotCodeDto } from '@edu/contracts';
 import { directorBotApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
+import { StartBotNote } from '@/components/StartBotNote';
 import { Button, Spinner } from '@/components/ui';
 import { useDirectorBot, useRefresh } from '@/queries/hooks';
 import { DIRECTOR_BOT_KEYS } from '@/queries/keys';
@@ -15,14 +16,18 @@ import { formatDateTime } from '@/lib/format';
  * window (the owner's decisions of 2026-11-27): a one-time code that links
  * their Telegram, the account in control and "Disconnect", and the centre's
  * sending time with the switch for the automatic lists. The same time and
- * switch are in the bot; whichever was changed last applies.
+ * switch are in the bot; whichever was changed last applies. When the
+ * centre's bots change, a linked account has to start the new one before it
+ * can write to it: `reconnect` names each.
  */
 export function DirectorBotPanel() {
   const { t } = useI18n();
   const tb = t.profile.bot;
   const [code, setCode] = useState<DirectorBotCodeDto | null>(null);
+  // A bot was opened to press Start in it: watch for that too.
+  const [opened, setOpened] = useState(false);
   const waiting = code !== null && new Date(code.expiresAt).getTime() > Date.now();
-  const { data, isLoading } = useDirectorBot(true, waiting);
+  const { data, isLoading } = useDirectorBot(true, waiting || opened);
   const refresh = useRefresh(DIRECTOR_BOT_KEYS);
   const [time, setTime] = useState<string | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
@@ -87,6 +92,12 @@ export function DirectorBotPanel() {
         <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{tb.notLinked}</p>
       )}
 
+      {data.reconnect.map((bot) => (
+        <StartBotNote key={bot.username} username={bot.username} onOpen={() => setOpened(true)}>
+          {tb.reconnect(bot.functions.map((fn) => tb.functions[fn]).join(', '), `@${bot.username}`)}
+        </StartBotNote>
+      ))}
+
       {shownCode ? (
         <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
           <p className="text-center font-mono text-2xl font-semibold tracking-[0.3em] text-slate-900">{shownCode.code}</p>
@@ -100,7 +111,7 @@ export function DirectorBotPanel() {
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
             >
-              <Send size={16} /> {tb.openBot}
+              <Send size={16} /> {tb.openBot} — @{data.botUsername}
             </a>
           </div>
         </div>

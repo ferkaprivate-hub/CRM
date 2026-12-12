@@ -1027,7 +1027,7 @@ make a customer see an error. New leads notify every owner in-app and post
 plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
 message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
 on the Telegram tab (`TELEGRAM_LEADS_CHAT_ID` is only the fallback), with the
-leads bot (see **Telegram bots**). The support webhook ignores anything said in
+bot *New leads* is on (see **Telegram bots**). The support webhook ignores anything said in
 that group. **A website sign-up (`POST /api/registrations`) is posted to the same
 group** (the owner's request of 2026-11-28), though it stays a registration
 request and does not become a lead. Both messages are built in
@@ -1037,32 +1037,69 @@ the advert and campaign, or "Website sign-up form", plus the site it arrived on
 
 ## Telegram bots
 
-**One bot per job, managed only by the owner** on the admin dashboard's
-*Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform routes,
-so no role can be given it). The jobs (`TELEGRAM_JOBS`): **support** (live chat to
-a group, answered by reply), **leads** (new leads to a group; with no token of its
-own it uses the support bot), **debtors** and **miniapp** (below). Tokens are write-only and AES-256-GCM
-encrypted in `telegram_settings`; saving one asks Telegram's `getMe` first, so a
-typo is refused with Telegram's reason, and keeps the bot's @name. The same token
-may sit in several slots and that one bot then does each job.
+**A bot is added once and switched on for what it is for** (the owner's design of
+2026-12-12, work item #16, `board/designs/telegram-bots-page.md`), by the owner alone, on the
+admin dashboard's *Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform
+routes, so no role can be given it). A bot is a row of `telegram_bots`: its token, pasted once,
+write-only and AES-256-GCM encrypted, checked with Telegram's `getMe` before it is kept, and its
+@name. No endpoint ever returns a token. `telegram_functions` says which bot each of the five
+functions (`TELEGRAM_FUNCTIONS`) is on — **one bot at a time**, and one bot may do several:
+**support** (live chat to a group, answered by reply), **leads** (new leads to a group),
+**debtors**, **attendance** and **miniapp** (below). A row with no bot is switched off; *no row*
+means nobody ever decided, and then support and leads use `TELEGRAM_BOT_TOKEN` (the page calls
+that bot `env`; the first change on the page saves it as a real one, `adoptEnv`, and the variable
+is not read again). The group IDs belong to the function, in `telegram_settings`, and stay when
+it moves. Adding a bot that is here already is refused, unless the token is new (the old one
+revoked in @BotFather): then it replaces the old one and the functions stay on.
+
+**A switch is true in Telegram before it is saved** (`TelegramBotsService.setFunction`). A
+function that receives messages (all but leads) points the bot's webhook at the host the owner is
+using; the Mini App sets the menu button; off, moved or removed undoes both, the webhook only
+once nothing left on that bot receives, and **only if they point at this site**. Telegram not
+answering, or refusing, changes nothing here. **Whatever a switch would take from somebody comes
+back as a warning first** (`TelegramSwitchWarningDto`), and nothing happens until the request is
+repeated with each of its `needs` in `confirmed`: `move` (it leaves another bot), `reconnect`
+(people are connected to another bot), `webhook` and `menuButton` (another site has them). A
+change that takes something new from somebody adds a `need`; it never just happens.
 
 **A bot has one webhook, `/api/integrations/telegram/webhook/<bot id>`** (the id is
-the token's part before the colon), so one handler tells the bots apart and routes
-an update to every job its bot does; the bare `/webhook` is where the live-chat bot
-was registered before slots. Saving a support or debtors token registers the
-webhook on the host the owner is using, with the shared secret. **Test and
-production share @eduwayerpbot** (the owner's decision), and Telegram delivers a
-bot's updates to one address only, so the slot shows where the bot receives —
-"this server" or another — and saving the token moves it. Sending works from
-both regardless. `TELEGRAM_API_URL` exists only to point local tests at a fake
-Telegram.
+the token's part before the colon), with the shared secret, so one handler tells the bots apart
+and offers an update to everything its bot does; the bare `/webhook` is where the live-chat bot
+was registered before there were several. **Test and production share @eduwayerpbot** (the owner's
+decision) and have separate databases, so each site's page shows its own bots, and the card says
+whether the messages arrive on this site or which other one, with *Connect to this site* to take
+them. Sending works from both regardless. `TELEGRAM_API_URL` exists only to point local tests at
+a fake Telegram.
+
+**A bot cannot write to someone who never started it**, so each linked director and teacher has
+`bot_ids`: the bots (Telegram's numeric ids) that Telegram account has started
+(`TelegramService.started`, on any private message to a centres' bot). **Debtors and attendance
+may be two bots, and the link is still one.** On one bot nothing differs from before. When a
+function goes to a bot somebody has not started, the page warns the owner first with how many
+teachers, directors and group chats it concerns; that person's profile window says which bot now
+does what, with a button that opens it, and pressing Start there is all it takes — no new code;
+until then their attendance news comes to the EduWay bell alone, never to nowhere. The old bot
+answers a linked teacher, and a teacher's code, with a button to the attendance bot; a director's
+menu holds what that bot does and a button to the other. The group chats cannot be asked: the new
+bot has to be added to each, and the warning says so. Moving a function back needs nobody to
+reconnect.
+
+**A Telegram message number means nothing on its own**: a supergroup counts its own, and in a
+small group each bot does, so `chat_messages` keeps it with whose it is (`telegram_source`,
+`TelegramService.sourceOf`). A staff reply is matched on both; on the number alone, live chat
+moved to another bot or group would sooner or later answer the wrong school. The column is never
+selected: those rows go to the visitor as they are.
+
+The old one-slot-per-job columns of `telegram_settings` (`legacy…` in the entity) are still there,
+unread, because the migration runs while the previous version is still serving; removing a bot
+clears its copy. The next migration in this area should drop them.
 
 **The debtors bot.** Anything said to it privately gets three language buttons;
 a press gets the setup steps in that language (`telegramBot.instructions`): add the
 bot to the group's Telegram chat and type that chat's id — found with @userinfobot
 (start it, choose groups, pick the group; the owner's choice) — into *Telegram guruh ID*
 on the group form, where a blue *Botni ishga tushirish* button opens the bot —
-@eduwayerpbot (`DEFAULT_DEBTORS_BOT`) until a debtors bot is saved, so it is always
+@eduwayerpbot (`DEFAULT_DEBTORS_BOT`) while debtors is off, so it is always
 there. In
 groups it says nothing. **Every day at the centre's time (`settings.debtors_time`, 10:00 until its director changes it, `APP_TIMEZONE`)**
 `DebtorsTelegramSweep` posts each centre group's `GET /debtors/warnings` list to its
@@ -1095,24 +1132,25 @@ owed sums from the timeline engine, plus "so far": what Debtors' Jami shows. The
 registers these controls with `TelegramBotsService.useDirectorControls`, which sees a
 private message or a `d:` button first; then a linked teacher's controls (`useTeacherControls`,
 see **Attendance discipline**, which also adds the director's *Davomat hisoboti* button);
-everyone else still gets the language buttons.
+everyone else still gets the language buttons (a bot that does attendance and not debtors
+then explains itself with `attendanceBot.instructions`).
 
 **The Mini App bot opens the website inside Telegram** (the owner's decisions of
 2026-12-10). **Test and production each have a bot of their own**, which the owner makes
-in @BotFather and pastes on that site's dashboard; agents never handle the tokens.
-Saving the token asks `getMe`, registers the webhook as the other slots do, and sets the
+in @BotFather and adds on that site's dashboard; agents never handle the tokens.
+Switching *Mini App* on registers the webhook as the other functions do, and sets the
 bot's menu button (`setChatMenuButton`, `web_app`, labelled "EduWay") to
 `https://<the host the owner is using>/login` (`MINI_APP_PATH`): sign-in, which sends
 someone already signed in on to their first page — the root is the public front page,
 an advert and an extra tap away from work. It also sets `/start` and the bot's
-descriptions in Uzbek (the default), Russian and English, best effort. The slot shows
+descriptions in Uzbek (the default), Russian and English, best effort. The card shows
 the menu button as Telegram reports it (`getChatMenuButton`), "this site" or another,
 like the webhook line. Anything said to the bot privately gets a short greeting with an
 "Open EduWay" `web_app` button (the menu button's own address) in the language the
 person's Telegram is in, Uzbek for any other, and buttons (`m:lang:`) to read it in the
-other two; in groups it says nothing. The webhook offers an update to the debtors job
-first, then the Mini App, then live chat, so one bot given both the debtors and the Mini
-App job answers private messages as the debtors bot (its menu button still opens the
+other two; in groups it says nothing. The webhook offers an update to debtors and
+attendance first, then the Mini App, then live chat, so one bot given both debtors and the
+Mini App answers private messages as the debtors bot (its menu button still opens the
 site). **Sign-in is phone and password, as on the website** (the owner's decision): no
 Telegram-account linking, and `initData` is never used to sign anyone in. The Mini App
 is the website, with the same accounts and permissions.
@@ -1145,16 +1183,17 @@ to 21:00 one evening notice to every teacher with lessons replaces both (it says
 when they are). Who taught is the lesson's own teacher from `LessonCalendarService`, so a
 moved lesson or a substitute is reminded on the right day to the right person. Each goes to
 the EduWay bell always (`attendance.*` notifications, linking `/my-lessons`) and to Telegram
-when the teacher linked it, with an "Open EduWay" button when this site's Mini App bot is
-set.
+when the teacher linked it and started the attendance bot, with an "Open EduWay" button when
+this site's Mini App is on. **Attendance is a bot function of its own** (see **Telegram bots**):
+with it off, everything here comes to the bell alone and no picture goes to parents.
 
 **At 21:00 the day closes** (`AttendanceDayService.close`, under the clash lock, once per
 date): every lesson that closes with the day is written to `attendance_checks` as on time
 (its register taken by then) or skipped. Then each group whose lessons that day were all on
 time and which has a parents' chat (`courses.parents_chat_id`, *Ota-onalar Telegram guruhi
 ID*, beside *Hisobot tili* `courses.report_language` on the centre's group form) gets its
-table as a PNG in its report language; then the director gets the skipped list, in the bot
-if linked and in the bell. A skipped lesson saved later stays skipped and gains
+table as a PNG in its report language; then the director gets the skipped list, in the
+attendance bot if linked and started, and in the bell. A skipped lesson saved later stays skipped and gains
 `filled_at`/`filled_by_*`, shown as "filled later". A day is only closed on its own date: a
 server down from 21:00 to midnight never closes that day.
 
@@ -1181,19 +1220,21 @@ debtors bot: 8 characters, 10 minutes, stored hashed in `teacher_bot_links`, dea
 replaces it); one Telegram account may serve several teacher accounts (someone teaching at
 two centres), and its status reply names them all. Checked on every message — still an
 active teacher account of an active centre with an active teacher record — or the chat is
-anyone's again. The bot is the centre's debtors bot; its webhook offers a message to the
+anyone's again. The bot is the one attendance is on; its webhook offers a message to the
 director's controls, then the teacher's (`useTeacherControls`), then the language buttons.
+While attendance is off there is no code to take (409 `teacherBot.off`), and the window says why.
 A linked teacher's message gets their status; replies are in their EduWay language, else
 their Telegram's. The director sees each teacher's link on the teacher's page.
 
-**The director's monthly report** is the bot's *📅 Davomat hisoboti* button (`d:att`):
+**The director's monthly report** is the attendance bot's *📅 Davomat hisoboti* button (`d:att`):
 per teacher, lessons closed and skipped that month, then each skipped lesson with "filled
 later", paged under Telegram's limit, stepping back by month.
 
 **Local checks drive a day with a fake clock**: `DEV_CLOCK_FILE` (refused in production) is a
 file holding one ISO instant that `ClockService.now()` returns while it exists, and
 `ATTENDANCE_TICK_MS=2000` makes the sweep quick; `TELEGRAM_API_URL` points the bots at a fake
-Telegram. The seed does not reset `telegram_settings`: clear any fake token with SQL after.
+Telegram. The seed does not reset `telegram_settings`, `telegram_bots` or `telegram_functions`:
+clear any fake bot after.
 
 ## Deployment
 
@@ -1227,7 +1268,9 @@ tag and Telegram's script load from their own hosts. `deploy/smoke-test.sh` chec
 
 Migrations run as their own stage before deploy, from compiled output inside the API
 image (`npm run migration:run:prod`); the ts-node `migration:run` works only in
-development.
+development. The command prints every query **with its parameters** into the job's log, so a
+migration never passes a secret as one, not even an encrypted one: let Postgres copy it from
+column to column.
 
 **Test's cookies are set in its compose file**, not its `.env`: `deploy/docker-compose.test.yml`
 gives the API `COOKIE_DOMAIN: ''` (test.eduway.uz alone) and `COOKIE_NAME_PREFIX: test_`,

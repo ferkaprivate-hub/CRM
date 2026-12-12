@@ -206,10 +206,10 @@ export const useLead = (id: string | null) =>
     refetchInterval: 20_000,
   });
 
-/** The owner's Telegram bot slots. */
+/** The owner's Telegram bots and what each is for. */
 export const useTelegramBots = () => useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegramBots });
 
-/** The debtors bot's @name for a group form's link; it changes only when the owner saves a bot. */
+/** The centres' bots' @names for a group form's links; they change only when the owner switches a bot. */
 export const useDebtorsBot = (enabled = true) =>
   useQuery({ queryKey: qk.telegram.debtorsBot, queryFn: telegramApi.debtorsBot, enabled, staleTime: 5 * 60_000 });
 

@@ -2,27 +2,43 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not } from 'typeorm';
-import { TELEGRAM_JOBS, type TelegramJob, type TelegramTestResultDto } from '@edu/contracts';
+import {
+  TELEGRAM_FUNCTIONS,
+  TELEGRAM_RECEIVING_FUNCTIONS,
+  type TelegramFunction,
+  type TelegramGroupFunction,
+  type TelegramTestResultDto,
+} from '@edu/contracts';
 import { ENV } from '../../../config/config.module';
 import type { Env } from '../../../config/env';
-import { ChatMessage, ChatThread, TelegramSettings } from '../../../database/entities';
+import { ChatMessage, ChatThread, TelegramBot, TelegramFunctionBot, TelegramSettings } from '../../../database/entities';
+
+/** A bot as the server uses it, token and all: never sent to a client. */
+export interface BotRecord {
+  /** Its row, or `env` while it still comes from `TELEGRAM_BOT_TOKEN`. */
+  id: string;
+  /** The bot's own numeric id, in Telegram and in its webhook's address. */
+  telegramId: string;
+  token: string;
+  username: string | null;
+}
 
 export interface TelegramConfig {
-  /** The live-chat bot. */
-  botToken: string | null;
-  /** The leads bot's own token; null means the live-chat bot does it. */
-  leadsBotToken: string | null;
-  debtorsBotToken: string | null;
-  /** The bot whose menu button opens this site as a Mini App. */
-  miniappBotToken: string | null;
+  bots: BotRecord[];
+  /** The bot each function is on. A function that is off is not here. */
+  on: Partial<Record<TelegramFunction, BotRecord>>;
+  /** Functions still on the environment's bot because nobody has switched them yet. */
+  fromEnv: TelegramFunction[];
   groupChatId: string | null;
   leadsChatId: string | null;
   webhookSecret: string | null;
-  supportBotUsername: string | null;
-  leadsBotUsername: string | null;
-  debtorsBotUsername: string | null;
-  miniappBotUsername: string | null;
 }
+
+/** The id the page gives a bot that only the server's environment knows. */
+export const ENV_BOT = 'env';
+
+/** What `TELEGRAM_BOT_TOKEN` does until the owner switches these functions: the live chat, and the leads with it. */
+const ENV_FUNCTIONS: TelegramFunction[] = ['support', 'leads'];
 
 /** Telegram's answer, or why there is none. */
 export interface TelegramResult<T = unknown> {
@@ -37,8 +53,11 @@ export interface TelegramResult<T = unknown> {
   answered: boolean;
 }
 
-/** A button under a message: a press sent back to the bot, or (private chats only) a Mini App to open. */
-export type InlineButton = { text: string; callback_data: string } | { text: string; web_app: { url: string } };
+/** A button under a message: a press sent back to the bot, a link, or (private chats only) a Mini App to open. */
+export type InlineButton =
+  | { text: string; callback_data: string }
+  | { text: string; url: string }
+  | { text: string; web_app: { url: string } };
 
 export interface InlineKeyboard {
   inline_keyboard: InlineButton[][];
@@ -51,6 +70,14 @@ export interface MenuButton {
   web_app?: { url: string };
 }
 
+/** The per-job slots of before 2026-12-12 (`TelegramSettings`), cleared when their bot is removed. */
+const LEGACY_SLOTS = [
+  ['legacySupportToken', 'legacySupportUsername'],
+  ['legacyLeadsToken', 'legacyLeadsUsername'],
+  ['legacyDebtorsToken', 'legacyDebtorsUsername'],
+  ['legacyMiniappToken', 'legacyMiniappUsername'],
+] as const;
+
 /** The path every bot's updates arrive on; the bot's own id follows it. */
 export const WEBHOOK_PATH = '/api/integrations/telegram/webhook';
 
@@ -59,10 +86,11 @@ const TIMEOUT_MS = 10_000;
 /**
  * The Telegram bridge: credentials, and talking to the Bot API.
  *
- * Credentials live in `telegram_settings`, AES-256-GCM encrypted at rest, one
- * token per job (`TelegramJob`). In the old schema they sat in plaintext in a
- * table the anonymous key could read, which published the bot token to every
- * browser that loaded the app. No token is ever serialized to a client.
+ * Each bot is a row of `telegram_bots` with its token, AES-256-GCM encrypted at
+ * rest, and `telegram_functions` says which bot does what. In the old schema
+ * the token sat in plaintext in a table the anonymous key could read, which
+ * published it to every browser that loaded the app. No token is ever
+ * serialized to a client.
  */
 @Injectable()
 export class TelegramService {
@@ -74,40 +102,51 @@ export class TelegramService {
   ) {}
 
   /**
-   * Settings row, falling back to the environment for the live-chat bot.
+   * The bots, what each does, and the groups — falling back to the environment
+   * for what the owner has not set.
    *
    * `select: false` on the encrypted columns means they must be asked for
    * explicitly, so an ordinary find can never accidentally load a token.
    */
   async config(): Promise<TelegramConfig> {
-    const row = await this.ds
-      .getRepository(TelegramSettings)
-      .createQueryBuilder('t')
-      .addSelect(['t.botToken', 't.leadsBotToken', 't.debtorsBotToken', 't.miniappBotToken', 't.webhookSecret'])
-      .orderBy('t.createdAt', 'ASC')
-      .getOne();
+    const [row, saved, functions] = await Promise.all([
+      this.ds
+        .getRepository(TelegramSettings)
+        .createQueryBuilder('t')
+        .addSelect('t.webhookSecret')
+        .orderBy('t.createdAt', 'ASC')
+        .getOne(),
+      this.ds.getRepository(TelegramBot).createQueryBuilder('b').addSelect('b.token').orderBy('b.createdAt', 'ASC').getMany(),
+      this.ds.getRepository(TelegramFunctionBot).find(),
+    ]);
+
+    const bots: BotRecord[] = saved.map((b) => ({ id: b.id, telegramId: b.telegramId, token: b.token, username: b.username }));
+    const on: TelegramConfig['on'] = {};
+    for (const { fn, botId } of functions) {
+      const bot = bots.find((b) => b.id === botId);
+      if (bot) on[fn] = bot;
+    }
+
+    const envToken = this.env.TELEGRAM_BOT_TOKEN;
+    const fromEnv = envToken ? ENV_FUNCTIONS.filter((fn) => !functions.some((f) => f.fn === fn)) : [];
+    if (envToken && fromEnv.length) {
+      const telegramId = TelegramService.botIdOf(envToken);
+      let bot = bots.find((b) => b.telegramId === telegramId);
+      if (!bot) {
+        bot = { id: ENV_BOT, telegramId, token: envToken, username: null };
+        bots.push(bot);
+      }
+      for (const fn of fromEnv) on[fn] = bot;
+    }
 
     return {
-      botToken: row?.botToken ?? this.env.TELEGRAM_BOT_TOKEN ?? null,
-      leadsBotToken: row?.leadsBotToken ?? null,
-      debtorsBotToken: row?.debtorsBotToken ?? null,
-      miniappBotToken: row?.miniappBotToken ?? null,
+      bots,
+      on,
+      fromEnv,
       groupChatId: row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID ?? null,
       leadsChatId: row?.leadsChatId ?? this.env.TELEGRAM_LEADS_CHAT_ID ?? null,
       webhookSecret: row?.webhookSecret ?? this.env.TELEGRAM_WEBHOOK_SECRET ?? null,
-      supportBotUsername: row?.supportBotUsername ?? null,
-      leadsBotUsername: row?.leadsBotUsername ?? null,
-      debtorsBotUsername: row?.debtorsBotUsername ?? null,
-      miniappBotUsername: row?.miniappBotUsername ?? null,
     };
-  }
-
-  /** The token a job uses: its own, or for leads the live-chat bot's. */
-  tokenFor(config: TelegramConfig, job: TelegramJob): string | null {
-    if (job === 'support') return config.botToken;
-    if (job === 'leads') return config.leadsBotToken ?? config.botToken;
-    if (job === 'miniapp') return config.miniappBotToken;
-    return config.debtorsBotToken;
   }
 
   /** A bot's numeric id: the part of its token before the colon, and public. */
@@ -115,22 +154,49 @@ export class TelegramService {
     return token.split(':')[0];
   }
 
-  /** Which jobs the bot with this id does. One bot may do several. */
-  jobsOf(botId: string | null, config: TelegramConfig): TelegramJob[] {
-    if (!botId) return [];
-    return TELEGRAM_JOBS.filter((job) => {
-      const token = this.tokenFor(config, job);
-      return token !== null && TelegramService.botIdOf(token) === botId;
-    });
+  /** Whether a function answers people, so its bot's messages must arrive here. */
+  static receives(fn: TelegramFunction): boolean {
+    return TELEGRAM_RECEIVING_FUNCTIONS.includes(fn);
   }
 
-  async isConfigured(): Promise<boolean> {
-    const c = await this.config();
-    return Boolean(c.botToken && c.groupChatId);
+  /** What a bot does here, by its row. */
+  functionsOf(config: TelegramConfig, bot: BotRecord): TelegramFunction[] {
+    return TELEGRAM_FUNCTIONS.filter((fn) => config.on[fn]?.id === bot.id);
   }
 
-  /** Upsert the single settings row. Tokens are encrypted by the transformer. */
-  async saveConfig(patch: Partial<TelegramSettings>): Promise<void> {
+  /** What the bot with this Telegram id does here: how a webhook, which knows only that id, tells. */
+  functionsOfTelegramId(config: TelegramConfig, telegramId: string | null): TelegramFunction[] {
+    if (!telegramId) return [];
+    return TELEGRAM_FUNCTIONS.filter((fn) => config.on[fn]?.telegramId === telegramId);
+  }
+
+  /** The group a function posts to. */
+  groupOf(config: TelegramConfig, fn: TelegramGroupFunction): string | null {
+    return fn === 'support' ? config.groupChatId : config.leadsChatId;
+  }
+
+  /**
+   * Remember that a Telegram account has started this bot, having just heard
+   * from it here: from now on the bot may write to it. So a person whose
+   * function moved to another bot only has to open that bot and press Start.
+   * Every link of that account is marked: one person may be a director at one
+   * centre and a teacher at another. Says nothing to an account that is linked
+   * nowhere.
+   */
+  async started(chatId: string, telegramId: string): Promise<void> {
+    for (const table of ['debtors_bot_links', 'teacher_bot_links']) {
+      await this.ds.query(
+        `UPDATE "${table}" SET "bot_ids" = array_append("bot_ids", $2), "updated_at" = now()
+          WHERE "chat_id" = $1 AND NOT ($2 = ANY("bot_ids"))`,
+        [chatId, telegramId],
+      );
+    }
+  }
+
+  // ── What the owner's page saves ───────────────────────────────────────
+
+  /** Upsert the single settings row. The secret is encrypted by the transformer. */
+  async saveSettings(patch: Partial<TelegramSettings>): Promise<void> {
     const repo = this.ds.getRepository(TelegramSettings);
     const existing = await repo.findOne({ where: {}, order: { createdAt: 'ASC' } });
     if (existing) {
@@ -140,12 +206,78 @@ export class TelegramService {
     }
   }
 
+  /** Keep a new bot; its token is encrypted by the transformer. */
+  async addBot(token: string, username: string | null): Promise<string> {
+    const repo = this.ds.getRepository(TelegramBot);
+    const bot = await repo.save(repo.create({ telegramId: TelegramService.botIdOf(token), token, username }));
+    return bot.id;
+  }
+
+  async updateBot(id: string, patch: { token?: string; username?: string | null }): Promise<void> {
+    await this.ds.getRepository(TelegramBot).update(id, patch);
+  }
+
+  /** Put a function on a bot, or switch it off with null. */
+  async assign(fn: TelegramFunction, botId: string | null): Promise<void> {
+    await this.ds.getRepository(TelegramFunctionBot).save({ fn, botId });
+  }
+
+  /**
+   * Forget a bot and its token, the copy in the old per-job slots included.
+   * Whatever it did is switched off: the foreign key empties those rows.
+   */
+  async deleteBot(bot: BotRecord): Promise<void> {
+    await this.ds.transaction(async (m) => {
+      const settings = m.getRepository(TelegramSettings);
+      const rows = await settings
+        .createQueryBuilder('t')
+        .select('t.id')
+        .addSelect(LEGACY_SLOTS.map(([token]) => `t.${token}`))
+        .getMany();
+      for (const row of rows) {
+        const patch: Partial<TelegramSettings> = {};
+        for (const [token, username] of LEGACY_SLOTS) {
+          const value = row[token];
+          if (value && TelegramService.botIdOf(value) === bot.telegramId) Object.assign(patch, { [token]: null, [username]: null });
+        }
+        if (Object.keys(patch).length) await settings.update(row.id, patch);
+      }
+      await m.getRepository(TelegramBot).delete(bot.id);
+    });
+  }
+
+  /**
+   * Who a move to another bot leaves behind: centre teachers and directors
+   * whose Telegram never started that bot, and the group chats the function
+   * posts to, which the bot has to be added to. Every centre's, so on the
+   * admin connection.
+   */
+  async leftBehind(fn: TelegramFunction, telegramId: string): Promise<{ teachers: number; directors: number; chats: number }> {
+    const none = { teachers: 0, directors: 0, chats: 0 };
+    if (fn !== 'debtors' && fn !== 'attendance') return none;
+    const links = (table: 'teacher_bot_links' | 'debtors_bot_links') => `(
+      SELECT count(*)::int FROM "${table}" l
+        JOIN "organizations" o ON o."id" = l."organization_id" AND o."type" = 'course_center' AND o."status" = 'active'
+        JOIN "users" u ON u."id" = l."user_id" AND u."status" = 'active'
+       WHERE l."chat_id" IS NOT NULL AND NOT ($1 = ANY(l."bot_ids")))`;
+    const column = fn === 'debtors' ? 'telegram_chat_id' : 'parents_chat_id';
+    const [row]: { teachers: number; directors: number; chats: number }[] = await this.ds.query(
+      `SELECT ${links('teacher_bot_links')} AS teachers, ${links('debtors_bot_links')} AS directors,
+         (SELECT count(*)::int FROM "courses" c
+            JOIN "organizations" o ON o."id" = c."organization_id" AND o."type" = 'course_center' AND o."status" = 'active'
+           WHERE c."${column}" IS NOT NULL AND (c."end_date" IS NULL OR c."end_date" >= CURRENT_DATE)) AS chats`,
+      [telegramId],
+    );
+    // A teacher's link is for attendance alone.
+    return fn === 'debtors' ? { ...row, teachers: 0 } : row;
+  }
+
   /** The secret Telegram sends back with every update; made once and kept. */
   async webhookSecret(): Promise<string> {
     const current = (await this.config()).webhookSecret;
     if (current) return current;
     const secret = randomBytes(24).toString('hex');
-    await this.saveConfig({ webhookSecret: secret });
+    await this.saveSettings({ webhookSecret: secret });
     return secret;
   }
 
@@ -204,7 +336,7 @@ export class TelegramService {
   /**
    * Point a bot's updates at this server. The address carries the bot's id,
    * so one webhook handler can tell the bots apart and a bot doing several
-   * jobs has one address for all of them.
+   * things has one address for all of them.
    */
   async connect(token: string, baseUrl: string): Promise<TelegramResult> {
     return this.call(token, 'setWebhook', {
@@ -212,6 +344,11 @@ export class TelegramService {
       secret_token: await this.webhookSecret(),
       allowed_updates: ['message', 'edited_message', 'callback_query'],
     });
+  }
+
+  /** Stop Telegram delivering a bot's updates. What is already waiting is kept for whoever connects it next. */
+  disconnect(token: string): Promise<TelegramResult> {
+    return this.call(token, 'deleteWebhook');
   }
 
   /** Plain text unless `html`; HTML, never Markdown, for the reasons below. */
@@ -228,7 +365,8 @@ export class TelegramService {
       // unmatched `_` or `*` in a message makes Telegram refuse a Markdown
       // message outright, losing it.
       ...(opts.html ? { parse_mode: 'HTML' } : {}),
-      ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId } : {}),
+      // Somebody may have deleted the message this threads under; the new one still has to arrive.
+      ...(opts.replyToMessageId ? { reply_to_message_id: opts.replyToMessageId, allow_sending_without_reply: true } : {}),
       ...(opts.keyboard ? { reply_markup: opts.keyboard } : {}),
     });
   }
@@ -269,11 +407,22 @@ export class TelegramService {
    * Never throws: an outage at Telegram must not fail the user's send. The
    * message is already saved by the time this runs.
    */
-  async sendToGroup(text: string, replyToMessageId?: number | null): Promise<{ messageId: number | null }> {
+  async sendToGroup(threadId: string, text: string): Promise<{ messageId: number; source: string } | null> {
     const config = await this.config();
-    if (!config.botToken || !config.groupChatId) return { messageId: null };
-    const r = await this.send(config.botToken, config.groupChatId, text, { html: true, replyToMessageId });
-    return { messageId: r.ok ? (r.result?.message_id ?? null) : null };
+    const bot = config.on.support;
+    if (!bot || !config.groupChatId) return null;
+    const source = TelegramService.sourceOf(bot.telegramId, config.groupChatId);
+    const replyToMessageId = await this.lastTelegramMessageId(threadId, source);
+    const r = await this.send(bot.token, config.groupChatId, text, { html: true, replyToMessageId });
+    return r.ok && r.result?.message_id ? { messageId: r.result.message_id, source } : null;
+  }
+
+  /**
+   * Which numbering a Telegram message id is in: see `ChatMessage.telegramSource`.
+   * A supergroup's id is -100 followed by ten digits or more.
+   */
+  static sourceOf(telegramId: string, chatId: string | number): string {
+    return Number(chatId) <= -1_000_000_000_000 ? String(chatId) : `${telegramId}:${chatId}`;
   }
 
   /**
@@ -285,43 +434,48 @@ export class TelegramService {
    */
   async sendToLeadsGroup(text: string): Promise<{ messageId: number | null }> {
     const config = await this.config();
-    const token = this.tokenFor(config, 'leads');
-    if (!token || !config.leadsChatId) return { messageId: null };
-    const r = await this.send(token, config.leadsChatId, text);
+    const bot = config.on.leads;
+    if (!bot || !config.leadsChatId) return { messageId: null };
+    const r = await this.send(bot.token, config.leadsChatId, text);
     return { messageId: r.ok ? (r.result?.message_id ?? null) : null };
   }
 
   /**
-   * Check a job's bot and report Telegram's own answer. Support and leads post
-   * a short line to their group, because "saved" proves nothing about whether
-   * the bot is in it; the debtors bot has no group of its own, so Telegram is
-   * asked who the bot is.
+   * Check a bot and report Telegram's own answers: that the token is a bot's,
+   * then what can be tried of its functions. Live chat and leads post a short
+   * line to their group, because "on" proves nothing about whether the bot is
+   * in it, and the Mini App's menu button must really open a page. Debtors and
+   * attendance have no group of their own, so there is nothing more to try.
    */
-  async testSend(job: TelegramJob): Promise<TelegramTestResultDto> {
-    const config = await this.config();
-    const token = this.tokenFor(config, job);
-    if (!token) return { ok: false, description: 'No bot token is set.' };
-    if (job === 'debtors') {
-      const me = await this.getMe(token);
-      return { ok: me.ok, description: me.ok ? `@${me.result?.username ?? ''}` : me.description };
+  async test(config: TelegramConfig, bot: BotRecord): Promise<TelegramTestResultDto> {
+    const me = await this.getMe(bot.token);
+    if (!me.ok) return { ok: false, username: bot.username, description: me.description, functions: [] };
+    const functions: TelegramTestResultDto['functions'] = [];
+    for (const fn of this.functionsOf(config, bot)) {
+      if (fn === 'support' || fn === 'leads') {
+        const chatId = this.groupOf(config, fn);
+        if (!chatId) {
+          functions.push({ function: fn, ok: false, code: 'noGroup' });
+          continue;
+        }
+        const text =
+          fn === 'support'
+            ? 'Eduway test: live chat messages will arrive in this group.'
+            : 'Eduway test: new CRM leads will arrive in this group.';
+        const r = await this.send(bot.token, chatId, text);
+        functions.push({ function: fn, ok: r.ok, description: r.ok ? undefined : r.description });
+      }
+      if (fn === 'miniapp') {
+        const button = await this.menuButton(bot.token);
+        const opens = button.ok && button.result?.type === 'web_app' && Boolean(button.result.web_app?.url);
+        functions.push(
+          button.ok && !opens
+            ? { function: fn, ok: false, code: 'noMenuButton' }
+            : { function: fn, ok: opens, description: opens ? undefined : button.description },
+        );
+      }
     }
-    if (job === 'miniapp') {
-      // The bot exists, and its menu button really opens a page.
-      const me = await this.getMe(token);
-      if (!me.ok) return { ok: false, description: me.description };
-      const button = await this.menuButton(token);
-      const url = button.ok && button.result?.type === 'web_app' ? (button.result.web_app?.url ?? null) : null;
-      if (!url) return button.ok ? { ok: false, code: 'noMenuButton' } : { ok: false, description: button.description };
-      return { ok: true, description: `@${me.result?.username ?? ''} → ${url}` };
-    }
-    const chatId = job === 'support' ? config.groupChatId : config.leadsChatId;
-    if (!chatId) return { ok: false, description: 'No chat ID is set for this group.' };
-    const text =
-      job === 'support'
-        ? 'Eduway test: live chat messages will arrive in this group.'
-        : 'Eduway test: new CRM leads will arrive in this group.';
-    const r = await this.send(token, chatId, text);
-    return { ok: r.ok, description: r.description };
+    return { ok: true, username: me.result?.username ?? bot.username, functions };
   }
 
   /**
@@ -329,7 +483,8 @@ export class TelegramService {
    *
    * Two ways in, and nothing else:
    *   1. `/reply <threadId> <text>` — explicit, wins over everything
-   *   2. a native Telegram reply to a message we sent — matched by message id
+   *   2. a native Telegram reply to a message we sent — matched by message id,
+   *      within the same numbering (`source`)
    *
    * A plain message that replies to nothing is **not** delivered. The group is
    * a working room, so people talk in it; the original function guessed that a
@@ -340,6 +495,7 @@ export class TelegramService {
   async resolveInbound(message: {
     text: string;
     replyToMessageId?: number | null;
+    source: string;
   }): Promise<{ threadId: string; text: string } | null> {
     const text = message.text;
 
@@ -356,8 +512,14 @@ export class TelegramService {
     }
 
     if (message.replyToMessageId) {
+      const telegramMessageId = String(message.replyToMessageId);
       const original = await this.ds.getRepository(ChatMessage).findOne({
-        where: { telegramMessageId: String(message.replyToMessageId) },
+        where: [
+          { telegramMessageId, telegramSource: message.source },
+          { telegramMessageId, telegramSource: IsNull() },
+        ],
+        // One that says where it is from before one that does not.
+        order: { telegramSource: { direction: 'ASC', nulls: 'LAST' } },
       });
       if (original) return { threadId: original.threadId, text };
     }
@@ -365,17 +527,17 @@ export class TelegramService {
     return null;
   }
 
-  /** Reply-threading target: prefer the last staff message, else the last of any. */
-  async lastTelegramMessageId(threadId: string): Promise<number | null> {
+  /** Reply-threading target in this bot's own group: prefer the last staff message, else the last of any. */
+  private async lastTelegramMessageId(threadId: string, telegramSource: string): Promise<number | null> {
     const repo = this.ds.getRepository(ChatMessage);
     const lastStaff = await repo.findOne({
-      where: { threadId, sender: 'staff', telegramMessageId: Not(IsNull()) },
+      where: { threadId, telegramSource, sender: 'staff', telegramMessageId: Not(IsNull()) },
       order: { createdAt: 'DESC' },
     });
     if (lastStaff?.telegramMessageId) return Number(lastStaff.telegramMessageId);
 
     const lastAny = await repo.findOne({
-      where: { threadId, telegramMessageId: Not(IsNull()) },
+      where: { threadId, telegramSource, telegramMessageId: Not(IsNull()) },
       order: { createdAt: 'DESC' },
     });
     return lastAny?.telegramMessageId ? Number(lastAny.telegramMessageId) : null;

@@ -238,7 +238,7 @@ export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.al
 /** Anything that changes a lead refreshes the whole CRM, plus the bell. */
 export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
 
-/** A bot saved in the admin panel also changes the link on every group form. */
+/** A bot switched in the admin panel also changes the links on every group form. */
 export const TELEGRAM_KEYS = [qk.admin.telegram, qk.telegram.debtorsBot];
 /** The director's bot panel; the group form's time hint follows the centre's time. */
 export const DIRECTOR_BOT_KEYS = [qk.telegram.director, qk.telegram.debtorsBot];

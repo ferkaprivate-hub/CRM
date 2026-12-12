@@ -115,7 +115,10 @@ function AskCard() {
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="ask-message"
-        className="relative w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
+        // A confirmation that has a lot to say gets more room, and scrolls on a phone.
+        className={`relative max-h-[95vh] w-full overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl ${
+          (request.detail?.length ?? 0) > 200 ? 'max-w-lg' : 'max-w-sm'
+        }`}
       >
         <div className="flex items-start gap-4">
           <div
@@ -129,7 +132,7 @@ function AskCard() {
             <p id="ask-message" className="text-base font-semibold text-slate-900">
               {request.message}
             </p>
-            {request.detail && <p className="mt-1 text-sm text-slate-500">{request.detail}</p>}
+            {request.detail && <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-500">{request.detail}</p>}
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-3">

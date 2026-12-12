@@ -204,10 +204,9 @@ export class ChatService {
       (s.phone ? line('Phone', s.phone) : '') +
       `<b>Message:</b>\n${escapeHtml(text)}`;
 
-    const replyTo = await this.telegram.lastTelegramMessageId(threadId);
-    const { messageId } = await this.telegram.sendToGroup(header, replyTo);
-    if (messageId) {
-      await this.messages.update(message.id, { telegramMessageId: String(messageId) });
+    const sent = await this.telegram.sendToGroup(threadId, header);
+    if (sent) {
+      await this.messages.update(message.id, { telegramMessageId: String(sent.messageId), telegramSource: sent.source });
     }
 
     return message;
@@ -267,14 +266,15 @@ export class ChatService {
   async receiveStaffMessage(
     threadId: string,
     text: string,
-    telegramMessageId: number | null,
+    telegram: { messageId: number; source: string },
   ): Promise<ChatMessage> {
-    const message = await this.messages.save(
+    const { telegramSource: _, ...message } = await this.messages.save(
       this.messages.create({
         threadId,
         sender: 'staff',
         text,
-        telegramMessageId: telegramMessageId ? String(telegramMessageId) : null,
+        telegramMessageId: String(telegram.messageId),
+        telegramSource: telegram.source,
       }),
     );
     await this.threads.update(threadId, { lastMessageAt: new Date() });

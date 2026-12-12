@@ -40,7 +40,7 @@ export interface DayLesson {
 export interface Recipient {
   /** Their EduWay account, for the bell; null when they have none. */
   userId: string | null;
-  /** Their private chat with the centre bot, when linked. */
+  /** Their private chat with the attendance bot: linked, and that bot started, or it could not write to them. */
   chatId: string | null;
   language: Language;
 }
@@ -77,6 +77,10 @@ const personName = (p: { firstName: string; lastName: string } | null | undefine
 
 const languageOf = (...candidates: (string | null | undefined)[]): Language =>
   candidates.find((c): c is Language => isLanguage(c)) ?? 'uz';
+
+/** The chat a bot may write to: none for an account that linked through another bot and has not started this one. */
+const chatWith = (link: { chatId: string | null; botIds: string[] } | null | undefined, botId: string | null): string | null =>
+  link && botId !== null && link.botIds.includes(botId) ? link.chatId : null;
 
 /**
  * A course centre's attendance day, as one organization sees it (the owner's
@@ -164,10 +168,11 @@ export class AttendanceDayService {
 
   /**
    * Where each teacher's reminders go: the bell of their account, and the
-   * centre bot if they linked Telegram. A teacher who has left, or whose
+   * attendance bot (`botId`, its Telegram id; null while there is none) if they
+   * linked Telegram and started that bot. A teacher who has left, or whose
    * account is switched off, gets nothing.
    */
-  async teacherRecipients(teacherIds: string[]): Promise<Map<string, Recipient>> {
+  async teacherRecipients(teacherIds: string[], botId: string | null): Promise<Map<string, Recipient>> {
     const out = new Map<string, Recipient>();
     if (teacherIds.length === 0) return out;
     const teachers = await this.teachers.find({ where: { id: In(teacherIds), status: 'active' } });
@@ -183,18 +188,18 @@ export class AttendanceDayService {
       if (!user) continue;
       const link = linkOf.get(user.id);
       // A teacher's link only ever reaches a teacher account.
-      const chatId = user.role === 'teacher' ? (link?.chatId ?? null) : null;
+      const chatId = user.role === 'teacher' ? chatWith(link, botId) : null;
       out.set(teacher.id, { userId: user.id, chatId, language: languageOf(user.language, link?.telegramLanguage) });
     }
     return out;
   }
 
-  /** The centre's director: their bell, and the centre bot if they linked it. */
-  async director(): Promise<Recipient | null> {
+  /** The centre's director: their bell, and the attendance bot if their linked Telegram started it. */
+  async director(botId: string | null): Promise<Recipient | null> {
     const user = await this.users.findOne({ where: { isDirector: true, status: 'active' } });
     if (!user) return null;
     const link = await this.directorLinks.findOne({ where: { userId: user.id, chatId: Not(IsNull()) } });
-    return { userId: user.id, chatId: link?.chatId ?? null, language: languageOf(user.language) };
+    return { userId: user.id, chatId: chatWith(link, botId), language: languageOf(user.language) };
   }
 
   // ── 21:00 ─────────────────────────────────────────────────────────────

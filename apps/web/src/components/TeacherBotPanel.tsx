@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import type { DirectorBotCodeDto } from '@edu/contracts';
 import { teacherBotApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
+import { StartBotNote } from '@/components/StartBotNote';
 import { Button, Spinner } from '@/components/ui';
 import { useRefresh, useTeacherBot } from '@/queries/hooks';
 import { TEACHER_BOT_KEYS } from '@/queries/keys';
@@ -12,17 +13,20 @@ import { formatDateTime } from '@/lib/format';
 
 /**
  * A course centre teacher's Telegram, in their profile window (the owner's
- * decisions of 2026-12-12): a one-time code that links it to the centre bot,
- * where the attendance reminders then come, and "Disconnect". The reminders
- * reach the EduWay bell either way. The director's own link is
- * `DirectorBotPanel`.
+ * decisions of 2026-12-12): a one-time code that links it to the attendance
+ * bot, where the reminders then come, and "Disconnect". The reminders reach
+ * the EduWay bell either way — the only place while no bot does attendance, or
+ * until an account linked through another bot starts this one (`reconnect`).
+ * The director's own link is `DirectorBotPanel`.
  */
 export function TeacherBotPanel() {
   const { t } = useI18n();
   const tb = t.profile.teacherBot;
   const [code, setCode] = useState<DirectorBotCodeDto | null>(null);
+  // The bot was opened to press Start in it: watch for that too.
+  const [opened, setOpened] = useState(false);
   const waiting = code !== null && new Date(code.expiresAt).getTime() > Date.now();
-  const { data, isLoading } = useTeacherBot(true, waiting);
+  const { data, isLoading } = useTeacherBot(true, waiting || opened);
   const refresh = useRefresh(TEACHER_BOT_KEYS);
   const [busy, setBusy] = useState(false);
   // Which account was linked when the code was issued: once that changes, the
@@ -65,7 +69,13 @@ export function TeacherBotPanel() {
           <Button size="sm" variant="secondary" onClick={disconnect}>{t.profile.bot.disconnect}</Button>
         </div>
       ) : (
-        <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{tb.notLinked}</p>
+        <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{data.botUsername ? tb.notLinked : tb.off}</p>
+      )}
+      {data.linked && !data.botUsername && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{tb.off}</p>}
+      {data.reconnect && data.botUsername && (
+        <StartBotNote username={data.botUsername} onOpen={() => setOpened(true)}>
+          {tb.reconnect(`@${data.botUsername}`)}
+        </StartBotNote>
       )}
 
       {shownCode ? (
@@ -87,12 +97,14 @@ export function TeacherBotPanel() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" onClick={getCode} disabled={busy}>
-          {data.linked || shownCode ? t.profile.bot.newCode : t.profile.bot.connect}
-        </Button>
-        {data.linked && <span className="text-xs text-slate-500">{t.profile.bot.relinkHint}</span>}
-      </div>
+      {data.botUsername && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="sm" onClick={getCode} disabled={busy}>
+            {data.linked || shownCode ? t.profile.bot.newCode : t.profile.bot.connect}
+          </Button>
+          {data.linked && <span className="text-xs text-slate-500">{t.profile.bot.relinkHint}</span>}
+        </div>
+      )}
     </div>
   );
 }

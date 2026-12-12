@@ -6,9 +6,9 @@ import type { Teacher } from './teacher.entity';
 import { User } from './user.entity';
 
 /**
- * A course centre teacher account's Telegram account in the centre bot (the
- * debtors bot), where the attendance reminders go (the owner's decisions of
- * 2026-12-12), and the one-time code that links it.
+ * A course centre teacher account's Telegram account, where the attendance bot
+ * sends the reminders (the owner's decisions of 2026-12-12), and the one-time
+ * code that links it.
  *
  * One row per account: linking again replaces the Telegram account. The code
  * is stored hashed and lives 10 minutes; once used it is cleared. `chatId` is
@@ -39,6 +39,14 @@ export class TeacherBotLink extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   linkedAt: Date | null;
+
+  /**
+   * The bots this Telegram account has started, by their Telegram ids: a bot
+   * can write only to someone who started it. A function that moves to a bot
+   * not in here waits until the person opens it.
+   */
+  @Column({ type: 'varchar', length: 20, array: true, default: () => "'{}'" })
+  botIds: string[];
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   codeHash: string | null;

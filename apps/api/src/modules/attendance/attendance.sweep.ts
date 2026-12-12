@@ -10,7 +10,7 @@ import type { Env } from '../../config/env';
 import { dottedDate } from '../schedules/lesson-dates';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TelegramBotsService } from '../integrations/telegram/telegram-bots.service';
-import { TelegramService } from '../integrations/telegram/telegram.service';
+import { type BotRecord, TelegramService } from '../integrations/telegram/telegram.service';
 import { AttendanceDayService, type DayLesson, type Recipient } from './attendance-day.service';
 import { dueReminders, type DueReminder } from './attendance-reminders';
 import { renderAttendanceTable } from './attendance-report.image';
@@ -20,7 +20,7 @@ const TELEGRAM_LIMIT = 4000;
 
 type Organization = { id: string; type: OrgType; name: string };
 
-/** One piece of news for one person: their bell, and the centre bot when linked. */
+/** One piece of news for one person: their bell, and the attendance bot when linked. */
 interface Outgoing {
   recipient: Recipient;
   /** Notification type, for the bell. */
@@ -52,8 +52,8 @@ function split(text: string): string[] {
  * checked every minute (`ATTENDANCE_TICK_MS`):
  *
  * - reminders to teachers who have not taken a lesson's attendance
- *   (`dueReminders`): in their EduWay bell always, and from the centre bot
- *   (the debtors bot) when they linked Telegram;
+ *   (`dueReminders`): in their EduWay bell always, and from the attendance bot
+ *   when they linked Telegram;
  * - at 21:00 the day's close (`AttendanceDayService.close`): every lesson is
  *   recorded as taken on time or skipped; then each group whose lessons were
  *   all taken, and which has a parents' chat, gets its table as a picture
@@ -105,7 +105,7 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
       const now = this.clock.now();
       const today = this.clock.today(now);
       const time = this.clock.time(now);
-      const token = (await this.telegram.config()).debtorsBotToken;
+      const bot = (await this.telegram.config()).on.attendance ?? null;
       // Course centres only (the owner's scope of #15): a school is never visited.
       const organizations: Organization[] = await this.admin.query(
         `SELECT o."id", o."type", o."name" FROM "organizations" o
@@ -114,7 +114,7 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
       );
       for (const organization of organizations) {
         try {
-          await this.runFor(organization, today, time, token);
+          await this.runFor(organization, today, time, bot);
         } catch (error) {
           // One centre's failure must not hold the others back.
           this.log.warn(`Attendance for ${organization.id} failed: ${String(error)}`);
@@ -127,30 +127,30 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async runFor(organization: Organization, today: DateOnly, time: string, token: string | null): Promise<void> {
-    await this.remind(organization, today, time, token);
+  private async runFor(organization: Organization, today: DateOnly, time: string, bot: BotRecord | null): Promise<void> {
+    await this.remind(organization, today, time, bot);
     if (time < ATTENDANCE_CLOSES_AT) return;
     await this.jobs.run(organization, () => this.day.close(today));
-    await this.sendParents(organization, today, token);
-    await this.sendDirector(organization, today, token);
+    await this.sendParents(organization, today, bot);
+    await this.sendDirector(organization, today, bot);
   }
 
   // ── Reminders ─────────────────────────────────────────────────────────
 
-  private async remind(organization: Organization, today: DateOnly, time: string, token: string | null): Promise<void> {
+  private async remind(organization: Organization, today: DateOnly, time: string, bot: BotRecord | null): Promise<void> {
     const plan = await this.jobs.run(organization, async () => {
       const lessons = await this.day.lessonsOn(today);
       if (lessons.length === 0) return [];
       const due = dueReminders(lessons, time, await this.day.doneOn(today), today);
       if (due.length === 0) return [];
-      const recipients = await this.day.teacherRecipients(due.map((d) => d.teacherId));
+      const recipients = await this.day.teacherRecipients(due.map((d) => d.teacherId), bot?.telegramId ?? null);
       return due.flatMap((d) => {
         const recipient = recipients.get(d.teacherId);
         return recipient ? [{ due: d, recipient }] : [];
       });
     });
     for (const { due, recipient } of plan) {
-      const sent = await this.deliver(token, this.reminderOf(due, recipient));
+      const sent = await this.deliver(bot, this.reminderOf(due, recipient));
       if (!sent) continue;
       await this.jobs.run(organization, async () => {
         for (const key of due.keys) await this.day.stamp(due.kind, today, key);
@@ -187,8 +187,8 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
 
   // ── 21:00: the parents' tables ────────────────────────────────────────
 
-  private async sendParents(organization: Organization, today: DateOnly, token: string | null): Promise<void> {
-    if (!token) return;
+  private async sendParents(organization: Organization, today: DateOnly, bot: BotRecord | null): Promise<void> {
+    if (!bot) return;
     const tables = await this.jobs.run(organization, async () => {
       const closed = await this.day.closedOn(today);
       if (closed.length === 0) return [];
@@ -206,7 +206,7 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
       const caption = t(table.language, 'attendanceImage.caption', { group: table.courseName, date: dottedDate(today) });
       let answered = true;
       for (let i = 0; i < images.length; i++) {
-        const r = await this.telegram.sendPhoto(token, table.chatId, images[i], {
+        const r = await this.telegram.sendPhoto(bot.token, table.chatId, images[i], {
           caption: i === 0 ? caption : undefined,
           filename: `attendance-${today}${images.length > 1 ? `-${i + 1}` : ''}.png`,
         });
@@ -226,11 +226,11 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
 
   // ── 21:00: the director's skipped list ────────────────────────────────
 
-  private async sendDirector(organization: Organization, today: DateOnly, token: string | null): Promise<void> {
+  private async sendDirector(organization: Organization, today: DateOnly, bot: BotRecord | null): Promise<void> {
     const plan = await this.jobs.run(organization, async () => {
       if ((await this.day.doneOn(today)).has(`director:${today}`)) return null;
       const skipped = (await this.day.closedOn(today)).filter((l) => !l.onTime);
-      return { skipped, director: await this.day.director() };
+      return { skipped, director: await this.day.director(bot?.telegramId ?? null) };
     });
     if (!plan) return;
     if (plan.skipped.length > 0 && plan.director) {
@@ -245,7 +245,7 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
         )
         .join('\n');
       const date = dottedDate(today);
-      const sent = await this.deliver(token, {
+      const sent = await this.deliver(bot, {
         recipient: plan.director,
         type: 'attendance.skipped',
         title: t(language, 'attendance.skippedTitle', { date }),
@@ -265,12 +265,12 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
    * when Telegram gave no answer at all: nothing is recorded and the next tick
    * tries again, so the bell is not rung twice either.
    */
-  private async deliver(token: string | null, out: Outgoing): Promise<boolean> {
-    if (token && out.recipient.chatId) {
+  private async deliver(bot: BotRecord | null, out: Outgoing): Promise<boolean> {
+    if (bot && out.recipient.chatId) {
       const keyboard = out.open ? await this.bots.openEduWay(out.recipient.language) : undefined;
       const parts = split(out.text);
       for (let i = 0; i < parts.length; i++) {
-        const r = await this.telegram.send(token, out.recipient.chatId, parts[i], {
+        const r = await this.telegram.send(bot.token, out.recipient.chatId, parts[i], {
           keyboard: i === parts.length - 1 ? keyboard : undefined,
         });
         if (!r.answered) return false;

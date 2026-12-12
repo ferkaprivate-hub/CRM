@@ -194,6 +194,26 @@ Domenlar repoda saqlanmaydi — ular markaziy Caddyfile'ning bir qismi. DNS
 A-yozuvini serverga qarating, markaziy Caddyfile'dagi blokni tahrirlang,
 `caddy reload`. CI o'zgarishi shart emas.
 
+## Telegram botlar
+
+Botlarni faqat sayt egasi (owner) boshqaradi: Admin panel → *Telegram botlar*.
+Bot bir marta, @BotFather bergan tokeni bilan qo'shiladi, keyin nima uchun
+kerakligi kalitlar bilan yoqiladi: qo'llab-quvvatlash chati, yangi lidlar,
+qarzdorlar, davomat, Mini App. Har bir funksiya bir vaqtda faqat bitta botda
+ishlaydi; boshqa botda yoqilsa, o'shanga o'tadi (sahifa avval ogohlantiradi).
+Test va prod bazalari alohida, shuning uchun har bir saytda faqat o'z botlari
+ko'rinadi.
+
+- `TelegramBotFunctions1791600000000` migratsiyasi eski kataklardagi tokenlarni
+  botlarga ko'chiradi. Tokenlarni solishtirish uchun ularni xotirada ochadi, ya'ni
+  migrate bosqichida API'ning o'z `ENCRYPTION_KEY` i bo'lishi shart (serverdagi
+  `.env` da bor). Kalit noto'g'ri bo'lsa migratsiya bekor bo'ladi va eski versiya
+  ishlashda davom etadi. Telegram'ga hech qanday so'rov yuborilmaydi.
+- `TELEGRAM_BOT_TOKEN` va `TELEGRAM_GROUP_CHAT_ID` faqat zaxira: egasi sahifada
+  chat yoki lidlarni biror marta o'zgartirmaguncha ishlatiladi.
+- Bot xabarlarini faqat bitta saytga yetkazadi. Bot boshqa saytga ulangan bo'lsa,
+  sahifa qaysi sayt ekanini yozadi va so'ramasdan uni tortib olmaydi.
+
 ## Telegram Mini App (har muhitga o'z boti)
 
 Sayt Telegram ichida bot menyusidagi "EduWay" tugmasi orqali ochiladi. Serverda
@@ -203,14 +223,15 @@ hech narsa sozlanmaydi: `.env`, compose va Caddy o'zgarmaydi. Har bir muhit
 1. @BotFather → `/newbot` → bot nomi va `username` (masalan `EduWayTestBot`).
    BotFather bergan tokenni nusxalang.
 2. Shu muhitning saytiga (test.eduway.uz yoki eduway.uz) egasi (owner) sifatida
-   kiring → Admin panel → *Telegram botlar* → **Mini App** → tokenni qo'ying →
-   *Saqlash*. Server `getMe` bilan tekshiradi, webhook'ni shu saytga ulaydi va
-   bot menyusi tugmasini `https://<sayt>/login` ga qaratadi.
+   kiring → Admin panel → *Telegram botlar* → *Bot qo'shish* → tokenni qo'ying →
+   *Botni ulash* (server `getMe` bilan tekshiradi). Keyin bot kartasida **Mini
+   App** kalitini yoqing: webhook shu saytga ulanadi va bot menyusi tugmasi
+   `https://<sayt>/login` ga qaratiladi.
 3. Kartada "Menyu tugmasi https://<sayt>/login ni ochadi" yozuvi chiqadi.
    *Sinab ko'rish* tugmasi botni va tugmani tekshiradi.
 
-Bitta botni ikkala muhitga qo'ymang: oxirgi saqlangan sayt tugmani va webhook'ni
-o'ziga oladi. Telegram Web (web.telegram.org) qo'llab-quvvatlanmaydi — u yerda
+Mini App uchun bitta botni ikkala muhitda yoqmang: botning menyu tugmasi va
+webhook'i bittadan, oxirgi yoqqan sayt ularni o'ziga oladi (avval so'raydi). Telegram Web (web.telegram.org) qo'llab-quvvatlanmaydi — u yerda
 "Brauzerda ochish" eslatmasi chiqadi.
 
 ## Davomat intizomi (faqat o'quv markazlari)
@@ -224,12 +245,16 @@ odatdagi migrate bosqichida ishlaydi.
   uchun tayyor binar, `pnpm install` o'zi tanlaydi) va repodagi Noto Sans shrifti
   (`apps/api/src/assets/fonts`, build paytida `dist/assets` ga ko'chadi). Image'ga
   `apk` paket yoki tizim shrifti qo'shish shart emas.
-- **Xabarlarni markazning qarzdorlar boti yuboradi** (Admin panel → *Telegram
-  botlar* → Qarzdorlar). U saqlanmagan bo'lsa eslatmalar faqat EduWay
+- **Xabarlarni *Davomat* funksiyasi yoqilgan bot yuboradi** (Admin panel →
+  *Telegram botlar*). Odatda bu qarzdorlar boti, lekin boshqa bot ham bo'lishi
+  mumkin: unda o'qituvchi va direktorlar yangi botni bir marta ochib, Start
+  bosishi kerak (profil oynasida tugmasi bor), botni esa ota-onalar guruhlariga
+  qo'shish kerak. Funksiya o'chiq bo'lsa eslatmalar faqat EduWay
   bildirishnomalariga keladi, Telegram'ga hech narsa ketmaydi. Xabardagi
-  "Open EduWay" tugmasi shu saytning Mini App boti saqlangan bo'lsagina chiqadi.
+  "Open EduWay" tugmasi shu saytda Mini App yoqilgan bo'lsagina chiqadi.
 - Test va prod bitta @eduwayerpbot'ni ulashgani uchun o'qituvchi yuborgan ulanish
-  kodi faqat botning webhook'i turgan serverda ishlaydi (kartadagi "bu server").
+  kodi faqat botning webhook'i turgan serverda ishlaydi (kartadagi "Xabarlar shu
+  saytga keladi").
 - Vaqtlar (20:30, 21:00) `APP_TIMEZONE` bo'yicha, hamma markaz uchun bir xil.
   `ATTENDANCE_TICK_MS` ixtiyoriy (standart 60000 ms). `DEV_CLOCK_FILE` faqat lokal
   tekshiruv uchun: production'da u bo'lsa API ishga tushmaydi.

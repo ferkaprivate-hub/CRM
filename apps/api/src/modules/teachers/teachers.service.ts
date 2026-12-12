@@ -18,6 +18,7 @@ import {
 } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { groupPhase } from '../courses/group-phase';
+import { TelegramBotsService } from '../integrations/telegram/telegram-bots.service';
 import { className } from '../school/school.serializers';
 import type { CreateTeacherDto, UpdateTeacherDto } from './dto/teacher.dto';
 
@@ -40,6 +41,7 @@ export class TeachersService extends CrudService<Teacher> {
     repos: TenantRepositoryFactory,
     private readonly clock: ClockService,
     private readonly tenant: TenantContext,
+    private readonly bots: TelegramBotsService,
   ) {
     super(
       repos,
@@ -60,14 +62,16 @@ export class TeachersService extends CrudService<Teacher> {
   }
 
   /**
-   * Whether the teacher's account linked Telegram for the attendance
-   * reminders, for the director on the teacher's page. A course centre's only;
-   * a school has none of #15.
+   * Whether the attendance reminders reach the teacher's Telegram, for the
+   * director on the teacher's page: linked, and the attendance bot started (one
+   * linked through another bot has to open this one). A course centre's only; a
+   * school has none of #15.
    */
   private async telegramOf(teacher: Teacher): Promise<TeacherTelegramDto | null> {
     if (this.tenant.orgType !== 'course_center') return null;
     const link = teacher.userId ? await this.botLinks.findOne({ where: { userId: teacher.userId } }) : null;
-    const linked = Boolean(link?.chatId && link.linkedAt);
+    const { attendance } = await this.bots.centreBots();
+    const linked = Boolean(link?.chatId && link.linkedAt && (!attendance || link.botIds.includes(attendance.telegramId)));
     return {
       hasAccount: teacher.userId !== null,
       linked,

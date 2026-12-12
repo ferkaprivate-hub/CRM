@@ -322,6 +322,17 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
               ))}
             </Select>
             <p className="text-xs text-slate-500 sm:col-span-2">{t.groups.parentsChatIdHint}</p>
+            {/* Only when it is not the bot linked above: the tables may come from a bot of their own. */}
+            {debtorsBot?.attendanceUsername && debtorsBot.attendanceUsername !== debtorsBot.username && (
+              <a
+                href={`https://t.me/${debtorsBot.attendanceUsername}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 justify-self-start rounded-lg bg-sky-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-sky-700 sm:col-span-2"
+              >
+                <Send size={15} /> {t.groups.startBot} — @{debtorsBot.attendanceUsername}
+              </a>
+            )}
           </div>
         </div>
       )}

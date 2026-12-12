@@ -42,11 +42,16 @@ import type {
   TeacherDto,
   UserDto,
   DebtorsBotDto,
-  TelegramBotSaveResultDto,
+  AddTelegramBotDto,
+  TelegramBotAddedDto,
   TelegramBotsDto,
-  TelegramJob,
+  TelegramConfirmation,
+  TelegramFunction,
+  TelegramGroupFunction,
+  TelegramSwitchResultDto,
   TelegramTestResultDto,
-  UpdateTelegramBotDto,
+  UpdateTelegramFunctionDto,
+  UpdateTelegramGroupDto,
 } from '@edu/contracts';
 import { currentLanguage } from '@/i18n/language';
 import { downloadFile } from '@/lib/download';
@@ -372,11 +377,22 @@ export const adminApi = {
     return http.upload<OrganizationDto>(`/admin/organizations/${id}/logo`, form);
   }),
   removeOrganizationLogo: announce('deleted', (id: string) => http.delete<OrganizationDto>(`/admin/organizations/${id}/logo`)),
-  /** The owner's bot slots. Tokens are write-only and never come back. */
+  /**
+   * The owner's bots. Tokens are write-only and never come back. Switching and
+   * connecting may answer with a warning instead of doing anything, so the
+   * screen says when it was done, not `announce`.
+   */
   telegramBots: () => http.get<TelegramBotsDto>('/integrations/telegram/bots'),
-  saveTelegramBot: (job: TelegramJob, body: UpdateTelegramBotDto) =>
-    http.put<TelegramBotSaveResultDto>(`/integrations/telegram/bots/${job}`, body),
-  testTelegramBot: (job: TelegramJob) => http.post<TelegramTestResultDto>(`/integrations/telegram/bots/${job}/test`, {}),
+  addTelegramBot: announce('added', (body: AddTelegramBotDto) =>
+    http.post<TelegramBotAddedDto>('/integrations/telegram/bots', body)),
+  removeTelegramBot: announce('deleted', (id: string) => http.delete<void>(`/integrations/telegram/bots/${id}`)),
+  testTelegramBot: (id: string) => http.post<TelegramTestResultDto>(`/integrations/telegram/bots/${id}/test`, {}),
+  connectTelegramBot: (id: string, confirmed: TelegramConfirmation[]) =>
+    http.post<TelegramSwitchResultDto>(`/integrations/telegram/bots/${id}/connect`, { confirmed }),
+  setTelegramFunction: (id: string, fn: TelegramFunction, body: UpdateTelegramFunctionDto) =>
+    http.put<TelegramSwitchResultDto>(`/integrations/telegram/bots/${id}/functions/${fn}`, body),
+  setTelegramGroup: announce('saved', (fn: TelegramGroupFunction, body: UpdateTelegramGroupDto) =>
+    http.put<void>(`/integrations/telegram/functions/${fn}/group`, body)),
 };
 
 export const telegramApi = {

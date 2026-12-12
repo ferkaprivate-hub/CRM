@@ -1107,6 +1107,31 @@ export const MESSAGES = {
     uz: 'Telegram bu tokenni qabul qilmadi: {reason}',
     ru: 'Telegram не принял этот токен: {reason}',
   },
+  'telegram.tokenShape': {
+    en: 'This is not a bot token. It looks like 123456789:ABC… and comes from @BotFather.',
+    uz: 'Bu bot tokeni emas. Token 123456789:ABC… ko‘rinishida bo‘ladi va uni @BotFather beradi.',
+    ru: 'Это не токен бота. Токен выглядит как 123456789:ABC… и его выдаёт @BotFather.',
+  },
+  'telegram.alreadyAdded': {
+    en: '{bot} is already added. Switch its functions on in its card.',
+    uz: '{bot} allaqachon qo‘shilgan. Funksiyalarini uning kartasida yoqing.',
+    ru: '{bot} уже добавлен. Включите его функции в его карточке.',
+  },
+  'telegram.refused': {
+    en: 'Telegram refused: {reason}. Nothing was changed.',
+    uz: 'Telegram rad etdi: {reason}. Hech narsa o‘zgarmadi.',
+    ru: 'Telegram отказал: {reason}. Ничего не изменено.',
+  },
+  'telegram.noAnswer': {
+    en: 'Telegram did not answer, so nothing was changed. Try again.',
+    uz: 'Telegram javob bermadi, shuning uchun hech narsa o‘zgarmadi. Qayta urinib ko‘ring.',
+    ru: 'Telegram не ответил, поэтому ничего не изменено. Попробуйте ещё раз.',
+  },
+  'telegram.botNotFound': {
+    en: 'This bot is no longer here. Refresh the page.',
+    uz: 'Bu bot endi yo‘q. Sahifani yangilang.',
+    ru: 'Этого бота здесь больше нет. Обновите страницу.',
+  },
   'telegramBot.instructions': {
     en:
       'Hello! I am the EduWay debtors bot.\n\n' +
@@ -1580,6 +1605,46 @@ export const MESSAGES = {
     uz: 'Davomat eslatmalari uchun Telegramni faqat o‘qituvchining o‘z hisobi ulay oladi.',
     ru: 'Подключить Telegram для напоминаний о посещаемости может только аккаунт самого преподавателя.',
   },
+  'teacherBot.off': {
+    en: 'Attendance reminders in Telegram are switched off at the moment. They come to EduWay’s Notifications.',
+    uz: 'Telegramdagi davomat eslatmalari hozircha o‘chirilgan. Ular EduWay’dagi Bildirishnomalarga keladi.',
+    ru: 'Напоминания о посещаемости в Telegram сейчас выключены. Они приходят в уведомления EduWay.',
+  },
+  // Attendance is on another bot than the one they wrote to.
+  'teacherBot.elsewhere': {
+    en: 'Attendance reminders now come from @{bot}. Open it with the button below and press Start. Until then they come only to EduWay’s Notifications.',
+    uz: 'Davomat eslatmalari endi @{bot} orqali keladi. Uni pastdagi tugma bilan oching va Start tugmasini bosing. Ungacha eslatmalar faqat EduWay’dagi Bildirishnomalarga keladi.',
+    ru: 'Напоминания о посещаемости теперь приходят от @{bot}. Откройте его кнопкой ниже и нажмите Start. До этого они приходят только в уведомления EduWay.',
+  },
+  'teacherBot.open': { en: 'Open @{bot}', uz: '@{bot} ni ochish', ru: 'Открыть @{bot}' },
+  // A bot that does attendance and not debtors.
+  'attendanceBot.instructions': {
+    en:
+      'Hello! I am the EduWay attendance bot for education centres.\n\n' +
+      'I remind teachers to take attendance, send parents’ groups the day’s attendance table at 21:00, and tell the director about lessons without attendance.\n\n' +
+      'Are you a teacher or a centre’s director? Open your profile on the EduWay website (top right) and press “Connect Telegram”.\n\n' +
+      'To send the table to a parents’ group, add me to that Telegram group and enter its ID in the “Parents’ Telegram group ID” field of the group’s edit window in EduWay.',
+    uz:
+      'Assalomu alaykum! Men o‘quv markazlari uchun EduWay davomat botiman.\n\n' +
+      'O‘qituvchilarga davomatni olishni eslataman, soat 21:00 da ota-onalar guruhlariga kunlik davomat jadvalini yuboraman va davomati olinmagan darslar haqida direktorga xabar beraman.\n\n' +
+      'O‘qituvchi yoki markaz direktorimisiz? EduWay saytida profilingizni oching (yuqori o‘ng burchak) va «Telegramni ulash» tugmasini bosing.\n\n' +
+      'Jadval ota-onalar guruhiga borishi uchun meni o‘sha Telegram guruhga qo‘shing va uning ID raqamini EduWay’dagi guruhni tahrirlash oynasida «Ota-onalar Telegram guruhi ID» maydoniga kiriting.',
+    ru:
+      'Здравствуйте! Я бот посещаемости EduWay для учебных центров.\n\n' +
+      'Я напоминаю преподавателям отметить посещаемость, в 21:00 отправляю таблицу за день в группы родителей и сообщаю директору о занятиях без посещаемости.\n\n' +
+      'Вы преподаватель или директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram».\n\n' +
+      'Чтобы таблица приходила в группу родителей, добавьте меня в эту группу Telegram и введите её ID в поле «ID группы родителей в Telegram» в окне редактирования группы в EduWay.',
+  },
+  'attendanceBot.directorLinked': {
+    en: 'Connected! Lessons without attendance at {centre} will be reported here.',
+    uz: 'Ulandi! {centre} markazidagi davomati olinmagan darslar haqida shu yerga xabar keladi.',
+    ru: 'Подключено! Сюда будут приходить сообщения о занятиях без посещаемости в центре {centre}.',
+  },
+  'attendanceBot.menu': {
+    en: '{centre}\nLessons whose attendance is not taken by {time} are reported here that evening.\n\nWhat would you like to do?',
+    uz: '{centre}\nDavomati soat {time} gacha olinmagan darslar haqida o‘sha kuni kechqurun shu yerga xabar keladi.\n\nNima qilamiz?',
+    ru: '{centre}\nО занятиях, где посещаемость не отмечена к {time}, сюда приходит сообщение в тот же вечер.\n\nЧто сделать?',
+  },
   'teacherBot.linked': {
     en: 'Connected! EduWay: {name}, {centre}. Attendance reminders will come here.',
     uz: 'Ulandi! EduWay: {name}, {centre}. Davomat eslatmalari shu yerga keladi.',
@@ -1631,6 +1696,8 @@ export const MESSAGES = {
   'attendance.skippedLine': { en: '• {time} · {group} · {teacher}', uz: '• {time} · {group} · {teacher}', ru: '• {time} · {group} · {teacher}' },
   'attendance.noTeacher': { en: 'no teacher', uz: 'o‘qituvchisiz', ru: 'без преподавателя' },
   // The director's monthly report in the bot.
+  'debtorsBot.btnAttendanceAt': { en: '📅 Attendance: @{bot}', uz: '📅 Davomat: @{bot}', ru: '📅 Посещаемость: @{bot}' },
+  'debtorsBot.btnDebtorsAt': { en: '📋 Debtors: @{bot}', uz: '📋 Qarzdorlar: @{bot}', ru: '📋 Должники: @{bot}' },
   'debtorsBot.btnAttendance': { en: '📅 Attendance report', uz: '📅 Davomat hisoboti', ru: '📅 Отчёт о посещаемости' },
   'attendanceReport.title': {
     en: '{centre}\nAttendance report, {month}',

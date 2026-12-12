@@ -72,7 +72,7 @@ export class DebtorsTelegramSweep {
     if (this.running) return result;
     this.running = true;
     try {
-      const token = (await this.telegram.config()).debtorsBotToken;
+      const token = (await this.telegram.config()).on.debtors?.token;
       if (!token) return result;
       const today = this.clock.today();
       const now = options.anyTime ? '23:59' : currentTime(this.clock.timeZone);

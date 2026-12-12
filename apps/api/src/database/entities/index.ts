@@ -51,6 +51,7 @@ import { ContractTemplate, StudentContract } from './contract.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
+import { TelegramBot, TelegramFunctionBot } from './telegram-bot.entity';
 import { DebtorsBotLink } from './debtors-bot-link.entity';
 import { AttendanceCheck, AttendanceNotice, TeacherBotLink } from './attendance-discipline.entity';
 import { SalaryPayout, SalaryTariff, SalaryTariffRate, TeacherSalaryTerm, TeacherWorkPeriod } from './salary.entity';
@@ -109,6 +110,8 @@ export {
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  TelegramBot,
+  TelegramFunctionBot,
   DebtorsBotLink,
   TeacherBotLink,
   AttendanceNotice,
@@ -172,6 +175,8 @@ export const entities = [
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  TelegramBot,
+  TelegramFunctionBot,
   DebtorsBotLink,
   TeacherBotLink,
   AttendanceNotice,

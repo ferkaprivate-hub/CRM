@@ -179,6 +179,33 @@ export function Textarea({ label, error, className = '', ...props }: TextareaPro
   );
 }
 
+// ---------- Switch ----------
+interface SwitchProps {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}
+
+/** On or off, at once: what it switches is done when it is pressed, not on a save. */
+export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-sky-600' : 'bg-slate-300'
+      }`}
+    >
+      <span className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+    </button>
+  );
+}
+
 // ---------- Empty State ----------
 export function EmptyState({ icon, title, description }: { icon: ReactNode; title: string; description: string }) {
   return (
