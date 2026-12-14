@@ -228,6 +228,8 @@ function BotCard({ bot, data }: { bot: TelegramBotDto; data: TelegramBotsDto }) 
       const sent = r.functions.filter((f) => f.ok && isGroupFunction(f.function)).map((f) => tb.functions[f.function].name);
       if (sent.length > 0) notify.success(tb.testSent(sent.join(', ')));
       else if (r.functions.every((f) => f.ok)) notify.success(tb.testOk(name));
+      // A test that finds its group has become a supergroup saves the group's new id.
+      await refresh();
     });
 
   return (

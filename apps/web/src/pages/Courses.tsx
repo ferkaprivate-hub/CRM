@@ -154,14 +154,19 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
     // The server sets the end date and the group follows its dates, so neither
     // is sent. Lesson days and the Telegram chats are a centre's alone.
     const { billingWeekdays, telegramChatId, parentsChatId, reportLanguage, ...rest } = form;
+    // An edit sends a chat only when it was changed here. The server saves a new
+    // id itself when a chat becomes a supergroup, and a form opened before that
+    // would put the old one back and have the day's list or table sent again.
+    const debtorsChat = telegramChatId?.trim() || null;
+    const parentsChat = parentsChatId?.trim() || null;
     const payload = {
       ...rest,
       ...(isSchool
         ? {}
         : {
             billingWeekdays,
-            telegramChatId: telegramChatId?.trim() || null,
-            parentsChatId: parentsChatId?.trim() || null,
+            ...(editing && debtorsChat === editing.telegramChatId ? {} : { telegramChatId: debtorsChat }),
+            ...(editing && parentsChat === editing.parentsChatId ? {} : { parentsChatId: parentsChat }),
             reportLanguage: reportLanguage ?? 'uz',
           }),
       monthlyFee: Number(fee),

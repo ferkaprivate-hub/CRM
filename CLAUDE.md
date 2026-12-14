@@ -323,12 +323,11 @@ answer as EduWay's own words, and anybody can write to the bot or add it to a gr
 elsewhere is logged with the two chat ids, never its text. `/reply` keeps its text as typed,
 line breaks included.
 **A support group that becomes a supergroup gets a new id, and live chat follows it**
-(`TelegramService.followSupportGroup`), told by Telegram's service message
-(`migrate_to_chat_id`) or by its refusal of a visitor's message, which is then sent once
-more; a site that shares its bot may only ever get the second. The id is saved only while
-the old one is still in use, and the call that changed it posts one note there in the three
-languages, because a message from before can no longer be answered by replying to it. The
-leads group and the centres' group chats do not follow.
+(`TelegramService.followGroup`), told by Telegram's service message (`migrate_to_chat_id`)
+or by its refusal of a visitor's message, which is then sent once more; a site that shares
+its bot may only ever get the second. The call that changed the id posts one note there in
+the three languages, because a message from before can no longer be answered by replying to
+it. Every other post to a group follows it too: see **Telegram bots**.
 
 **A conversation is private to the person who opened it — the platform owner
 included.** `ChatService.assertAccess` and the socket's `subscribe:thread`
@@ -1142,6 +1141,21 @@ small group each bot does, so `chat_messages` keeps it with whose it is (`telegr
 `TelegramService.sourceOf`). A staff reply is matched on both; on the number alone, live chat
 moved to another bot or group would sooner or later answer the wrong school. The column is never
 selected: those rows go to the visitor as they are.
+
+**Every post to a group follows it when it becomes a supergroup** (2026-12-14, work item
+#20): live chat, new leads and sign-ups, the debtors lists and the parents' tables. Telegram
+refuses the old id and names the new one; the new id is saved and the refused post sent once
+more, never twice (`TelegramService.post`). It is saved only while the old id is still the
+one set, and the post goes to whatever is set by then, so a group somebody has just chosen
+stays. Live chat and leads move together when they share the group, whichever hears of it
+first, and only the support group gets the note. A centre's group posts through
+`CourseChatsService.post`: every group **of that centre** with the old id moves at once, in
+both columns (`telegram_chat_id`, `parents_chat_id`), and another centre's follows on its own
+refused post. Only the refused part of a long list or table is repeated. It never goes
+through `CoursesService.update`, which takes a changed chat for a new one and would send the
+day's list or table again. For the same reason the group form sends a chat id only when it was
+changed there: a form opened before the group moved would put the old id back. A new kind of
+post to a group uses one of these two, never `send` on its own.
 
 The old one-slot-per-job columns of `telegram_settings` (`legacy…` in the entity) are still there,
 unread, because the migration runs while the previous version is still serving; removing a bot

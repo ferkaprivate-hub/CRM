@@ -8,6 +8,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantJobRunner } from '../../common/tenant/tenant-job.runner';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { Course } from '../../database/entities';
+import { CourseChatsService } from '../integrations/telegram/course-chats.service';
 import { TelegramService } from '../integrations/telegram/telegram.service';
 import { debtorsMessage } from './debtors-telegram.message';
 import { DebtorsService } from './debtors.service';
@@ -49,6 +50,7 @@ export class DebtorsTelegramSweep {
     @InjectDataSource('admin') private readonly admin: DataSource,
     private readonly clock: ClockService,
     private readonly telegram: TelegramService,
+    private readonly chats: CourseChatsService,
     private readonly jobs: TenantJobRunner,
     private readonly debtors: DebtorsService,
   ) {
@@ -134,20 +136,18 @@ export class DebtorsTelegramSweep {
         done.push(item.courseId);
         continue;
       }
-      let answered = true;
-      let ok = true;
-      for (const part of debtorsMessage(item.group, today)) {
-        const r = await this.telegram.send(token, item.chatId, part);
-        if (!r.ok) {
-          ok = false;
-          answered = r.answered;
-          this.log.warn(`Debtor list for group ${item.courseId} not sent: ${r.description ?? 'no answer'}`);
-          break;
-        }
+      const r = await this.chats.post(
+        organization,
+        { id: item.courseId, chat: 'telegramChatId' },
+        { token, chatId: item.chatId },
+        debtorsMessage(item.group, today).map((part) => (to) => this.telegram.send(to.token, to.chatId, part)),
+      );
+      if (r.ok) result.sent++;
+      else {
+        result.failed++;
+        this.log.warn(`Debtor list for group ${item.courseId} not sent: ${r.description ?? 'no answer'}`);
       }
-      if (ok) result.sent++;
-      else result.failed++;
-      if (answered) done.push(item.courseId);
+      if (r.answered) done.push(item.courseId);
     }
 
     if (done.length === 0) return;

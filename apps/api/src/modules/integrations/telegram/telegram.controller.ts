@@ -147,7 +147,7 @@ export class TelegramController {
       return { ok: true };
     }
     if (message.migrate_to_chat_id) {
-      await this.telegram.followSupportGroup(chatId, String(message.migrate_to_chat_id));
+      await this.telegram.followGroup(chatId, String(message.migrate_to_chat_id));
       return { ok: true };
     }
     if (!message.text) return { ok: true };

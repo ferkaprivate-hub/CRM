@@ -18,6 +18,7 @@ import { TenantJobRunner } from '../../common/tenant/tenant-job.runner';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, DebtorsBotLink, Settings } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { CourseChatsService } from '../integrations/telegram/course-chats.service';
 import {
   type ActiveBot,
   DEFAULT_DEBTORS_BOT,
@@ -85,6 +86,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     private readonly jobs: TenantJobRunner,
     private readonly clock: ClockService,
     private readonly telegram: TelegramService,
+    private readonly chats: CourseChatsService,
     private readonly bots: TelegramBotsService,
     private readonly debtors: DebtorsService,
     private readonly timelines: PaymentTimelineService,
@@ -420,7 +422,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       const groups = (await this.liveGroups()).filter((g) => which === 'all' || g.id === which);
       const { groups: owing } = await this.debtors.warnings();
       const byCourse = new Map(owing.map((g) => [g.courseId, g]));
-      return groups.map((g) => ({ name: g.name, chatId: g.telegramChatId as string, list: byCourse.get(g.id) ?? null }));
+      return groups.map((g) => ({ id: g.id, name: g.name, chatId: g.telegramChatId as string, list: byCourse.get(g.id) ?? null }));
     });
     const lines: string[] = [];
     let sent = 0;
@@ -432,20 +434,18 @@ export class DebtorsBotDirectorService implements OnModuleInit {
         lines.push(this.t(centre, 'debtorsBot.emptyOne', { group: item.name }));
         continue;
       }
-      let refusal: string | null = null;
-      for (const part of debtorsMessage(item.list, today)) {
-        const r = await this.telegram.send(token, item.chatId, part);
-        if (!r.ok) {
-          refusal = r.description ?? '—';
-          break;
-        }
-      }
-      if (refusal === null) {
+      const r = await this.chats.post(
+        centre.organization,
+        { id: item.id, chat: 'telegramChatId' },
+        { token, chatId: item.chatId },
+        debtorsMessage(item.list, today).map((part) => (to) => this.telegram.send(to.token, to.chatId, part)),
+      );
+      if (r.ok) {
         sent++;
         lines.push(this.t(centre, 'debtorsBot.sentOne', { group: item.name }));
       } else {
         failed++;
-        lines.push(this.t(centre, 'debtorsBot.failedOne', { group: item.name, reason: refusal }));
+        lines.push(this.t(centre, 'debtorsBot.failedOne', { group: item.name, reason: r.description ?? '—' }));
       }
     }
     const summary = plan.length > 1 ? `${this.t(centre, 'debtorsBot.sentAll', { sent, empty, failed })}\n\n` : '';

@@ -9,6 +9,7 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { dottedDate } from '../schedules/lesson-dates';
 import { NotificationsService } from '../notifications/notifications.service';
+import { CourseChatsService } from '../integrations/telegram/course-chats.service';
 import { TelegramBotsService } from '../integrations/telegram/telegram-bots.service';
 import { type BotRecord, TelegramService } from '../integrations/telegram/telegram.service';
 import { AttendanceDayService, type DayLesson, type Recipient } from './attendance-day.service';
@@ -81,6 +82,7 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
     private readonly jobs: TenantJobRunner,
     private readonly day: AttendanceDayService,
     private readonly telegram: TelegramService,
+    private readonly chats: CourseChatsService,
     private readonly bots: TelegramBotsService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -204,22 +206,19 @@ export class AttendanceSweep implements OnModuleInit, OnModuleDestroy {
         students: table.students,
       });
       const caption = t(table.language, 'attendanceImage.caption', { group: table.courseName, date: dottedDate(today) });
-      let answered = true;
-      for (let i = 0; i < images.length; i++) {
-        const r = await this.telegram.sendPhoto(bot.token, table.chatId, images[i], {
-          caption: i === 0 ? caption : undefined,
-          filename: `attendance-${today}${images.length > 1 ? `-${i + 1}` : ''}.png`,
-        });
-        if (!r.answered) {
-          answered = false;
-          break;
-        }
-        if (!r.ok) {
-          this.log.warn(`Parents' table for ${table.courseId} refused: ${r.description ?? '—'}`);
-          break;
-        }
-      }
-      if (!answered) continue;
+      const r = await this.chats.post(
+        organization,
+        { id: table.courseId, chat: 'parentsChatId' },
+        { token: bot.token, chatId: table.chatId },
+        images.map((image, i) => (to) =>
+          this.telegram.sendPhoto(to.token, to.chatId, image, {
+            caption: i === 0 ? caption : undefined,
+            filename: `attendance-${today}${images.length > 1 ? `-${i + 1}` : ''}.png`,
+          }),
+        ),
+      );
+      if (!r.answered) continue;
+      if (!r.ok) this.log.warn(`Parents' table for ${table.courseId} refused: ${r.description ?? '—'}`);
       await this.jobs.run(organization, () => this.day.stamp('parents', today, `parents:${table.courseId}:${today}`));
     }
   }

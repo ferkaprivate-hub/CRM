@@ -56,6 +56,12 @@ export interface TelegramResult<T = unknown> {
   migratedTo?: string;
 }
 
+/** Where a post goes: a bot, and the chat it writes to. */
+export interface PostTarget {
+  token: string;
+  chatId: string;
+}
+
 /** A button under a message: a press sent back to the bot, a link, or (private chats only) a Mini App to open. */
 export type InlineButton =
   | { text: string; callback_data: string }
@@ -210,22 +216,28 @@ export class TelegramService {
   }
 
   /**
-   * The support group has become a supergroup, which gives it a new id: go on
-   * with that one, and say so there. Saved only while the old id is still the
-   * one in use, so a repeat changes nothing and a group the owner has just
-   * chosen stays. Only the call that changed it speaks.
+   * A group live chat or leads post to has become a supergroup, which gives it
+   * a new id: go on with that one. Both follow at once when they share the
+   * group, whichever of them heard of it. Saved only while the old id is still
+   * the one in use, so a repeat changes nothing and a group the owner has just
+   * chosen stays. The support group is told, by the call that changed it: a
+   * message from before can no longer be answered there.
    */
-  async followSupportGroup(from: string, to: string): Promise<void> {
-    const changed = await this.ds.transaction(async (m) => {
+  async followGroup(from: string, to: string): Promise<void> {
+    const moved = await this.ds.transaction(async (m) => {
       // The table, not the row: while the group is the environment's there may be no row.
       await m.query('LOCK TABLE "telegram_settings" IN SHARE ROW EXCLUSIVE MODE');
       const row = await m.getRepository(TelegramSettings).findOne({ where: {}, order: { createdAt: 'ASC' } });
-      if ((row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID) !== from) return false;
-      await this.saveSettings({ groupChatId: to }, m);
-      return true;
+      const patch: Partial<TelegramSettings> = {};
+      if ((row?.groupChatId ?? this.env.TELEGRAM_GROUP_CHAT_ID) === from) patch.groupChatId = to;
+      if ((row?.leadsChatId ?? this.env.TELEGRAM_LEADS_CHAT_ID) === from) patch.leadsChatId = to;
+      if (Object.keys(patch).length) await this.saveSettings(patch, m);
+      return { support: Boolean(patch.groupChatId), leads: Boolean(patch.leadsChatId) };
     });
-    if (!changed) return;
-    this.logger.log(`Support group ${from} became a supergroup: its id is now ${to}`);
+    if (!moved.support && !moved.leads) return;
+    const whose = moved.support && moved.leads ? 'Support and leads' : moved.support ? 'Support' : 'Leads';
+    this.logger.log(`${whose} group ${from} became a supergroup: its id is now ${to}`);
+    if (!moved.support) return;
     const bot = (await this.config()).on.support;
     const note = (['uz', 'ru', 'en'] as const).map((language) => translate(language, 'supportGroup.moved')).join('\n\n');
     if (bot) await this.send(bot.token, to, note);
@@ -323,19 +335,25 @@ export class TelegramService {
     return timingSafeEqual(a, b);
   }
 
+  /** One Bot API call, its body as JSON. */
+  call<T = unknown>(token: string, method: string, body: Record<string, unknown> = {}): Promise<TelegramResult<T>> {
+    return this.request(token, method, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+
   /**
-   * One Bot API call. Never throws: every caller is either answering a person
-   * who must not see Telegram's outage, or a job that will try again.
+   * The one place a request goes out and Telegram's answer is read. Never
+   * throws: every caller is either answering a person who must not see
+   * Telegram's outage, or a job that will try again.
    */
-  async call<T = unknown>(token: string, method: string, body: Record<string, unknown> = {}): Promise<TelegramResult<T>> {
+  private async request<T>(
+    token: string,
+    method: string,
+    init: Pick<RequestInit, 'headers' | 'body'>,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<TelegramResult<T>> {
     const base = this.env.TELEGRAM_API_URL ?? 'https://api.telegram.org';
     try {
-      const res = await fetch(`${base}/bot${token}/${method}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      const res = await fetch(`${base}/bot${token}/${method}`, { method: 'POST', ...init, signal: AbortSignal.timeout(timeoutMs) });
       const answer = (await res.json()) as {
         ok?: boolean;
         result?: T;
@@ -412,30 +430,68 @@ export class TelegramService {
    * A picture with a plain-text caption, uploaded as `multipart/form-data`
    * (the parents' attendance table). Never throws, like `call`.
    */
-  async sendPhoto(
+  sendPhoto(
     token: string,
     chatId: string | number,
     png: Buffer,
     opts: { caption?: string; filename?: string } = {},
   ): Promise<TelegramResult<{ message_id?: number }>> {
-    const base = this.env.TELEGRAM_API_URL ?? 'https://api.telegram.org';
     const form = new FormData();
     form.append('chat_id', String(chatId));
     if (opts.caption) form.append('caption', opts.caption.slice(0, 1024));
     form.append('photo', new Blob([new Uint8Array(png)], { type: 'image/png' }), opts.filename ?? 'attendance.png');
+    // An upload takes longer than a message.
+    return this.request(token, 'sendPhoto', { body: form }, TIMEOUT_MS * 3);
+  }
+
+  /**
+   * One post to a group, sent once more if the group has become a supergroup:
+   * Telegram then refuses the old id and names the new one. The webhook says so
+   * too, but only to the site the bot's messages arrive on, and test and
+   * production may share a bot.
+   *
+   * `follow` saves the new id and says where the group's posts go now: another
+   * chat altogether if somebody has just chosen one. Null, or the same chat
+   * still, and it is not sent again. `to` is where it went in the end, for
+   * whatever is posted after it.
+   *
+   * A new id that could not be saved counts as no answer, so that a post which
+   * is tried again later is not given up as refused.
+   */
+  async post<T>(
+    to: PostTarget,
+    send: (to: PostTarget) => Promise<TelegramResult<T>>,
+    follow: (newId: string) => Promise<PostTarget | null>,
+  ): Promise<{ answer: TelegramResult<T>; to: PostTarget }> {
+    const answer = await send(to);
+    if (!answer.migratedTo) return { answer, to };
+    let now: PostTarget | null;
     try {
-      const res = await fetch(`${base}/bot${token}/sendPhoto`, {
-        method: 'POST',
-        body: form,
-        // An upload takes longer than a message.
-        signal: AbortSignal.timeout(TIMEOUT_MS * 3),
-      });
-      const answer = (await res.json()) as { ok?: boolean; result?: { message_id?: number }; description?: string };
-      return { ok: Boolean(answer.ok), result: answer.result, description: answer.description, answered: true };
+      now = await follow(answer.migratedTo);
     } catch (error) {
-      this.logger.warn(`Telegram sendPhoto failed: ${(error as Error).message}`);
-      return { ok: false, description: (error as Error).message, answered: false };
+      this.logger.warn(`Group ${to.chatId} is ${answer.migratedTo} now, which could not be saved: ${(error as Error).message}`);
+      return { answer: { ...answer, answered: false }, to };
     }
+    if (!now || now.chatId === to.chatId) return { answer, to };
+    return { answer: await send(now), to: now };
+  }
+
+  /** Where live chat or leads post now, or null while they are off or have no group. */
+  private async groupTarget(fn: TelegramGroupFunction): Promise<PostTarget | null> {
+    const config = await this.config();
+    const bot = config.on[fn];
+    const chatId = this.groupOf(config, fn);
+    return bot && chatId ? { token: bot.token, chatId } : null;
+  }
+
+  /** A post to the live chat's or the leads' group, following it. Null when there is nowhere to post. */
+  private async postToGroup<T>(fn: TelegramGroupFunction, send: (to: PostTarget) => Promise<TelegramResult<T>>) {
+    const to = await this.groupTarget(fn);
+    if (!to) return null;
+    return this.post(to, send, async (newId) => {
+      await this.followGroup(to.chatId, newId);
+      return this.groupTarget(fn);
+    });
   }
 
   /**
@@ -443,23 +499,15 @@ export class TelegramService {
    *
    * Never throws: an outage at Telegram must not fail the user's send. The
    * message is already saved by the time this runs.
-   *
-   * A group that became a supergroup refuses, naming its new id, and the
-   * message is sent once more. The webhook says so too, but only to the site
-   * the bot's messages arrive on, and test and production may share a bot.
    */
-  async sendToGroup(threadId: string, text: string, again = false): Promise<{ messageId: number; source: string } | null> {
-    const config = await this.config();
-    const bot = config.on.support;
-    if (!bot || !config.groupChatId) return null;
-    const source = TelegramService.sourceOf(bot.telegramId, config.groupChatId);
-    const replyToMessageId = await this.lastTelegramMessageId(threadId, source);
-    const r = await this.send(bot.token, config.groupChatId, text, { html: true, replyToMessageId });
-    if (r.migratedTo && !again) {
-      await this.followSupportGroup(config.groupChatId, r.migratedTo);
-      return this.sendToGroup(threadId, text, true);
-    }
-    return r.ok && r.result?.message_id ? { messageId: r.result.message_id, source } : null;
+  async sendToGroup(threadId: string, text: string): Promise<{ messageId: number; source: string } | null> {
+    const numbering = (to: PostTarget) => TelegramService.sourceOf(TelegramService.botIdOf(to.token), to.chatId);
+    const posted = await this.postToGroup('support', async (to) => {
+      const replyToMessageId = await this.lastTelegramMessageId(threadId, numbering(to));
+      return this.send(to.token, to.chatId, text, { html: true, replyToMessageId });
+    });
+    const messageId = posted?.answer.ok ? posted.answer.result?.message_id : undefined;
+    return posted && messageId ? { messageId, source: numbering(posted.to) } : null;
   }
 
   /**
@@ -478,19 +526,17 @@ export class TelegramService {
    * message outright — losing the very lead it was meant to announce.
    */
   async sendToLeadsGroup(text: string): Promise<{ messageId: number | null }> {
-    const config = await this.config();
-    const bot = config.on.leads;
-    if (!bot || !config.leadsChatId) return { messageId: null };
-    const r = await this.send(bot.token, config.leadsChatId, text);
-    return { messageId: r.ok ? (r.result?.message_id ?? null) : null };
+    const posted = await this.postToGroup('leads', (to) => this.send(to.token, to.chatId, text));
+    return { messageId: posted?.answer.ok ? (posted.answer.result?.message_id ?? null) : null };
   }
 
   /**
    * Check a bot and report Telegram's own answers: that the token is a bot's,
    * then what can be tried of its functions. Live chat and leads post a short
-   * line to their group, because "on" proves nothing about whether the bot is
-   * in it, and the Mini App's menu button must really open a page. Debtors and
-   * attendance have no group of their own, so there is nothing more to try.
+   * line to their group, the way a real post goes there, because "on" proves
+   * nothing about whether the bot is in it, and the Mini App's menu button must
+   * really open a page. Debtors and attendance have no group of their own, so
+   * there is nothing more to try.
    */
   async test(config: TelegramConfig, bot: BotRecord): Promise<TelegramTestResultDto> {
     const me = await this.getMe(bot.token);
@@ -498,17 +544,14 @@ export class TelegramService {
     const functions: TelegramTestResultDto['functions'] = [];
     for (const fn of this.functionsOf(config, bot)) {
       if (fn === 'support' || fn === 'leads') {
-        const chatId = this.groupOf(config, fn);
-        if (!chatId) {
-          functions.push({ function: fn, ok: false, code: 'noGroup' });
-          continue;
-        }
         const text =
           fn === 'support'
             ? 'Eduway test: live chat messages will arrive in this group.'
             : 'Eduway test: new CRM leads will arrive in this group.';
-        const r = await this.send(bot.token, chatId, text);
-        functions.push({ function: fn, ok: r.ok, description: r.ok ? undefined : r.description });
+        const r = (await this.postToGroup(fn, (to) => this.send(to.token, to.chatId, text)))?.answer;
+        functions.push(
+          r ? { function: fn, ok: r.ok, description: r.ok ? undefined : r.description } : { function: fn, ok: false, code: 'noGroup' },
+        );
       }
       if (fn === 'miniapp') {
         const button = await this.menuButton(bot.token);
