@@ -85,7 +85,12 @@ export interface TimelinePayment {
 }
 
 export interface TimelineOptions {
-  /** The day of the month a fee falls due (a course centre's 5th). Absent: the month's last day. */
+  /**
+   * The day of the month a fee falls due (a course centre's 5th), for a month
+   * without a payment row and for a row saved without a due date (the owner's
+   * decision of 2026-12-15). Absent: the month's last day, and such a row keeps
+   * no due date.
+   */
   dueDay?: number | null;
   /** Today. Together with `dueDay`, a month still wholly unpaid after its due date is `overdue`. */
   today?: DateOnly | null;
@@ -284,7 +289,10 @@ export function buildPaymentTimeline(
     if (payment) {
       const amount = toAmount(payment.amount);
       const amountPaid = toAmount(payment.amountPaid);
-      const dueDate = firstDue(cursor) ?? payment.dueDate;
+      // A row saved without a due date falls due on the centre's usual day, as a
+      // month without a row does. Somewhere without a due day (a school) keeps null.
+      const dueDate =
+        firstDue(cursor) ?? payment.dueDate ?? (options.dueDay ? dueDateOf(cursor, options.dueDay) : null);
       let status = statusOf(payment);
       if (status === 'overdue' && firstDue(cursor) && !pastDue(dueDate)) status = 'unpaid';
       if (status === 'unpaid' && pastDue(dueDate)) status = 'overdue';

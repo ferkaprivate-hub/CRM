@@ -11,6 +11,7 @@ import { AttendanceNotice, Course, CourseLesson, CourseSession, Payment, Room } 
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import { GroupAccessService } from './group-access.service';
 import { groupPhase } from './group-phase';
 import type { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
@@ -30,6 +31,7 @@ export class CoursesService extends CrudService<Course> {
     private readonly access: GroupAccessService,
     private readonly tenant: TenantContext,
     private readonly timelines: PaymentTimelineService,
+    private readonly stops: PaymentStopsService,
   ) {
     super(repos, Course, 'notFound.group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
       column: 'name',
@@ -178,6 +180,8 @@ export class CoursesService extends CrudService<Course> {
       // so its difference against what was paid shows (the owner's decision).
       await this.timelines.recalculate({ courseId: id }, { fromMonth: this.clock.currentMonthKey() });
     }
+    // A new fee, start date or lesson days can leave a stopped student owing nothing late.
+    await this.stops.refresh({ courseId: id });
     return this.findOne(id);
   }
 
@@ -232,6 +236,7 @@ export class CoursesService extends CrudService<Course> {
       )
       .getExists();
     if (paidLessons) throw new ConflictException(msg('group.hasPaidLessons'));
+    await this.stops.leave({ courseId: id });
     return super.remove(id);
   }
 }

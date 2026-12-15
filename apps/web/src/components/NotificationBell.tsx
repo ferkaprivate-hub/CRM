@@ -95,6 +95,8 @@ export function NotificationBell({ onOpenChat, onNavigate }: NotificationBellPro
                   // The attendance reminders and the director's skipped lessons are lists, read whole (#15).
                   const attendance = n.type.startsWith('attendance.');
                   const Icon = attendance ? CalendarCheck : MessageSquare;
+                  // The night's stopped students: one sentence that says where to go, so not cut off either.
+                  const whole = attendance || n.type === 'task.payment_stops';
                   return (
                   <button
                     key={n.id}
@@ -107,7 +109,7 @@ export function NotificationBell({ onOpenChat, onNavigate }: NotificationBellPro
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-slate-900">{n.type === 'chat_reply' ? t.notifications.chatReply : n.title}</p>
                       {n.body && (
-                        <p className={`mt-0.5 text-xs text-slate-500 ${attendance ? 'whitespace-pre-line break-words' : 'truncate'}`}>{n.body}</p>
+                        <p className={`mt-0.5 text-xs text-slate-500 ${whole ? 'whitespace-pre-line break-words' : 'truncate'}`}>{n.body}</p>
                       )}
                       <p className="mt-1 text-[11px] text-slate-400">{formatTime(n.createdAt)}</p>
                     </div>

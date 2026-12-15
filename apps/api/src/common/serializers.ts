@@ -8,6 +8,7 @@ import type {
   OrganizationDto,
   Paginated,
   PaymentDto,
+  PaymentTaskDto,
   RoomDto,
   TaskDto,
   SettingsDto,
@@ -179,8 +180,10 @@ export function toRoomDto(r: Room): RoomDto {
 /**
  * `overdue` is passed in rather than worked out here: it depends on today in
  * the organization's zone, which a pure serializer has no business knowing.
+ * `payment` is a payment task's facts (`PaymentStopsReader.forTasks`); an
+ * ordinary task has none.
  */
-export function toTaskDto(t: Task, overdue: boolean): TaskDto {
+export function toTaskDto(t: Task, overdue: boolean, payment: PaymentTaskDto | null = null): TaskDto {
   return {
     id: t.id,
     description: t.description,
@@ -195,6 +198,8 @@ export function toTaskDto(t: Task, overdue: boolean): TaskDto {
     overdue,
     completedAt: t.completedAt?.toISOString?.() ?? null,
     createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
+    kind: t.kind,
+    payment,
   };
 }
 

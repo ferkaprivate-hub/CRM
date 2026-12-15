@@ -62,4 +62,12 @@ export class Enrollment extends TimestampedOrgOwnedEntity {
     transformer: NumericTransformer,
   })
   individualMonthlyFee: number | null;
+
+  /**
+   * The first day of the newest month "Continue studies" forgave: months up to
+   * it never stop the student in this enrolment again (the debt stays).
+   * Cleared when they leave, so someone who comes back starts clean.
+   */
+  @Column({ type: 'date', nullable: true })
+  stopsForgivenMonth: string | null;
 }

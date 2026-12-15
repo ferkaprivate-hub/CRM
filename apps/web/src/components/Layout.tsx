@@ -115,7 +115,9 @@ export function Layout({ children }: SidebarProps) {
   const location = useLocation();
   // A notification's link inside the panel (`/my-lessons` from an attendance reminder).
   const openLink = (link: string) => {
-    if (link.startsWith('/')) navigate(link);
+    // Tasks' notifications carry the page's name, not its address.
+    if (link === 'tasks') navigate('/tasks');
+    else if (link.startsWith('/')) navigate(link);
   };
   // The active item comes from the URL rather than a prop, so a deep link or a
   // back-button press highlights the right thing without anyone syncing state.

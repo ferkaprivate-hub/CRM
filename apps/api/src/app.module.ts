@@ -33,6 +33,7 @@ import { DebtorsModule } from './modules/debtors/debtors.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { FinanceModule } from './modules/finance/finance.module';
+import { PaymentStopsModule } from './modules/payment-stops/payment-stops.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SearchModule } from './modules/search/search.module';
 import { DiscountsModule } from './modules/discounts/discounts.module';
@@ -84,6 +85,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     ExpensesModule,
     StaffModule,
     PaymentsModule,
+    PaymentStopsModule,
     DebtorsModule,
     DashboardModule,
     SearchModule,

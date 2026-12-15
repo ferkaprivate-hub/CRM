@@ -21,6 +21,9 @@ import { PaymentTimeline } from '@/components/PaymentTimeline';
 import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { activityActionLabel, describeActivity } from '@/i18n/activity';
+import { PaymentStopButtons, PaymentStopDialog, type StopRequest } from '@/components/payment-stops/PaymentStopActions';
+import { PaymentStopTag } from '@/components/payment-stops/PaymentStopTag';
+import { stoppedStudent } from '@/lib/paymentStops';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
 import { phoneCardLabels } from '@/lib/phoneCards';
@@ -62,6 +65,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const [manager, setManager] = useState<ManagerIntent | null>(null);
 
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [stopRequest, setStopRequest] = useState<StopRequest | null>(null);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState('');
@@ -452,11 +456,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm max-sm:overflow-visible lg:overflow-visible">
               {/* Overflow shows where nothing scrolls sideways (phone cards, a desktop), so a row's menu is not cut off. */}
-              <table className="w-full phone-cards" style={phoneCardLabels([t.common.student, t.common.phone, t.groupDetail.monthlyFee, t.groupDetail.discounts, t.groupDetail.thisMonth, t.common.enrolled, t.common.status, t.common.actions])}>
+              {/* A laptop has no room for the phone's own column beside a stopped student's buttons: it goes under the name there. */}
+              <table className="w-full phone-cards sm:max-[1599px]:[&_td]:px-4 sm:max-[1599px]:[&_th]:px-4" style={phoneCardLabels([t.common.student, t.common.phone, t.groupDetail.monthlyFee, t.groupDetail.discounts, t.groupDetail.thisMonth, t.common.enrolled, t.common.status, t.common.actions])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="px-6 py-3">{t.common.student}</th>
-                    <th className="px-6 py-3">{t.common.phone}</th>
+                    <th className="px-6 py-3 sm:max-[1599px]:hidden">{t.common.phone}</th>
                     <th className="px-6 py-3">{t.groupDetail.monthlyFee}</th>
                     <th className="px-6 py-3">{t.groupDetail.discounts}</th>
                     <th className="px-6 py-3">{t.groupDetail.thisMonth}</th>
@@ -476,10 +481,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">
                               {e.studentName?.[0]}
                             </div>
-                            <span className="font-medium text-slate-900">{e.studentName}</span>
+                            <div>
+                              <span className="font-medium text-slate-900">{e.studentName}</span>
+                              <span className="hidden whitespace-nowrap text-xs text-slate-500 sm:max-[1599px]:block">{formatContactPhone(e.studentPhone)}</span>
+                            </div>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600">{formatContactPhone(e.studentPhone) || '—'}</td>
+                        <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600 sm:max-[1599px]:hidden">{formatContactPhone(e.studentPhone) || '—'}</td>
                         <td className="px-6 py-4">
                           <span className={`text-sm font-medium ${feeDiffers ? 'text-sky-700' : 'text-slate-600'}`}>{formatCurrency(feeOf(e))}</span>
                           {feeDiffers && <span className="ml-1 text-xs text-slate-400">({t.common.custom})</span>}
@@ -519,11 +527,12 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                           )}
                         </td>
                         <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
-                        <td className="px-6 py-4"><Badge status={e.status} /></td>
+                        <td className="px-6 py-4">{e.paymentStop ? <PaymentStopTag stop={e.paymentStop} /> : <Badge status={e.status} />}</td>
                         <td data-phone="actions" className="px-6 py-4">
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
+                            {e.paymentStop && <PaymentStopButtons student={stoppedStudent(e, e.paymentStop)} onAsk={setStopRequest} />}
                             {e.status === 'active' && (
-                              <>
+                              <div className="flex items-center gap-1">
                                 <button
                                   onClick={() => setTimelineEnrollment(e)}
                                   className="rounded-lg p-2 text-slate-400 transition hover:bg-sky-50 hover:text-sky-600"
@@ -562,7 +571,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                     <Trash2 size={16} />
                                   </button>
                                 )}
-                              </>
+                              </div>
                             )}
                           </div>
                         </td>
@@ -633,6 +642,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           )}
         </div>
       )}
+
+      <PaymentStopDialog request={stopRequest} onClose={() => setStopRequest(null)} />
 
       {/* Payment timeline modal */}
       <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title={t.timeline.title} size="xl">

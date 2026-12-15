@@ -9,6 +9,7 @@ import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } 
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { StudentLessonsTab } from '@/components/schedule/StudentLessonsTab';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
+import { PaymentStopTag } from '@/components/payment-stops/PaymentStopTag';
 import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
 import type { Student, Course, Enrollment, Payment, ActionLog, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
@@ -435,7 +436,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                       <td className="px-6 py-4">{'—'}</td>
                       <td className="px-6 py-4 text-sm text-slate-600">{formatCurrency(feeOf(e))}</td>
                       <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
-                      <td className="px-6 py-4"><Badge status={e.status} /></td>
+                      <td className="px-6 py-4">{e.paymentStop ? <PaymentStopTag stop={e.paymentStop} /> : <Badge status={e.status} />}</td>
                       <td data-phone="actions" className="px-6 py-4 text-right">
                         {e.status === 'active' && can('groups.enroll') && (
                           <button onClick={() => handleWithdraw(e)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title={t.studentDetail.removeFromGroup}>

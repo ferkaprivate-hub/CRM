@@ -39,6 +39,7 @@ import { Office } from './office.entity';
 import { Organization } from './organization.entity';
 import { PageVisit } from './page-visit.entity';
 import { Payment } from './payment.entity';
+import { PaymentStop, PaymentStopPeriod } from './payment-stop.entity';
 import { RefreshToken } from './refresh-token.entity';
 import { RegistrationRequest } from './registration-request.entity';
 import { Room } from './room.entity';
@@ -93,6 +94,8 @@ export {
   Organization,
   PageVisit,
   Payment,
+  PaymentStop,
+  PaymentStopPeriod,
   RefreshToken,
   RegistrationRequest,
   Room,
@@ -159,6 +162,8 @@ export const entities = [
   Organization,
   PageVisit,
   Payment,
+  PaymentStop,
+  PaymentStopPeriod,
   RefreshToken,
   RegistrationRequest,
   Room,

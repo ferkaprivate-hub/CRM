@@ -7,6 +7,7 @@ import { formatDayMonth } from '@/lib/format';
 import { dotClass, isMissed, lessonKey } from '@/lib/schedule';
 import { addDays, attendanceInitial, attendanceLabel, attendanceTone, weekdayLabel } from '@/lib/school';
 import { shortDay } from '@/lib/sessions';
+import { StoppedPill } from '@/components/payment-stops/PaymentStopTag';
 import { ChargeToggle } from './ChargeToggle';
 
 type StudentGroup = StudentLessonsDto['groups'][number];
@@ -18,18 +19,25 @@ interface Placed {
   lesson: StudentLessonDto;
 }
 
-type Mark = 'present' | 'late' | 'absent' | 'excused' | 'notMarked' | 'upcoming';
+type Mark = 'present' | 'late' | 'absent' | 'excused' | 'stopped' | 'notMarked' | 'upcoming';
 
-/** Today's lesson without a register counts as not marked, as in the list. */
+/**
+ * Today's lesson without a register counts as not marked, as in the list. One
+ * on a day the student was stopped in the group for an unpaid fee is neither:
+ * nobody could have marked it.
+ */
 const markOf = (lesson: StudentLessonDto, today: DateOnly): Mark =>
-  lesson.status ?? (lesson.date > today ? 'upcoming' : 'notMarked');
+  lesson.status ?? (lesson.stopped ? 'stopped' : lesson.date > today ? 'upcoming' : 'notMarked');
 
+/** As the "Stopped" tag beside the student. */
+const STOPPED_TONE = 'bg-rose-50 text-rose-700 ring-rose-600/20';
+const STOPPED_SIGN = '■';
 const UPCOMING_TONE = 'bg-white text-slate-500 ring-slate-200';
 const MOVED_IN_TONE = 'bg-violet-50 text-violet-700 ring-violet-600/20';
 const MOVED_AWAY_TONE = 'bg-slate-100 text-slate-400 ring-slate-200';
 
 const markTone = (mark: Mark): string =>
-  mark === 'upcoming' ? UPCOMING_TONE : attendanceTone(mark === 'notMarked' ? null : mark);
+  mark === 'upcoming' ? UPCOMING_TONE : mark === 'stopped' ? STOPPED_TONE : attendanceTone(mark === 'notMarked' ? null : mark);
 
 const dayOf = (date: DateOnly): number => Number(date.slice(8));
 
@@ -135,7 +143,7 @@ export function StudentLessonCalendar({ data, colours, busyKey, error, onCharge 
 
         <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 sm:w-[32rem] xl:hidden">
           <MonthSummary lessons={lessons} today={data.today} />
-          <Legend />
+          <Legend stopped={lessons.some((l) => markOf(l, data.today) === 'stopped')} />
         </div>
         <div className="hidden w-52 shrink-0 border-l border-slate-100 pl-6 xl:block">
           <SideKey lessons={lessons} today={data.today} />
@@ -190,6 +198,9 @@ function Chip({ item, today, away = false }: { item: Placed; today: DateOnly; aw
   } else if (mark === 'notMarked') {
     sign = '–';
     word = t.studentLessons.notMarked;
+  } else if (mark === 'stopped') {
+    sign = STOPPED_SIGN;
+    word = t.paymentStops.stopped;
   } else {
     sign = attendanceInitial(t, mark);
     word = attendanceLabel(t, mark);
@@ -261,6 +272,7 @@ function tally(lessons: StudentLessonDto[], today: DateOnly) {
     late: count('late'),
     absent: count('absent'),
     excused: count('excused'),
+    stopped: count('stopped'),
     notMarked: count('notMarked'),
     upcoming: count('upcoming'),
   };
@@ -269,8 +281,11 @@ function tally(lessons: StudentLessonDto[], today: DateOnly) {
   return { counts, percent };
 }
 
-/** What each sign in a square means; `mark` is what the summary counts it under. */
-function keyItems(t: Dictionary): { mark: Mark | null; tone: string; sign: string; label: string }[] {
+/**
+ * What each sign in a square means; `mark` is what the summary counts it under.
+ * "Stopped" only in a month that has one: most students never meet it.
+ */
+function keyItems(t: Dictionary, stopped: boolean): { mark: Mark | null; tone: string; sign: string; label: string }[] {
   return [
     ...(['present', 'late', 'absent', 'excused'] as const).map((status) => ({
       mark: status,
@@ -278,6 +293,7 @@ function keyItems(t: Dictionary): { mark: Mark | null; tone: string; sign: strin
       sign: attendanceInitial(t, status),
       label: attendanceLabel(t, status),
     })),
+    ...(stopped ? [{ mark: 'stopped' as const, tone: STOPPED_TONE, sign: STOPPED_SIGN, label: t.paymentStops.stopped }] : []),
     { mark: 'notMarked', tone: markTone('notMarked'), sign: '–', label: t.studentLessons.notMarked },
     { mark: 'upcoming', tone: UPCOMING_TONE, sign: '', label: t.studentLessons.upcoming },
     { mark: null, tone: MOVED_AWAY_TONE, sign: '→', label: t.schedules.legend.moved },
@@ -298,7 +314,7 @@ function Swatch({ tone, sign }: { tone: string; sign: string }) {
 function MonthSummary({ lessons, today }: { lessons: StudentLessonDto[]; today: DateOnly }) {
   const { t } = useI18n();
   const { counts, percent } = tally(lessons, today);
-  const { present, late, absent, excused, notMarked } = counts;
+  const { present, late, absent, excused, stopped, notMarked } = counts;
   const dot = <span className="text-slate-300"> · </span>;
   const part = (label: string, n: number, tone: string) => (
     <>
@@ -314,6 +330,7 @@ function MonthSummary({ lessons, today }: { lessons: StudentLessonDto[]; today: 
       {part(attendanceLabel(t, 'late'), late, 'text-amber-600')}
       {part(attendanceLabel(t, 'absent'), absent, 'text-rose-600')}
       {part(attendanceLabel(t, 'excused'), excused, 'text-sky-600')}
+      {stopped > 0 && part(t.paymentStops.stopped, stopped, 'text-rose-700')}
       {notMarked > 0 && part(t.studentLessons.notMarked, notMarked, 'text-slate-900')}
       {percent !== null && (
         <>
@@ -325,11 +342,11 @@ function MonthSummary({ lessons, today }: { lessons: StudentLessonDto[]; today: 
   );
 }
 
-function Legend() {
+function Legend({ stopped }: { stopped: boolean }) {
   const { t } = useI18n();
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-      {keyItems(t).map((item) => (
+      {keyItems(t, stopped).map((item) => (
         <span key={item.label} className="flex items-center gap-1.5 text-xs text-slate-500">
           <Swatch tone={item.tone} sign={item.sign} />
           {item.label}
@@ -358,7 +375,7 @@ function SideKey({ lessons, today }: { lessons: StudentLessonDto[]; today: DateO
         </p>
       </div>
       <ul className="space-y-1.5 border-t border-slate-100 pt-3">
-        {keyItems(t).map((item) => (
+        {keyItems(t, counts.stopped > 0).map((item) => (
           <li key={item.label} className="flex items-center gap-2 text-sm text-slate-600">
             {/* A slot as wide as the widest sign (Uzbek "Kch"), so the words line up. */}
             <span className="flex w-7 shrink-0">
@@ -388,6 +405,7 @@ function MarkBadge({ lesson, today }: { lesson: StudentLessonDto; today: DateOnl
       </span>
     );
   }
+  if (lesson.stopped) return <StoppedPill />;
   return (
     <span className="shrink-0 text-xs text-slate-400">
       {lesson.date > today ? t.studentLessons.upcoming : t.studentLessons.notMarked}

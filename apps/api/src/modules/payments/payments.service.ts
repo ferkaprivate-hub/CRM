@@ -9,6 +9,7 @@ import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Enrollment, Payment, Student } from '../../database/entities';
 import { SettingsService } from '../settings/settings.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import type { PaymentListQueryDto } from './dto/payment-query.dto';
 import type { RecordPaymentDto } from './dto/record-payment.dto';
 import { msg } from '../../common/i18n';
@@ -24,6 +25,7 @@ export class PaymentsService extends CrudService<Payment> {
     private readonly timelines: PaymentTimelineService,
     private readonly settings: SettingsService,
     private readonly clock: ClockService,
+    private readonly stops: PaymentStopsService,
   ) {
     super(repos, Payment, 'notFound.payment', [], ['billingMonth', 'amount', 'createdAt'], {
       column: 'billingMonth',
@@ -144,6 +146,7 @@ export class PaymentsService extends CrudService<Payment> {
         paidAt: amountPaid >= amount ? new Date() : existing.paidAt,
         notes: dto.notes ?? existing.notes,
       } as Partial<Payment>);
+      await this.letBack(existing);
       return this.findOne(existing.id);
     }
 
@@ -190,7 +193,13 @@ export class PaymentsService extends CrudService<Payment> {
         notes: dto.notes ?? null,
       }),
     );
+    await this.letBack(created);
     return this.findOne(created.id);
+  }
+
+  /** A student stopped in this group for an unpaid fee is let back as soon as nothing is late (course centres). */
+  private letBack({ studentId, courseId }: Pick<Payment, 'studentId' | 'courseId'>): Promise<void> {
+    return this.stops.refresh({ studentId, courseId });
   }
 
   /** Settle an existing bill in full. */
@@ -203,6 +212,7 @@ export class PaymentsService extends CrudService<Payment> {
       paidAt: new Date(),
       paymentMethod: paymentMethod ?? payment.paymentMethod,
     } as Partial<Payment>);
+    await this.letBack(payment);
     return this.findOne(id);
   }
 
@@ -289,12 +299,14 @@ export class PaymentsService extends CrudService<Payment> {
     await this.assertMonthAllowed(dto.studentId as string, course, monthKey, dto.paymentType !== 'one_time');
     const amount = Number(dto.amount);
     const amountPaid = Number(dto.amountPaid ?? 0);
-    return super.create({
+    const created = await super.create({
       ...dto,
       amountPaid,
       billingMonth: firstDayOfMonth(monthKey),
       ...this.settle(amount, amountPaid, monthKey, null),
     } as never);
+    await this.letBack(created);
+    return created;
   }
 
   /**
@@ -309,10 +321,19 @@ export class PaymentsService extends CrudService<Payment> {
     const amount = dto.amount !== undefined ? Number(dto.amount) : Number(existing.amount);
     const amountPaid = dto.amountPaid !== undefined ? Number(dto.amountPaid) : Number(existing.amountPaid);
     const touchesMoney = dto.amount !== undefined || dto.amountPaid !== undefined;
-    return super.update(id, {
+    const updated = await super.update(id, {
       ...dto,
       ...(touchesMoney ? this.settle(amount, amountPaid, monthKeyOf(existing.billingMonth), existing.paidAt) : {}),
     } as never);
+    await this.letBack(updated);
+    return updated;
+  }
+
+  /** The month goes back to what it costs now, which can be nothing. */
+  override async remove(id: string): Promise<Payment> {
+    const removed = await super.remove(id);
+    await this.letBack(removed);
+    return removed;
   }
 
   /** Convenience for callers that hold a `YYYY-MM-DD` billing month. */

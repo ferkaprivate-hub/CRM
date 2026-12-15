@@ -88,6 +88,20 @@ export function formatMonth(monthKey: string): string {
   return getMonthLabel(new Date(`${monthKey.slice(0, 7)}-01T00:00:00`));
 }
 
+/**
+ * Month keys → `yanvar` / `январь` / `January`, as the months a debt is for:
+ * `dekabr 2026, yanvar`. A year is said only when it is not `year`.
+ */
+export function formatMonthNames(monthKeys: readonly string[], year: string): string {
+  return monthKeys
+    .map((key) => {
+      const d = new Date(`${key.slice(0, 7)}-01T00:00:00`);
+      const name = isUz() ? UZ_MONTHS[d.getMonth()] : d.toLocaleDateString(currentLocale(), { month: 'long' });
+      return key.slice(0, 4) === year ? name : `${name} ${key.slice(0, 4)}`;
+    })
+    .join(', ');
+}
+
 /** A month (0 = January) → `Sen` / `Сент.` / `Sep`, for a month picker. */
 export function formatMonthShortName(month: number): string {
   if (isUz()) return capitalize(UZ_MONTHS_SHORT[month]);

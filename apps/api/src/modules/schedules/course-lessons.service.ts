@@ -29,6 +29,8 @@ import {
 } from '../../database/entities';
 import { BillingTypeService } from '../finance/billing-type.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsReader } from '../payment-stops/payment-stops.reader';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import { isoWeekday } from '../school/school.dates';
 import { attendanceClosed, attendanceClosesAt } from './attendance-close';
 import type { AttendanceEntryDto, MoveLessonDto } from './dto/schedule.dto';
@@ -81,6 +83,8 @@ export class CourseLessonsService {
     private readonly clash: ScheduleClashService,
     private readonly timelines: PaymentTimelineService,
     private readonly billing: BillingTypeService,
+    private readonly stops: PaymentStopsService,
+    private readonly stopped: PaymentStopsReader,
   ) {
     this.sessions = repos.forEntity(CourseSession);
     this.lessons = repos.forEntity(CourseLesson);
@@ -154,17 +158,31 @@ export class CourseLessonsService {
     return { session, row, occurrence };
   }
 
-  /** Everyone in the group on a date. Someone who joined later or left earlier is not on it. */
-  private async roster(courseId: string, date: DateOnly): Promise<Map<string, string>> {
-    const enrollments = await this.enrollments.find({
-      where: { courseId, enrollmentDate: LessThanOrEqual(date) },
-      relations: { student: true },
-    });
-    return new Map(
-      enrollments
-        .filter((e) => e.endedOn === null || e.endedOn >= date)
-        .map((e) => [e.studentId, `${e.student.firstName} ${e.student.lastName}`.trim()]),
-    );
+  /**
+   * Everyone in the group on a date, by student id. Someone who joined later or
+   * left earlier is not on it. Whoever was stopped that day for an unpaid fee
+   * is apart from the register: they are in the group and cannot be marked.
+   */
+  private async roster(
+    courseId: string,
+    date: DateOnly,
+  ): Promise<{ students: Map<string, string>; stopped: Map<string, string> }> {
+    const [enrollments, off] = await Promise.all([
+      this.enrollments.find({
+        where: { courseId, enrollmentDate: LessThanOrEqual(date) },
+        relations: { student: true },
+      }),
+      this.stopped.stoppedOn(date, [courseId]),
+    ]);
+    const students = new Map<string, string>();
+    const stopped = new Map<string, string>();
+    for (const e of enrollments) {
+      if (e.endedOn !== null && e.endedOn < date) continue;
+      (off.has(e.id) ? stopped : students).set(e.studentId, `${e.student.firstName} ${e.student.lastName}`.trim());
+    }
+    // Left and joined again on one day: the enrolment that is not stopped counts.
+    for (const studentId of students.keys()) stopped.delete(studentId);
+    return { students, stopped };
   }
 
   async detail(course: Course, sessionId: string, originalDate: DateOnly, canCharge = false): Promise<LessonDetailDto> {
@@ -179,7 +197,7 @@ export class CourseLessonsService {
     ]);
 
     const students = new Map<string, LessonStudentDto>();
-    for (const [studentId, fullName] of roster) {
+    for (const [studentId, fullName] of roster.students) {
       students.set(studentId, { studentId, fullName, status: null, reason: null, charged: null });
     }
     // A mark outlives the roster: someone who has since left stays on the
@@ -207,6 +225,10 @@ export class CourseLessonsService {
       lesson: this.calendar.toDto(occurrence, counts, today),
       scheduleStatus: scheduleStatus(session.schedule, course, today),
       students: [...students.values()].sort((a, b) => a.fullName.localeCompare(b.fullName)),
+      stoppedStudents: [...roster.stopped]
+        .filter(([studentId]) => !students.has(studentId))
+        .map(([studentId, fullName]) => ({ studentId, fullName }))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName)),
       recordedAt: row?.attendanceCompletedAt?.toISOString() ?? null,
       recordedByName: recorder?.fullName ?? null,
       billingType: daily ? 'daily' : 'monthly',
@@ -250,8 +272,12 @@ export class CourseLessonsService {
     const billed: string[] = [];
     for (const entry of entries) {
       const mark = before.get(entry.studentId);
-      const fullName = roster.get(entry.studentId) ?? (mark ? `${mark.student.firstName} ${mark.student.lastName}`.trim() : null);
-      if (fullName === null) throw new BadRequestException(msg('lesson.studentNotInGroup'));
+      const fullName =
+        roster.students.get(entry.studentId) ?? (mark ? `${mark.student.firstName} ${mark.student.lastName}`.trim() : null);
+      if (fullName === null) {
+        const name = roster.stopped.get(entry.studentId);
+        throw new BadRequestException(name ? msg('attendance.studentStopped', { name }) : msg('lesson.studentNotInGroup'));
+      }
 
       // "Came" has nothing to explain, so a stale reason is not kept beside it.
       const reason = entry.status === 'present' ? null : entry.reason?.trim() || null;
@@ -306,10 +332,14 @@ export class CourseLessonsService {
     return entry.status === 'absent';
   }
 
-  /** Work the recorded bill out again for the month of a lesson whose money side changed. */
+  /**
+   * Work the recorded bill out again for the month of a lesson whose money side
+   * changed, and let back a stopped student whom that leaves owing nothing late.
+   */
   private async rebill(courseId: string, studentIds: string[], date: DateOnly): Promise<void> {
     for (const studentId of new Set(studentIds)) {
       await this.timelines.recalculate({ studentId, courseId }, { onlyMonth: monthKeyOf(date) });
+      await this.stops.refresh({ studentId, courseId });
     }
   }
 
@@ -363,8 +393,9 @@ export class CourseLessonsService {
     const courseIds = [...new Set(enrollments.map((e) => e.courseId))];
     const { lessons } = await this.calendar.between(from, to, courseIds);
     const inGroup = (courseId: string, date: DateOnly) =>
-      enrollments.some((e) => e.courseId === courseId && e.enrollmentDate <= date && (e.endedOn === null || e.endedOn >= date));
-    const mine = lessons.filter((l) => inGroup(l.courseId, l.date));
+      enrollments.filter((e) => e.courseId === courseId && e.enrollmentDate <= date && (e.endedOn === null || e.endedOn >= date));
+    const mine = lessons.filter((l) => inGroup(l.courseId, l.date).length > 0);
+    const isStopped = await this.stopped.stoppedDaysOf(studentId);
 
     const lessonIds = mine.flatMap((l) => (l.lessonId ? [l.lessonId] : []));
     const marks = lessonIds.length ? await this.marks.find({ where: { studentId, lessonId: In(lessonIds) } }) : [];
@@ -394,6 +425,8 @@ export class CourseLessonsService {
         status: mark?.status ?? null,
         reason: mark?.reason ?? null,
         charged: mark?.charged ?? null,
+        // Why there is no mark, and only where one could have been.
+        stopped: !mark && l.date <= today && inGroup(l.courseId, l.date).every((e) => isStopped(e.id, l.date)),
       });
     }
     return { month, today, groups: [...groups.values()].sort((a, b) => a.courseName.localeCompare(b.courseName)) };
@@ -513,6 +546,8 @@ export class CourseLessonsService {
         movedById: actor?.id ?? null,
       });
     }
+    // A new student's first month falls due after their third lesson, wherever it moved.
+    await this.stops.refresh({ courseId: course.id });
 
     return { ...(await this.detail(course, sessionId, originalDate)), previousDate: occurrence.date };
   }

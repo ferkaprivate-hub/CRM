@@ -9,6 +9,7 @@ import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Discount, Enrollment, Payment, Student, StudentDiscount } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import type { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import type { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
 import { msg } from '../../common/i18n';
@@ -26,6 +27,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     private readonly clock: ClockService,
     private readonly tenant: TenantContext,
     private readonly timelines: PaymentTimelineService,
+    private readonly stops: PaymentStopsService,
   ) {
     super(repos, Enrollment, 'notFound.enrollment', [], ['enrollmentDate', 'createdAt'], {
       column: 'enrollmentDate',
@@ -138,6 +140,8 @@ export class EnrollmentsService extends CrudService<Enrollment> {
       ...dto,
       ...(left ? { endedOn: this.clock.today() } : {}),
       ...(returned ? { endedOn: null } : {}),
+      // Someone who comes back starts clean: "Continue studies" was for then.
+      ...(left || returned ? { stopsForgivenMonth: null } : {}),
     });
 
     // A Kunlik month already recorded follows who was there and at what fee.
@@ -149,6 +153,8 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     else if (left || returned || feeMoved) {
       await this.timelines.recalculate(pair, { fromMonth: this.clock.currentMonthKey() });
     }
+    // Leaving ends a payment stop; a new fee or start date can clear what is late.
+    await this.stops.refresh(pair);
     return updated;
   }
 
@@ -176,6 +182,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
       amountPaid: MoreThan(0),
     });
     if (paid) throw new ConflictException(msg('enrollment.hasPayments'));
+    await this.stops.leave({ enrollmentId: id });
     return super.remove(id);
   }
 }

@@ -1,4 +1,5 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
+import type { PaymentStopDto } from './payment-stops';
 import type { CourseSessionDto } from './rooms';
 import type {
   ActorType,
@@ -147,6 +148,16 @@ export interface SettingsDto {
    * private school. Changed only through `PUT /settings/billing-type`.
    */
   billingType: BillingType;
+  /**
+   * A course centre: whether students with a late fee are stopped in their
+   * group, the first day that can happen (null while it has not been worked
+   * out yet), and who is given the tasks (null = the director). Changed only
+   * through `PUT /settings/payment-stops`. Added 2026-12-14; absent from older
+   * servers.
+   */
+  paymentStopsEnabled?: boolean;
+  paymentStopsFrom?: DateOnly | null;
+  paymentStopsAssigneeId?: string | null;
   updatedAt: Timestamp;
 }
 
@@ -422,6 +433,13 @@ export interface EnrollmentDto {
    */
   individualMonthlyFee: number | null;
   createdAt: Timestamp;
+  /**
+   * The student is stopped in this group for an unpaid fee, or studies on
+   * extra time; null when neither. Only on `GET /enrollments`,
+   * `GET /enrollments/:id` and the two `payment-stop` actions. Added
+   * 2026-12-14; absent from older servers.
+   */
+  paymentStop?: PaymentStopDto | null;
 }
 
 export interface CreateEnrollmentDto {

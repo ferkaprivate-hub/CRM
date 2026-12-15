@@ -14,6 +14,7 @@ import { attendanceLabel, attendanceTone, weekdayLabel } from '@/lib/school';
 import { useRefresh } from '@/queries/hooks';
 import { ATTENDANCE_KEYS, qk } from '@/queries/keys';
 import { useStudentLessons } from '@/queries/schedules';
+import { StoppedPill } from '@/components/payment-stops/PaymentStopTag';
 import { ChargeToggle } from './ChargeToggle';
 import { StudentLessonCalendar } from './StudentLessonCalendar';
 
@@ -197,6 +198,8 @@ function StudentLessonsList({
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone(lesson.status)}`}>
                           {attendanceLabel(t, lesson.status)}
                         </span>
+                      ) : lesson.stopped ? (
+                        <StoppedPill />
                       ) : (
                         <span className="text-xs text-slate-400">{future ? t.studentLessons.upcoming : t.studentLessons.notMarked}</span>
                       )}

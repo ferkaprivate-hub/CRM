@@ -111,6 +111,8 @@ export const envSchema = z
     DEV_CLOCK_FILE: optionalString,
     /** How often the attendance sweep looks for work, in ms; a minute unless a local check wants it faster. */
     ATTENDANCE_TICK_MS: z.coerce.number().int().min(1000).default(60_000),
+    /** How often the payment stops look for work, in ms; five minutes unless a local check wants it faster. */
+    PAYMENT_STOPS_TICK_MS: z.coerce.number().int().min(1000).default(300_000),
 
     ESKIZ_EMAIL: optionalString,
     ESKIZ_PASSWORD: optionalString,

@@ -243,6 +243,12 @@ student in (`GroupFullNote`; the owner's decision).
 - A centre's fee falls due on the **5th** (`CENTRE_DUE_DAY`) and a month still unpaid
   after it is `overdue`; a school's falls due on the last day and is never marked so.
   The engine takes `dueDay`/`today` as options and stays pure.
+- **A centre's monthly payment saved with no due date is due on that month's normal day**
+  (the owner's decision of 2026-12-15): the 5th, or after the 3rd lesson in a late starter's
+  first month. A date staff typed counts as typed. Worked out when reading, in
+  `@edu/finance`'s `timeline.ts`, so Debtors, the Telegram lists, the month's status and the
+  stops below all agree; the row keeps its empty date. Schools and one-time payments have no
+  such day.
 - **A recorded Kunlik month follows its inputs.** A *to'lanmaydi* mark, a student leaving
   or returning, or a fee/lesson-day change rewrites the payment row's `amount`
   (`PaymentTimelineService.recalculate`) and keeps `amount_paid`, so the difference
@@ -935,6 +941,11 @@ A finished task drops out of the band at the top of a student's profile and
 appears in the Task history tab; nothing is deleted to make that happen, and
 reopening brings it back.
 
+**A task of kind `payment` belongs to a stopped student** (see **Payment stops**):
+EduWay makes it and closes it, so by hand it can only be started, put back to "to
+do", given to somebody else, and deleted once closed (409 for the rest). The stored
+`description` is a plain fallback; the web writes it from `TaskDto.payment`.
+
 ## Roles and permissions
 
 **Each organization has one director and everyone else holds one role.** The
@@ -1302,6 +1313,68 @@ file holding one ISO instant that `ClockService.now()` returns while it exists, 
 `ATTENDANCE_TICK_MS=2000` makes the sweep quick; `TELEGRAM_API_URL` points the bots at a fake
 Telegram. The seed does not reset `telegram_settings`, `telegram_bots` or `telegram_functions`:
 clear any fake bot after.
+
+## Payment stops
+
+**Course centres only** (the owner's decisions of 2026-12-14, work item #21). A student with a
+late fee is **stopped in that group**: tagged in its list, left off its register, with a task
+for staff. He studies again once everything late is paid, when staff let him continue without
+paying, or for some days of extra time. Fees go on as before, and the debt stays in Debtors.
+
+**Who is late is exactly the Debtors rule**: `lateMonths` (`finance/late-months.ts`), one test
+for both. Never write a second one. A part payment is still late; older months count too. Only
+an active enrolment in a group running today stops anyone (`groupPhase`).
+
+- **A case** (`payment_stops`) is one student in one group from the first stop to its end, and
+  one task (`tasks.kind = 'payment'`); at most one is open per enrolment. `outcome`: `paid`
+  (nothing late any more, whatever the reason), `continued`, `left`, `off`. It keeps the
+  group's name, the teachers and what was owed, so a closed task still says it after the group
+  is gone. "Extra time" is no state of its own: a case whose student is not stopped now.
+- **The days** are `payment_stop_periods` (`stopped_on`, `resumed_on`: that day he studies).
+  A register asks them for **its own date**, so an old lesson keeps its students.
+- **Continue** sets `enrollments.stops_forgiven_month` to the newest late month. Months up to
+  it never stop him in that enrolment again; a later one does. It is cleared when he leaves.
+- **Extra time** runs through the chosen day (today to 60 days ahead) and covers whatever falls
+  late meanwhile. Then the same case and task stop him again, and the task's holder is told.
+
+**Stopping happens once a day, in the night; letting back happens at once.** `PaymentStopsSweep`
+looks 15 s after start and then every `PAYMENT_STOPS_TICK_MS` (5 minutes), and works each active
+centre through `TenantJobRunner`. The day is stamped in `settings.payment_stops_checked_on`, so
+a restart does not do it twice and a server that was down does it once. A centre's first stop
+day (`payment_stops_from`) is the day after the next 5th after the release, or after switching it
+on again. The other ticks only let back. Each person with new tasks gets one bell message a
+night with the number (`task.payment_stops`); the night writes no activity lines.
+
+**A new way of clearing a debt must call `PaymentStopsService.refresh(scope)`** in the same
+transaction, after its own rows are written. Today: payments, discounts, an enrolment or a group
+changed, a group's dates following its schedules, lessons worked out again or a missed one's
+charge, the Oylik/Kunlik switch. `leave(scope)` goes before an enrolment's or a group's rows are
+deleted. A forgotten call is healed by the next tick, so it shows as a few minutes' delay.
+`refresh` never stops anyone.
+
+**Lock order**: the settings row, then payment, clash or enrolment rows, then the centre's
+advisory lock (`payment_stops:<org>`, taken inside the service), then cases and tasks. Take
+nothing from an earlier step while holding a later one.
+
+**The register** lists them apart (`LessonDetailDto.stoppedStudents`, not `students`). A
+save that names one is refused (400, with the name), and nobody is written absent for him, so he
+is not in the parents' table and a teacher paid per student gets nothing for him. An unmarked
+lesson on a stopped day reads "Stopped" in his calendar and list.
+
+**Access.** Both buttons need `groups.resume` ("Full access" has it, "Staff member" does not;
+never offered in a school's editor). The switch and the person who gets the tasks (the director
+while nobody is picked) are `/settings/payment-stops`, under `settings.billing`. What is owed
+and for which months goes out only to someone with `payments.view` or `debtors.view`
+(`sees-money.ts`): the web writes it when it came and never works it out. Lists carry at most
+200 ordinary and 500 payment tasks, so a night's tasks never push out the rest.
+
+**The web** keeps all of it in `components/payment-stops/` and `lib/paymentStops.ts`: the tag
+(reason on hover, focus and tap; written under it below 640 px), the two dialogs, which belong
+to the page because the row goes away, the task row and the Settings card. `FINANCE_KEYS`
+includes the tasks, so a payment anywhere clears the tag and the task. Every field is optional
+to the web: an older API sends none of them.
+
+**Local checks** use the fake clock (`DEV_CLOCK_FILE`) and `PAYMENT_STOPS_TICK_MS=2000`.
 
 ## Deployment
 

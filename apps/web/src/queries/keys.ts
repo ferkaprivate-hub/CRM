@@ -133,6 +133,8 @@ export const qk = {
     list: (filters: Record<string, unknown>) => ['activity', 'list', filters] as const,
   },
   settings: ['settings'] as const,
+  /** Under `settings` on purpose: whatever refreshes the settings refreshes it. */
+  paymentStopsSettings: ['settings', 'paymentStops'] as const,
   telegram: {
     debtorsBot: ['telegram', 'debtorsBot'] as const,
     /** The director's own link to the bot, and the centre's sending time. */
@@ -219,6 +221,9 @@ export const FINANCE_KEYS = [
   // Deleting a student or a group takes its register marks with it, which a
   // teacher's month is counted from.
   qk.salaries.all,
+  // A fee paid, a discount or a student leaving closes the task about the unpaid
+  // fee by itself (course centres).
+  qk.tasks.all,
 ];
 
 /**

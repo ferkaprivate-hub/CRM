@@ -12,6 +12,9 @@ import { useI18n } from '@/i18n';
 
 type View = 'open' | 'done';
 
+/** Which tasks of a centre that stops students for an unpaid fee: those about one, the rest, or both. */
+type Kind = 'all' | 'payment' | 'other';
+
 /**
  * My tasks — and, for a boss, everybody's.
  *
@@ -29,6 +32,7 @@ export function Tasks() {
   const refresh = useRefresh(TASK_KEYS);
 
   const [view, setView] = useState<View>('open');
+  const [kind, setKind] = useState<Kind>('all');
   // A boss opens this to see the whole school, not their own three errands;
   // a member only ever sees their own, whatever this says.
   const [assignee, setAssignee] = useState<string>(isAdmin ? 'all' : 'me');
@@ -42,7 +46,12 @@ export function Tasks() {
   if (isAdmin && assignee !== 'all') params.assigneeId = assignee === 'me' ? user?.id : assignee;
 
   const { data: tasks, isLoading } = useTasks(params);
-  const rows = tasks ?? [];
+  const all = tasks ?? [];
+  // A night can make many tasks about unpaid fees at once, so they can be looked
+  // at apart. Offered only while there is one; without it the page is as it was.
+  const about = all.filter((x) => x.payment);
+  const ofKind: Record<Kind, TaskDto[]> = { all, payment: about, other: all.filter((x) => !x.payment) };
+  const rows = about.length > 0 ? ofKind[kind] : all;
   const overdue = rows.filter((x) => x.overdue).length;
 
   // What state everything is in, at a glance — the question an admin opens
@@ -98,6 +107,24 @@ export function Tasks() {
             ))}
           </Select>
         )}
+
+        {about.length > 0 && (
+          <div role="group" aria-label={t.paymentStops.task.filter} className="flex gap-1 rounded-lg border border-slate-200 bg-white p-1">
+            {(['all', 'payment', 'other'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={kind === key}
+                onClick={() => setKind(key)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                  kind === key ? 'bg-sky-50 text-sky-700' : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {t.paymentStops.task[key]} <span className="font-normal tabular-nums text-slate-400">{ofKind[key].length}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* A tally of the rows on screen, so "who is on what" needs no counting. */}
@@ -139,7 +166,7 @@ export function Tasks() {
         />
       )}
 
-      {rows.length === 0 && view === 'open' && (
+      {all.length === 0 && view === 'open' && (
         <div className="mt-3 flex flex-col items-center gap-3">
           <p className="flex items-center gap-2 text-xs text-slate-400">
             <ClipboardList size={14} /> {canCreate ? t.tasks.emptyHintAdmin : t.tasks.emptyHint}

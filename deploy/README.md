@@ -260,7 +260,8 @@ odatdagi migrate bosqichida ishlaydi.
   kodi faqat botning webhook'i turgan serverda ishlaydi (kartadagi "Xabarlar shu
   saytga keladi").
 - Vaqtlar (20:30, 21:00) `APP_TIMEZONE` bo'yicha, hamma markaz uchun bir xil.
-  `ATTENDANCE_TICK_MS` ixtiyoriy (standart 60000 ms). `DEV_CLOCK_FILE` faqat lokal
+  `ATTENDANCE_TICK_MS` (standart 60000 ms) va `PAYMENT_STOPS_TICK_MS` (to'lovi
+  kechikkan o'quvchilarni to'xtatish, standart 300000 ms) ixtiyoriy. `DEV_CLOCK_FILE` faqat lokal
   tekshiruv uchun: production'da u bo'lsa API ishga tushmaydi.
 
 ## Yangi serverga ko'chish

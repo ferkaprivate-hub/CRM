@@ -12,6 +12,7 @@ import type {
   DirectorBotDto,
   TeacherBotDto,
   UpdateDirectorBotDto,
+  UpdatePaymentStopsSettingsInput,
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
@@ -30,6 +31,7 @@ import type {
   OfficeDto,
   OrganizationDto,
   PaymentDto,
+  PaymentStopsSettingsDto,
   RegistrationRequestDto,
   RoomDto,
   TaskDto,
@@ -106,7 +108,14 @@ export const teachersApi = crud<TeacherDto>('teachers');
 export const coursesApi = crud<CourseDto>('courses');
 export const officesApi = crud<OfficeDto>('offices');
 export const expensesApi = crud<ExpenseDto>('expenses');
-export const enrollmentsApi = crud<EnrollmentDto>('enrollments');
+export const enrollmentsApi = {
+  ...crud<EnrollmentDto>('enrollments'),
+  /** A student stopped for an unpaid fee studies again without paying; 409 when they are not stopped any more. */
+  continueStudies: announce('saved', (id: string) => http.post<EnrollmentDto>(`/enrollments/${id}/payment-stop/continue`)),
+  /** They may study until `until`, that day included; also changes a day already given. */
+  giveExtraTime: announce('saved', (id: string, until: string) =>
+    http.put<EnrollmentDto>(`/enrollments/${id}/payment-stop/extra-time`, { until })),
+};
 export const paymentsApi = crud<PaymentDto>('payments');
 export const discountsApi = crud<DiscountDto>('discounts');
 export const studentDiscountsApi = crud<StudentDiscountDto>('student-discounts');
@@ -250,6 +259,10 @@ export const settingsApi = {
     http.put<{ from: BillingType; billingType: BillingType; months: number; students: number }>('/settings/billing-type', {
       billingType,
     })),
+  /** A course centre: whether students with a late fee are stopped, and who is given the tasks. */
+  paymentStops: () => http.get<PaymentStopsSettingsDto>('/settings/payment-stops'),
+  setPaymentStops: announce('saved', (body: UpdatePaymentStopsSettingsInput) =>
+    http.put<PaymentStopsSettingsDto>('/settings/payment-stops', body)),
 };
 
 /** The dashboard aggregate. */

@@ -14,6 +14,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Student } from '../../database/entities';
+import { lateMonths } from '../finance/late-months';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 
 /** Hard ceiling on expanded rows, so one request cannot blow up the heap. */
@@ -48,9 +49,7 @@ export class DebtorsService {
     type Group = DebtorWarningsDto['groups'][number];
     const groups = new Map<string, Group>();
     for (const timeline of timelines) {
-      const months = timeline.entries
-        .filter((e) => e.owed > 0 && e.status !== 'upcoming' && e.dueDate !== null && e.dueDate < today)
-        .map((e) => ({ monthKey: e.monthKey, owed: e.owed, dueDate: e.dueDate }));
+      const months = lateMonths(timeline.entries, today);
       if (months.length === 0) continue;
       let group = groups.get(timeline.courseId);
       if (!group) {

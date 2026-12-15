@@ -5,6 +5,7 @@ import type { AttendanceStatus, CalendarLessonDto, LessonDetailDto } from '@edu/
 import { schedulesApi } from '@/api/schedules';
 import { ApiError } from '@/api/http';
 import { Button, Modal, Spinner } from '@/components/ui';
+import { StoppedPill } from '@/components/payment-stops/PaymentStopTag';
 import { ChargeToggle } from './ChargeToggle';
 import { useI18n } from '@/i18n';
 import { formatDateTime, formatDayMonth } from '@/lib/format';
@@ -40,6 +41,26 @@ const draftOf = (detail: LessonDetailDto): Draft =>
       { status: s.status ?? 'present', reason: s.reason ?? '', charged: s.charged ?? defaultCharge(s.status ?? 'present') },
     ]),
   );
+
+/**
+ * In the group that day but stopped for an unpaid fee: named, so nobody looks
+ * for them, and not to be marked. The server keeps them off the register.
+ */
+function StoppedRows({ students }: { students: LessonDetailDto['stoppedStudents'] }) {
+  const { t } = useI18n();
+  if (!students?.length) return null;
+  return (
+    <div className="divide-y divide-slate-100 border-t border-slate-100">
+      {students.map((student) => (
+        <div key={student.studentId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+          <p className="min-w-0 truncate text-sm font-medium text-slate-400 sm:flex-1">{student.fullName}</p>
+          <StoppedPill />
+          <span className="text-xs text-slate-500 max-sm:basis-full">{t.paymentStops.register.locked}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function Register({
   detail,
@@ -240,6 +261,11 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
       setEditing(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.schedules.saveFailed);
+      // Refused because the group changed under it (a student stopped in the
+      // meantime, say): read the lesson again. The marks already made stay.
+      if (err instanceof ApiError) {
+        void queryClient.invalidateQueries({ queryKey: qk.courses.lesson(courseId, ref.sessionId, ref.originalDate) });
+      }
     } finally {
       setSaving(false);
     }
@@ -259,12 +285,15 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   // owner's decision of 2026-12-12); the server says so, and refuses a save.
   const closed = detail?.attendanceClosed === true;
   const mayMark = canMark && !closed;
-  const showRegister = Boolean(detail) && !future && mayMark && (!taken || editing);
+  // Everyone in the group is stopped for an unpaid fee: nobody to mark, nothing to save.
+  const stopped = detail?.stoppedStudents ?? [];
+  const allStopped = detail?.students.length === 0 && stopped.length > 0;
+  const showRegister = Boolean(detail) && !allStopped && !future && mayMark && (!taken || editing);
   const closesToday =
     !closed && !future && lesson?.date === detail?.today && user?.role === 'teacher' && detail?.attendanceClosesAt;
 
   const counts = { present: 0, absent: 0, late: 0, excused: 0 };
-  for (const row of Object.values(draft)) counts[row.status]++;
+  for (const { studentId } of detail?.students ?? []) if (draft[studentId]) counts[draft[studentId].status]++;
 
   // Attendance fixes a lesson on its date. An upcoming schedule is edited whole,
   // and an ended one is a record, so neither offers a move.
@@ -305,6 +334,11 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
 
       {isLoading || !detail ? (
         <Spinner />
+      ) : allStopped ? (
+        <>
+          <p className="mb-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">{t.paymentStops.register.allStopped}</p>
+          <StoppedRows students={stopped} />
+        </>
       ) : detail.students.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500">{t.schedules.window.noStudents}</p>
       ) : (
@@ -376,6 +410,8 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
               </div>
             </>
           )}
+
+          <StoppedRows students={stopped} />
 
           {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
         </>

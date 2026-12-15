@@ -25,7 +25,7 @@ export const ORG_PERMISSION_CATALOG = {
   contracts: ['create', 'update', 'delete'],
   teachers: ['create', 'update', 'delete', 'accounts'],
   staff: ['create', 'update', 'delete'],
-  groups: ['create', 'update', 'delete', 'enroll', 'schedules', 'attendance'],
+  groups: ['create', 'update', 'delete', 'enroll', 'schedules', 'attendance', 'resume'],
   cameras: ['manage'],
   payments: ['create', 'update', 'delete'],
   debtors: [],
@@ -64,11 +64,13 @@ export function isCentreOnlyPermission(permission: string): boolean {
  * Actions only a course centre has. A private school plans lessons on its
  * timetable and takes attendance in the journal, and always bills a whole
  * month, so its role editor omits these. `settings.billing` switches the
- * centre between Oylik and Kunlik.
+ * centre between Oylik and Kunlik, and the stopping of students who have not
+ * paid; `groups.resume` lets a stopped student continue or gives extra time.
  */
 export const CENTRE_ONLY_PERMISSIONS = [
   'groups.schedules',
   'groups.attendance',
+  'groups.resume',
   'myLessons.attendance',
   'settings.billing',
 ] as const;

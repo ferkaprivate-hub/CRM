@@ -4,6 +4,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { TenantRepositoryFactory, type TenantRepository } from '../../common/tenant/tenant.repository';
 import { Course, CourseSchedule } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 
 /**
  * A course centre's group ends when its last schedule ends.
@@ -17,7 +18,9 @@ import { PaymentTimelineService } from '../finance/payment-timeline.service';
  *
  * Asked after every change to a group's schedules. When the end moves in a
  * group billed by lessons, its recorded months are worked out again from this
- * month on, as when its fee or lesson days change.
+ * month on, as when its fee or lesson days change. Whether or not it moves,
+ * other lesson days move a new student's first due date (after their third
+ * lesson), so whoever was stopped for it and is no longer late is let back.
  */
 @Injectable()
 export class CentreGroupDatesService {
@@ -28,6 +31,7 @@ export class CentreGroupDatesService {
     repos: TenantRepositoryFactory,
     private readonly clock: ClockService,
     private readonly timelines: PaymentTimelineService,
+    private readonly stops: PaymentStopsService,
   ) {
     this.courses = repos.forEntity(Course);
     this.schedules = repos.forEntity(CourseSchedule);
@@ -48,11 +52,12 @@ export class CentreGroupDatesService {
     if (!course) return;
     const schedules = await this.schedules.find({ where: { courseId }, select: { id: true, endDate: true } });
     const end = CentreGroupDatesService.endOf(schedules);
-    if (end === course.endDate) return;
-
-    await this.courses.update(courseId, { endDate: end });
-    if (await this.timelines.isDaily(course)) {
-      await this.timelines.recalculate({ courseId }, { fromMonth: this.clock.currentMonthKey() });
+    if (end !== course.endDate) {
+      await this.courses.update(courseId, { endDate: end });
+      if (await this.timelines.isDaily(course)) {
+        await this.timelines.recalculate({ courseId }, { fromMonth: this.clock.currentMonthKey() });
+      }
     }
+    await this.stops.refresh({ courseId });
   }
 }

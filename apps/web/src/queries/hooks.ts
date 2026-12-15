@@ -294,6 +294,10 @@ export const useActivity = (params: { entityType?: string; entityId?: string } =
 export const useSettings = () =>
   useQuery({ queryKey: qk.settings, queryFn: settingsApi.get });
 
+/** A course centre's stopping of students who have not paid. Inside the settings family. */
+export const usePaymentStopsSettings = () =>
+  useQuery({ queryKey: qk.paymentStopsSettings, queryFn: settingsApi.paymentStops });
+
 // ── Finance ─────────────────────────────────────────────────────────────────
 
 export const useDebtors = (params: Parameters<typeof financeApi.debtors>[0] = {}) =>

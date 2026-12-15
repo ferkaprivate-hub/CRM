@@ -3,6 +3,7 @@ import { IsIn } from 'class-validator';
 import { BILLING_TYPES, type BillingType } from '@edu/contracts';
 import { CentreOnly, Permission } from '../../common/decorators/access.decorator';
 import { AuditLog } from '../../common/audit/audit.decorator';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import { PaymentTimelineService } from './payment-timeline.service';
 
 export class BillingTypeDto {
@@ -23,7 +24,10 @@ const NAMES: Record<BillingType, string> = { monthly: 'Oylik (monthly)', daily: 
 @Controller('settings/billing-type')
 @CentreOnly()
 export class BillingTypeController {
-  constructor(private readonly timelines: PaymentTimelineService) {}
+  constructor(
+    private readonly timelines: PaymentTimelineService,
+    private readonly stops: PaymentStopsService,
+  ) {}
 
   @Get('preview')
   @Permission('settings.billing')
@@ -43,7 +47,10 @@ export class BillingTypeController {
       metadata: { from: r.from, to: r.billingType, months: r.months, students: r.students },
     }),
   })
-  update(@Body() dto: BillingTypeDto) {
-    return this.timelines.switchBillingType(dto.billingType);
+  async update(@Body() dto: BillingTypeDto) {
+    const switched = await this.timelines.switchBillingType(dto.billingType);
+    // The months worked out again can leave a stopped student owing nothing late.
+    await this.stops.refresh();
+    return switched;
   }
 }

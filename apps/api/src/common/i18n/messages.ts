@@ -948,6 +948,11 @@ export const MESSAGES = {
     uz: 'Bu topshiriq boshqa odamga berilgan.',
     ru: 'Эта задача назначена другому.',
   },
+  'task.paymentByItself': {
+    en: 'EduWay opens and closes this task by itself. It closes when the student pays everything that is late, is allowed to continue or leaves the group. You can start it or give it to somebody else while it is open.',
+    uz: 'Bu topshiriqni EduWay o‘zi ochadi va yopadi. U o‘quvchi kechikkan to‘lovning hammasini to‘lasa, davom etishiga ruxsat berilsa yoki guruhdan chiqsa yopiladi. Ochiq turganda uni boshlash yoki boshqa xodimga berish mumkin.',
+    ru: 'Эту задачу EduWay открывает и закрывает сам. Она закроется, когда ученик оплатит всё просроченное, получит разрешение продолжить или выйдет из группы. Пока она открыта, её можно начать или передать другому сотруднику.',
+  },
   'task.assignedTitle': {
     en: 'New task',
     uz: 'Yangi topshiriq',
@@ -1650,6 +1655,38 @@ export const MESSAGES = {
     en: 'The start date must be after the last working day before it ({date}).',
     uz: 'Ish boshlangan sana undan oldingi oxirgi ish kunidan ({date}) keyin bo‘lishi kerak.',
     ru: 'Дата начала должна быть позже предыдущего последнего рабочего дня ({date}).',
+  },
+  // ── Students stopped for an unpaid fee (course centres; the owner's decisions of 2026-12-14) ──
+  'paymentStop.notStopped': {
+    en: 'This student is not stopped in this group any more.',
+    uz: 'Bu o‘quvchi endi bu guruhda to‘xtatilmagan.',
+    ru: 'Этот ученик уже не остановлен в этой группе.',
+  },
+  'paymentStop.extraRange': {
+    en: 'Choose a day from {from} to {to}.',
+    uz: '{from} dan {to} gacha bo‘lgan kunni tanlang.',
+    ru: 'Выберите день с {from} по {to}.',
+  },
+  // The text a payment task is stored with; screens write it from its parts instead.
+  'paymentStop.taskText': {
+    en: '{student}: fee not paid ({group})',
+    uz: '{student}: to‘lov qilinmagan ({group})',
+    ru: '{student}: оплата не внесена ({group})',
+  },
+  'paymentStop.bellTitle': {
+    en: 'Stopped for an unpaid fee: {count}',
+    uz: 'To‘lov qilinmagani uchun to‘xtatildi: {count}',
+    ru: 'Остановлены из-за неоплаты: {count}',
+  },
+  'paymentStop.bellBody': {
+    en: 'There is a task for each student in Tasks.',
+    uz: 'Topshiriqlar bo‘limida har bir o‘quvchi uchun topshiriq bor.',
+    ru: 'В разделе «Задачи» есть задача по каждому ученику.',
+  },
+  'attendance.studentStopped': {
+    en: '{name} is stopped in this group for an unpaid fee and can’t be marked. Open the lesson again.',
+    uz: '{name} to‘lov sababli bu guruhda to‘xtatilgan, uni belgilab bo‘lmaydi. Darsni qaytadan oching.',
+    ru: '{name} остановлен в этой группе из-за оплаты, отметить нельзя. Откройте занятие заново.',
   },
   // ── Attendance discipline (course centres; the owner's decisions of 2026-12-12) ──
   'attendance.closed': {

@@ -247,6 +247,20 @@ export interface LessonDetailDto {
    * staff are never closed out. Saving then answers 403 `attendance.closed`.
    */
   attendanceClosed?: boolean;
+  /**
+   * In the group that day but stopped for an unpaid fee, so not on the
+   * register: they are not in `students`, and saving a mark for one answers 400
+   * `attendance.studentStopped`. A student marked in this lesson before being
+   * stopped stays in `students` and is not here. Shown as names that cannot be
+   * marked. Added 2026-12-14; absent from older servers.
+   */
+  stoppedStudents?: StoppedStudentDto[];
+}
+
+/** Someone who cannot be marked in a lesson: their name, and nothing about money. */
+export interface StoppedStudentDto {
+  studentId: string;
+  fullName: string;
 }
 
 export interface LessonAttendanceInput {
@@ -276,6 +290,12 @@ export interface StudentLessonDto {
   status: AttendanceStatus | null;
   reason: string | null;
   charged: boolean | null;
+  /**
+   * True on a lesson up to today with no mark because the student was stopped
+   * in this group that day for an unpaid fee. Added 2026-12-14; absent from
+   * older servers.
+   */
+  stopped?: boolean;
 }
 
 /** A course centre student's lessons in one month, group by group, while they were in it. */

@@ -5,6 +5,7 @@ import { Permission } from '../../common/decorators/access.decorator';
 import { toTaskDto } from '../../common/serializers';
 import type { Task } from '../../database/entities';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
+import { PaymentStopsReader } from '../payment-stops/payment-stops.reader';
 import { CreateTaskDto, TaskQueryDto, UpdateTaskDto } from './dto/task.dto';
 import { TasksService } from './tasks.service';
 
@@ -28,7 +29,10 @@ const describe = (verb: string) => (t: Task) => ({
  */
 @Controller('tasks')
 export class TasksController {
-  constructor(private readonly service: TasksService) {}
+  constructor(
+    private readonly service: TasksService,
+    private readonly stops: PaymentStopsReader,
+  ) {}
 
   private principal(req: Request): AuthenticatedPrincipal {
     return (req as Request & { principal: AuthenticatedPrincipal }).principal;
@@ -38,7 +42,8 @@ export class TasksController {
   @Permission('tasks.view')
   async list(@Query() query: TaskQueryDto, @Req() req: Request) {
     const tasks = await this.service.list(query, this.principal(req));
-    return tasks.map((t) => toTaskDto(t, this.service.isOverdue(t)));
+    const payments = await this.stops.forTasks(tasks);
+    return tasks.map((t) => toTaskDto(t, this.service.isOverdue(t), payments.get(t.id)));
   }
 
   @Post()
@@ -54,7 +59,8 @@ export class TasksController {
   @AuditLog({ entityType: 'task', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTaskDto, @Req() req: Request) {
     const task = await this.service.update(id, dto, this.principal(req));
-    return toTaskDto(task, this.service.isOverdue(task));
+    const payments = await this.stops.forTasks([task]);
+    return toTaskDto(task, this.service.isOverdue(task), payments.get(task.id));
   }
 
   @Delete(':id')

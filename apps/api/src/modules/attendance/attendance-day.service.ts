@@ -16,6 +16,7 @@ import {
   TeacherBotLink,
   User,
 } from '../../database/entities';
+import { PaymentStopsReader } from '../payment-stops/payment-stops.reader';
 import { closesWithDay } from '../schedules/attendance-close';
 import { LessonCalendarService, type Occurrence } from '../schedules/lesson-calendar.service';
 import { hhmm } from '../schedules/lesson-dates';
@@ -90,7 +91,8 @@ const chatWith = (link: { chatId: string | null; botIds: string[] } | null | und
  *
  * The lessons are `LessonCalendarService`'s, so a moved lesson counts on its
  * new day and a substitute's lesson is theirs. A lesson with nobody in the
- * group that day is left out: there is no register to take.
+ * group that day, or only students stopped for an unpaid fee, is left out:
+ * there is no register to take.
  */
 @Injectable()
 export class AttendanceDayService {
@@ -109,6 +111,7 @@ export class AttendanceDayService {
     repos: TenantRepositoryFactory,
     private readonly calendar: LessonCalendarService,
     private readonly clash: ScheduleClashService,
+    private readonly stops: PaymentStopsReader,
   ) {
     this.notices = repos.forEntity(AttendanceNotice);
     this.checks = repos.forEntity(AttendanceCheck);
@@ -124,7 +127,7 @@ export class AttendanceDayService {
 
   // ── The day's lessons ─────────────────────────────────────────────────
 
-  /** Every lesson on a date with a register to take: someone in the group that day, or already marked. */
+  /** Every lesson on a date with a register to take: someone in the group and not stopped that day, or already marked. */
   async lessonsOn(date: DateOnly): Promise<DayLesson[]> {
     const { lessons } = await this.calendar.between(date, date);
     if (lessons.length === 0) return [];
@@ -133,7 +136,10 @@ export class AttendanceDayService {
       where: { courseId: In(courseIds), enrollmentDate: LessThanOrEqual(date) },
       select: { id: true, courseId: true, endedOn: true },
     });
-    const withStudents = new Set(enrolled.filter((e) => e.endedOn === null || e.endedOn >= date).map((e) => e.courseId));
+    const stopped = await this.stops.stoppedOn(date, courseIds);
+    const withStudents = new Set(
+      enrolled.filter((e) => (e.endedOn === null || e.endedOn >= date) && !stopped.has(e.id)).map((e) => e.courseId),
+    );
     return lessons
       .filter((l: Occurrence) => l.attendanceCompletedAt !== null || withStudents.has(l.courseId))
       .map((l) => ({

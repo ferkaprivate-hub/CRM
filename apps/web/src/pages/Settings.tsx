@@ -16,6 +16,7 @@ import { SchoolTimetableSettings } from '@/pages/school/SchoolTimetableSettings'
 import { SchoolLessonTypes } from '@/pages/school/SchoolLessonTypes';
 import { RoomsSettings } from '@/pages/RoomsSettings';
 import { BillingTypeSettings } from '@/components/BillingTypeSettings';
+import { PaymentStopSettings } from '@/components/payment-stops/PaymentStopSettings';
 import { SalaryTariffSettings } from '@/components/SalaryTariffSettings';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
@@ -251,7 +252,7 @@ export function Settings() {
           { key: 'lessonTimes' as const, label: t.settings.tabs.lessonTimes, icon: <Clock size={16} /> },
           { key: 'lessonTypes' as const, label: t.settings.tabs.lessonTypes, icon: <Tag size={16} /> },
         ]
-      : // A course centre's switches: Oylik or Kunlik for every group.
+      : // A course centre's switches: Oylik or Kunlik, and stopping students who have not paid.
         [{ key: 'features' as const, label: t.settings.tabs.features, icon: <SlidersHorizontal size={16} /> }]),
     // Salaries are a course centre's, with their own permissions.
     ...(!isSchool && can('salaries.view')
@@ -448,7 +449,12 @@ export function Settings() {
         {tab === 'lessonTypes' && <SchoolLessonTypes />}
       </fieldset>
       {/* Their own permissions, so they sit outside the "change settings" fieldset. */}
-      {tab === 'features' && <BillingTypeSettings />}
+      {tab === 'features' && (
+        <div className="space-y-6">
+          <BillingTypeSettings />
+          <PaymentStopSettings />
+        </div>
+      )}
       {tab === 'salaryTariffs' && <SalaryTariffSettings />}
 
       {/* Office Modal */}
