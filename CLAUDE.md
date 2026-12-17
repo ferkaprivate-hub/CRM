@@ -1376,6 +1376,64 @@ to the web: an older API sends none of them.
 
 **Local checks** use the fake clock (`DEV_CLOCK_FILE`) and `PAYMENT_STOPS_TICK_MS=2000`.
 
+## Moving a student
+
+**Course centres only, web only** (the owner's decisions of 2026-12-17, work item #23,
+`board/designs/move-student.md`). "Move to another group" in a student row's ⋮ menu on the
+group page, for whoever may add and remove students (`groups.enroll`; no permission of its
+own). `POST /enrollments/:id/move/preview` gives the window's sums and changes nothing;
+`POST /enrollments/:id/move` does it (`MoveStudentService`, `@CentreOnly()`), both with
+`MoveStudentInput` (`lastDay`, `courseId`, `discountIds`, `keepOwnFee`). Several students at
+once, and moves planned for later, are not offered.
+
+**What it does, in one transaction.** The old enrolment ends on the last day (`withdrawn`,
+`ended_on`, `ended_by_move`, `moved_to_course_id`), a new one starts the next day or when the
+new group starts (`started_by_move`), the ticked discounts and own fee come along, the money
+moves, the old group's payment stop ends as `left`, and `refresh` lets him back where paid.
+Locks, in the **Payment stops** order: the clash lock (no register is saved for him
+meanwhile), his enrolment `FOR UPDATE`, both groups' payment rows `FOR UPDATE`, then the
+stops. `record()` holds his enrolment rows `FOR SHARE` on its insert path, so a payment and a
+move never cross. One activity entry on the student (`move_group`), also shown on both groups'
+pages (`GET /activity` matches `metadata.fromCourseId`/`toCourseId`); its `amount` is removed
+for a reader without `seesMoney`, and the web then uses the `move_group_noSum` sentence.
+
+**Refused, keyed, in three languages:** a last day in the future or before he joined; a lesson
+in the old group already marked for him after the last day (the error names the first one);
+the same group; a group that has ended or ends before his start; a group he is already in; an
+enrolment no longer active. A full group only warns (`GroupFullNote`).
+
+**The month of the move is split by lessons** (decision 1): the group's price per lesson (fee ÷
+its lessons that month) × its lessons up to and including the last day for the old group,
+and from his first day for the new one. Lessons count whether he came or not, less those
+marked *to'lanmaydi*, and are the group's lesson days, else its real lessons
+(`LessonCalendarService`, passed to the engine as `lessonDates`), else every day of the
+month (`splitLessonDates`). In Oylik only the moved student's split month is like this
+(`moveSplit`, read from the two flags): a new student joining mid-month still pays the
+whole month, and an Oylik old share counts from the month's start even if he joined that
+month. Kunlik already counts this way.
+
+**Where the money goes** is `planMove` in `@edu/finance` (pure, tested): the old group keeps
+its share of the month of the move and the rest moves (paid less than the share, nothing
+moves and the rest stays owed); every month paid after it moves whole and its old row is
+deleted. **Each sum starts at its own month and only goes forward** (decision 3, Boss's
+"forward only"): a month paid ahead never pays an earlier month's gap, and nothing ever pays
+an older debt. From there it fills the new group's months in order, each up to what it
+costs; the rest goes to the next month (decision 4), and never further than 12 months ahead,
+where what is left stays overpaid. Nothing is created or lost, and each sum keeps its
+method and its date (`paid_at`, else the row's last change). A new row's first month has no
+due date, so it falls due as a late starter's.
+
+**Old debts stay** (decision 5): a student who left by a move is billed in the old group up
+to his last day in Oylik too, so the loader includes that enrolment (the latest departure
+per pair, when it is Kunlik or by a move) and its owed months can still be paid there
+(`record()` accepts a departed enrolment when the group is Kunlik **or** it ended by a move).
+Bringing the old enrolment back clears the move flags; the money stays where it went.
+
+**Discounts carried** are copied to the new group from his first month there. A fixed sum
+the old group already took off its share of the month of the move starts there a month
+later, so it comes off that month once; a percent covers both shares. One for a month
+already over, or one he already holds in the new group, stays behind.
+
 ## Deployment
 
 `eduway.uz`, on a shared host that also serves other projects — **do not touch them**.

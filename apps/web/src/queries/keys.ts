@@ -105,6 +105,8 @@ export const qk = {
   enrollments: {
     all: ['enrollments'] as const,
     list: (filters: Record<string, unknown>) => ['enrollments', 'list', filters] as const,
+    /** The sums of a move to another group, for one enrolment and what the window says. */
+    movePreview: (id: string, input: Record<string, unknown>) => ['enrollments', 'movePreview', id, input] as const,
   },
   payments: {
     all: ['payments'] as const,

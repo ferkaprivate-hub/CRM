@@ -50,7 +50,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
   }
 
   protected override listRelations(): FindManyOptions<Enrollment>['relations'] {
-    return { student: true, course: true };
+    return { student: true, course: true, movedToCourse: true };
   }
 
   override async create(dto: CreateEnrollmentDto, grants?: Grants): Promise<Enrollment> {
@@ -121,6 +121,10 @@ export class EnrollmentsService extends CrudService<Enrollment> {
    * for past dates, and a status alone only says who is in it now.
    */
   override async update(id: string, dto: UpdateEnrollmentDto): Promise<Enrollment> {
+    // FOR UPDATE, as moving the student takes it: one decision about the
+    // enrolment at a time, or a withdrawal read before a move commits would
+    // overwrite the move's last day with today's.
+    await this.repo.createQueryBuilder('e').setLock('pessimistic_write').andWhere('e.id = :id', { id }).getOne();
     const before = await this.findOne(id);
     const left = dto.status !== undefined && dto.status !== 'active' && before.status === 'active';
     const returned = dto.status === 'active' && before.status !== 'active';
@@ -139,7 +143,8 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     const updated = await super.update(id, {
       ...dto,
       ...(left ? { endedOn: this.clock.today() } : {}),
-      ...(returned ? { endedOn: null } : {}),
+      // Back in the group: whatever move took him away is over, and he is billed as anyone here.
+      ...(returned ? { endedOn: null, endedByMove: false, movedToCourseId: null } : {}),
       // Someone who comes back starts clean: "Continue studies" was for then.
       ...(left || returned ? { stopsForgivenMonth: null } : {}),
     });

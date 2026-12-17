@@ -16,6 +16,9 @@ import type {
   DiscountDto,
   EnrollmentDto,
   EnrollmentTimelineDto,
+  MoveStudentInput,
+  MoveStudentPreviewDto,
+  MoveStudentResultDto,
   LeadCampaignDto,
   LeadCommentDto,
   CreateOrganizationFromLeadInput,
@@ -115,6 +118,12 @@ export const enrollmentsApi = {
   /** They may study until `until`, that day included; also changes a day already given. */
   giveExtraTime: announce('saved', (id: string, until: string) =>
     http.put<EnrollmentDto>(`/enrollments/${id}/payment-stop/extra-time`, { until })),
+  /** The sums the "Move to another group" window shows (course centres); silent, changes nothing. */
+  movePreview: (id: string, input: MoveStudentInput) =>
+    http.post<MoveStudentPreviewDto>(`/enrollments/${id}/move/preview`, input),
+  /** Moves the student and his money to another group (course centres, work item #23). */
+  move: announce('moved', (id: string, input: MoveStudentInput) =>
+    http.post<MoveStudentResultDto>(`/enrollments/${id}/move`, input)),
 };
 export const paymentsApi = crud<PaymentDto>('payments');
 export const discountsApi = crud<DiscountDto>('discounts');

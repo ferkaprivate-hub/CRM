@@ -440,6 +440,17 @@ export interface EnrollmentDto {
    * 2026-12-14; absent from older servers.
    */
   paymentStop?: PaymentStopDto | null;
+  /** The last day in the group; null while still in it. Added 2026-12-17. */
+  endedOn?: DateOnly | null;
+  /**
+   * Left for another group by a move (course centres, work item #23): the
+   * group he went to, or null when that group has since been deleted. Absent
+   * or false for an ordinary leaver. Added 2026-12-17.
+   */
+  endedByMove?: boolean;
+  movedToCourseName?: string | null;
+  /** Joined this group by a move from another. Added 2026-12-17. */
+  startedByMove?: boolean;
 }
 
 export interface CreateEnrollmentDto {

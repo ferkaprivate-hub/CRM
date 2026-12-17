@@ -302,6 +302,42 @@ export const MESSAGES = {
     uz: 'Boshlanish sanasi guruh boshlanishidan ({date}) oldin bo‘lishi mumkin emas.',
     ru: 'Дата начала не может быть раньше начала группы ({date}).',
   },
+  // ── Moving a student to another group (course centres, work item #23) ──
+  'move.notActive': {
+    en: 'This student is no longer in this group, so there is nothing to move.',
+    uz: 'Bu o‘quvchi endi bu guruhda emas, ko‘chiradigan narsa yo‘q.',
+    ru: 'Этого ученика уже нет в этой группе, переводить нечего.',
+  },
+  'move.sameGroup': {
+    en: 'Choose a different group: the student is already in this one.',
+    uz: 'Boshqa guruhni tanlang: o‘quvchi allaqachon shu guruhda.',
+    ru: 'Выберите другую группу: ученик уже в этой.',
+  },
+  'move.lastDayFuture': {
+    en: 'The last day in the group can’t be in the future.',
+    uz: 'Guruhdagi oxirgi kun kelajakda bo‘lishi mumkin emas.',
+    ru: 'Последний день в группе не может быть в будущем.',
+  },
+  'move.lastDayBeforeStart': {
+    en: 'The last day can’t be before the student joined this group ({date}).',
+    uz: 'Oxirgi kun o‘quvchi shu guruhga qo‘shilgan kundan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Последний день не может быть раньше дня, когда ученик пришёл в эту группу ({date}).',
+  },
+  'move.markedAfter': {
+    en: 'Attendance is already marked for this student on {date}, after the last day. Choose that day or later as the last day.',
+    uz: 'Bu o‘quvchi uchun {date} kuni, oxirgi kundan keyin, davomat belgilangan. Oxirgi kun qilib shu kunni yoki undan keyingisini tanlang.',
+    ru: 'У этого ученика уже отмечена посещаемость {date}, после последнего дня. Выберите последним днём эту дату или более позднюю.',
+  },
+  'move.groupEnded': {
+    en: 'That group has ended or ends before the student would start ({date}). Choose a group that is still running.',
+    uz: 'Bu guruh tugagan yoki o‘quvchi boshlaydigan kundan ({date}) oldin tugaydi. Hali davom etayotgan guruhni tanlang.',
+    ru: 'Эта группа закончилась или закончится раньше, чем ученик начнёт ({date}). Выберите группу, которая ещё идёт.',
+  },
+  'move.alreadyThere': {
+    en: 'The student is already in the group you chose.',
+    uz: 'O‘quvchi tanlangan guruhda allaqachon o‘qiydi.',
+    ru: 'Ученик уже учится в выбранной группе.',
+  },
   'enrollment.hasPayments': {
     en: 'This student has paid for this group, so the enrolment can’t be deleted. Withdraw the student instead.',
     uz: 'O‘quvchi bu guruh uchun to‘lov qilgan, shuning uchun yozuvni o‘chirib bo‘lmaydi. Uning o‘rniga o‘quvchini guruhdan chiqaring.',

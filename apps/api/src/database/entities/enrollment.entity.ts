@@ -70,4 +70,24 @@ export class Enrollment extends TimestampedOrgOwnedEntity {
    */
   @Column({ type: 'date', nullable: true })
   stopsForgivenMonth: string | null;
+
+  /**
+   * He left this group for another by a move (course centres, work item #23).
+   * Billed up to `endedOn` in an Oylik centre too, so what he still owes here
+   * stays owed, with that last month split by lessons.
+   */
+  @Column({ type: 'boolean', default: false })
+  endedByMove: boolean;
+
+  /** He came into this group by a move: the month he joins is split by lessons whatever the centre's type. */
+  @Column({ type: 'boolean', default: false })
+  startedByMove: boolean;
+
+  /** The group he moved to, for this group's list; null once that group is deleted. */
+  @Column({ type: 'uuid', nullable: true })
+  movedToCourseId: string | null;
+
+  @ManyToOne(() => Course, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'moved_to_course_id' })
+  movedToCourse?: Course | null;
 }

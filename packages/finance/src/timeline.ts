@@ -67,8 +67,24 @@ export interface TimelineEnrollment {
    * amount. Nullable plus `??` is what makes zero expressible.
    */
   individualMonthlyFee: number | string | null;
-  /** The day the student left. A daily group bills up to it; a monthly one ignores it. */
+  /**
+   * The day the student left. A daily group bills up to it; a monthly one
+   * ignores it, unless he left by a move (`endedByMove`).
+   */
   endedOn?: DateOnly | null;
+  /**
+   * He came from another group by a move (work item #23). The month he joins
+   * a group that had already started is split by lessons whatever the
+   * centre's type: its price per lesson × its lessons from his first day.
+   */
+  startedByMove?: boolean | null;
+  /**
+   * He left for another group by a move. He is billed up to the day he left
+   * in an Oylik centre too, so months he still owes stay owed (the owner's
+   * decision 5), and that last month is split by lessons: the price per lesson
+   * × the group's lessons up to and including that day.
+   */
+  endedByMove?: boolean | null;
 }
 
 export interface TimelinePayment {
@@ -104,9 +120,15 @@ export interface TimelineOptions {
   /**
    * The dates of this student's lessons in this group marked "to'lanmaydi",
    * one entry per lesson (a day with two such lessons appears twice). Only a
-   * daily group reads them.
+   * daily group reads them, and a moved student's split month.
    */
   unchargedDates?: readonly DateOnly[];
+  /**
+   * The group's real lessons in a month, one entry per lesson, for a moved
+   * student's split month when the group has no lesson days ticked
+   * (`splitLessonDates`). Worked out by the caller from the group's calendar.
+   */
+  lessonDates?: Readonly<Record<MonthKey, readonly DateOnly[]>>;
 }
 
 /** Value of one discount against a base fee, in whole so'm. */
@@ -168,6 +190,45 @@ export interface MonthCharge {
 }
 
 /**
+ * Which ends of a moved student's month are cut by the move, or null when
+ * neither is: `joined` when he came into a group already running that month,
+ * `left` when he left it that month. Only a group that does not bill by
+ * lessons asks; one that does splits every month already.
+ */
+export function moveSplit(
+  enrollment: TimelineEnrollment,
+  course: Pick<TimelineCourse, 'startDate'>,
+  monthKey: MonthKey,
+): { joined: boolean; left: boolean } | null {
+  const joined =
+    Boolean(enrollment.startedByMove) &&
+    monthKeyOf(enrollment.enrollmentDate) === monthKey &&
+    (!course.startDate || enrollment.enrollmentDate > course.startDate);
+  const left = Boolean(enrollment.endedByMove) && Boolean(enrollment.endedOn) && monthKeyOf(enrollment.endedOn as DateOnly) === monthKey;
+  return joined || left ? { joined, left } : null;
+}
+
+/**
+ * The lessons a moved student's month is split by (the owner's decision 1 of
+ * 2026-12-17): the group's lesson days when it has any, else its real lessons
+ * (`lessonDates`, from its schedules), else every day of the month (Boss's
+ * assumption). Only those within the group's own dates count: "the lessons
+ * that group has that month".
+ */
+export function splitLessonDates(
+  course: Pick<TimelineCourse, 'startDate' | 'endDate' | 'billingWeekdays'>,
+  monthKey: MonthKey,
+  lessonDates: readonly DateOnly[] | null = null,
+): DateOnly[] {
+  const weekdays = course.billingWeekdays ?? [];
+  let dates: DateOnly[];
+  if (weekdays.length > 0) dates = datesOnWeekdays(monthKey, weekdays);
+  else if (lessonDates && lessonDates.length > 0) dates = [...lessonDates].sort();
+  else dates = Array.from({ length: daysInMonth(monthKey) }, (_, i) => `${monthKey}-${String(i + 1).padStart(2, '0')}`);
+  return dates.filter((d) => (!course.startDate || d >= course.startDate) && (!course.endDate || d <= course.endDate));
+}
+
+/**
  * What a month is worth, from the fee, the discounts and — for a daily group —
  * the lessons.
  *
@@ -177,6 +238,14 @@ export interface MonthCharge {
  * the day they left and the group's end, less each lesson marked
  * "to'lanmaydi". A percent discount is taken of that share; a fixed sum comes
  * off in full (the owner's decision), never below zero.
+ *
+ * A moved student's month in a group that does not bill by lessons (an Oylik
+ * centre, or a group with no lesson days) is split the same way, by
+ * `splitLessonDates`, at the ends the move cut (`moveSplit`): the month he
+ * joined counts from his first day, the month he left up to his last day,
+ * from the month's start (an Oylik month is the whole month, whenever he
+ * joined). `lessonDates` are the group's real lessons that month, for a group
+ * with no lesson days.
  */
 export function chargeForMonth(
   enrollment: TimelineEnrollment,
@@ -184,11 +253,13 @@ export function chargeForMonth(
   monthKey: MonthKey,
   studentDiscounts: readonly TimelineStudentDiscount[] = [],
   unchargedDates: readonly DateOnly[] = [],
+  lessonDates: readonly DateOnly[] | null = null,
 ): MonthCharge {
   const baseFee = resolveBaseFee(enrollment, course);
 
   let billable = baseFee;
   let lessons: MonthCharge['lessons'] = null;
+  const split = billsDaily(course) ? null : moveSplit(enrollment, course, monthKey);
   if (billsDaily(course)) {
     const all = datesOnWeekdays(monthKey, course.billingWeekdays ?? []);
     let from = firstDayOfMonth(monthKey);
@@ -200,6 +271,15 @@ export function chargeForMonth(
     const charged = Math.max(0, present - missed);
     lessons = { charged, total: all.length };
     billable = Math.round((baseFee * charged) / all.length);
+  } else if (split) {
+    const all = splitLessonDates(course, monthKey, lessonDates);
+    const from = split.joined ? enrollment.enrollmentDate : firstDayOfMonth(monthKey);
+    const to = split.left ? (enrollment.endedOn as DateOnly) : lastDayOfMonth(monthKey);
+    const present = all.filter((d) => d >= from && d <= to).length;
+    const missed = unchargedDates.filter((d) => d >= from && d <= to).length;
+    const charged = Math.max(0, present - missed);
+    lessons = { charged, total: all.length };
+    billable = all.length === 0 ? 0 : Math.round((baseFee * charged) / all.length);
   }
 
   const applicable = discountsFor(enrollment, monthKey, studentDiscounts);
@@ -254,10 +334,12 @@ export function buildPaymentTimeline(
 
   // An open-ended course is only billed up to the present; a course with an end
   // date is projected to that end, which is what produces 'upcoming' months.
-  // A daily group's student who has left is billed up to the month they left.
+  // A daily group's student who has left is billed up to the month they left,
+  // and so is one who left any group by a move.
   const courseEndMonth = course.endDate ? monthKeyOf(course.endDate) : null;
   let endMonth = courseEndMonth ?? currentMonthKey;
-  const leftMonth = billsDaily(course) && enrollment.endedOn ? monthKeyOf(enrollment.endedOn) : null;
+  const leftMonth =
+    (billsDaily(course) || enrollment.endedByMove) && enrollment.endedOn ? monthKeyOf(enrollment.endedOn) : null;
   if (leftMonth && diffMonths(leftMonth, endMonth) < 0) endMonth = leftMonth;
 
   if (diffMonths(startMonth, endMonth) > 0) return [];
@@ -284,7 +366,14 @@ export function buildPaymentTimeline(
   while (diffMonths(cursor, endMonth) <= 0 && count < MAX_TIMELINE_MONTHS) {
     const payment = monthlyPayments.find((p) => monthKeyOf(p.billingMonth) === cursor);
     const isFuture = diffMonths(cursor, currentMonthKey) > 0;
-    const charge = chargeForMonth(enrollment, course, cursor, studentDiscounts, unchargedDates);
+    const charge = chargeForMonth(
+      enrollment,
+      course,
+      cursor,
+      studentDiscounts,
+      unchargedDates,
+      options.lessonDates?.[cursor] ?? null,
+    );
 
     if (payment) {
       const amount = toAmount(payment.amount);

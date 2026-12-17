@@ -154,17 +154,25 @@ export class PaymentsService extends CrudService<Payment> {
     // discount that was only ever visible in the UI is applied to the bill.
     let amount = dto.amount;
     if (paymentType === 'monthly') {
-      // A student who left a group billed by lessons still owes for the lessons
-      // up to the day they left, so that month (and those before it) can still be paid.
+      // A student who left a group billed by lessons, or left any group by a
+      // move, still owes for the lessons up to the day they left, so that
+      // month (and those before it) can still be paid.
+      //
+      // The rows are held FOR SHARE until this payment is saved. Moving the
+      // student takes his enrolment FOR UPDATE, so the two never cross: a
+      // month paid ahead here a moment before the move is moved with the rest,
+      // and one paid a moment after finds him gone and is refused, never left
+      // on a group he is no longer billed in.
+      const spells = await this.enrollments
+        .createQueryBuilder('e')
+        .setLock('pessimistic_read')
+        .andWhere('e.student_id = :studentId', { studentId: dto.studentId })
+        .andWhere('e.course_id = :courseId', { courseId: dto.courseId })
+        .getMany();
+      const daily = await this.timelines.isDaily(course);
       const enrollment =
-        (await this.enrollments.findOne({
-          where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
-        })) ??
-        ((await this.timelines.isDaily(course))
-          ? (await this.enrollments.find({ where: { studentId: dto.studentId, courseId: dto.courseId } })).find(
-              (e) => e.endedOn !== null && monthKeyOf(e.endedOn) >= monthKey,
-            )
-          : undefined);
+        spells.find((e) => e.status === 'active') ??
+        spells.find((e) => e.endedOn !== null && (daily || e.endedByMove) && monthKeyOf(e.endedOn) >= monthKey);
       if (!enrollment) {
         throw new BadRequestException(msg('payment.notEnrolled'));
       }

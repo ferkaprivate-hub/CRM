@@ -230,6 +230,10 @@ export function toEnrollmentDto(e: Enrollment): EnrollmentDto {
         ? null
         : Number(e.individualMonthlyFee),
     createdAt: e.createdAt?.toISOString?.() ?? String(e.createdAt),
+    endedOn: e.endedOn ?? null,
+    endedByMove: Boolean(e.endedByMove),
+    movedToCourseName: e.endedByMove ? (e.movedToCourse?.name ?? null) : null,
+    startedByMove: Boolean(e.startedByMove),
   };
 }
 

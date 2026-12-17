@@ -3,11 +3,12 @@ import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
 import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useSettings, useStudents, useTimeline } from '@/queries/hooks';
 import { currentDate, formatContactPhone } from '@edu/core';
 import { GroupFullNote } from '@/components/GroupFullNote';
+import { MoveStudentDialog } from '@/components/MoveStudentDialog';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
-import { ArrowLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
 import { CameraView } from '@/components/CameraView';
 import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
 import { ScheduleManager, type ManagerIntent } from '@/components/schedule/ScheduleManager';
@@ -80,6 +81,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
   // Action menu
   const [menuOpenFor, setMenuOpenFor] = useState<string | null>(null);
+
+  // Move to another group (course centres): the enrolment being moved.
+  const [moving, setMoving] = useState<Enrollment | null>(null);
+  const canMove = !isSchool && can('groups.enroll');
 
   // Change fee modal
   const [feeModalEnrollment, setFeeModalEnrollment] = useState<Enrollment | null>(null);
@@ -527,7 +532,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                           )}
                         </td>
                         <td className="px-6 py-4 text-sm text-slate-500">{formatDate(e.enrollmentDate)}</td>
-                        <td className="px-6 py-4">{e.paymentStop ? <PaymentStopTag stop={e.paymentStop} /> : <Badge status={e.status} />}</td>
+                        <td className="px-6 py-4">
+                          {e.paymentStop ? <PaymentStopTag stop={e.paymentStop} /> : <Badge status={e.status} />}
+                          {e.endedByMove && (
+                            <span className="mt-1 block text-xs text-slate-500">
+                              {e.movedToCourseName ? t.moveStudent.movedTo(e.movedToCourseName) : t.moveStudent.movedAway}
+                            </span>
+                          )}
+                        </td>
                         <td data-phone="actions" className="px-6 py-4">
                           <div className="flex flex-wrap items-center justify-end gap-1">
                             {e.paymentStop && <PaymentStopButtons student={stoppedStudent(e, e.paymentStop)} onAsk={setStopRequest} />}
@@ -560,6 +572,17 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                                         {can('students.update') && (
                                           <button onClick={() => openGiveDiscount(e)} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-50">
                                             <Gift size={14} /> {t.groupDetail.giveDiscount}
+                                          </button>
+                                        )}
+                                        {canMove && (
+                                          <button
+                                            onClick={() => {
+                                              setMenuOpenFor(null);
+                                              setMoving(e);
+                                            }}
+                                            className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-50"
+                                          >
+                                            <ArrowRightLeft size={14} className="shrink-0" /> {t.moveStudent.action}
                                           </button>
                                         )}
                                       </div>
@@ -730,6 +753,15 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
           </div>
         </div>
       </Modal>
+
+      {moving && course && (
+        <MoveStudentDialog
+          enrollment={moving}
+          course={course}
+          discounts={studentDiscounts.filter((sd) => sd.studentId === moving.studentId && sd.courseId === course.id)}
+          onClose={() => setMoving(null)}
+        />
+      )}
 
       {/* Change fee modal */}
       <Modal open={!!feeModalEnrollment} onClose={() => setFeeModalEnrollment(null)} title={t.groupDetail.changeFee} size="sm">

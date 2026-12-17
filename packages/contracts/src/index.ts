@@ -8,6 +8,7 @@ export * from './school';
 export * from './rooms';
 export * from './schedules';
 export * from './payment-stops';
+export * from './move-student';
 export * from './tasks';
 export * from './crm';
 export * from './permissions';
