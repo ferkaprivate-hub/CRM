@@ -496,6 +496,20 @@ never count in the browser from a page of enrolments, which at a bigger centre m
 older ones. A school shows the lesson-times column only while one of its groups still has
 something for it (an old `schedule` note), since its lessons are the timetable's.
 
+**Groups shows a page at a time** (#25: the owner asked for "per page and pagination";
+the rest is Boss's). 10, 25, 50 or 100 a page, 25 at first, cut in the browser **after**
+search and the branch filter, so both still look through every group and the count is
+what they found. Changing the search, the branch or the size goes back to page 1;
+opening a group or editing one keeps the page; when the last page goes (its groups
+deleted), the last one left is shown. The foot of the list is
+`components/Pagination.tsx`, made for other lists to take: the screen keeps `page` and
+`perPage`, and gives it the search row as `top` (with a scroll margin for the sticky top
+bar), which it brings back into view at every turn. Previous and Next appear only with
+more than one page; on the first and the last one the button in use is switched off, so
+the page number between them takes the keyboard's focus. From `lg` up a screen with it
+leaves room at its end (`lg:pb-20`), or the support chat button covers the last row's
+buttons and the controls.
+
 **App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
 download the whole app. A tab left open across a deploy asks for chunk files the new
 image lacks; that failure reloads the page once (guarded by a sessionStorage stamp)

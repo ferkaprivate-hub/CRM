@@ -531,7 +531,7 @@ function OrganizationsTab() {
         )}
         <div className="flex-1 sm:max-w-[8rem]">
           <Select
-            label={t.admin.perPage}
+            label={t.common.perPage}
             value={String(perPage)}
             onChange={(e) => setPerPage(Number(e.target.value))}
           >

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { coursesApi } from '@/api/resources';
 import { useAllCourses, useDebtorsBot, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
@@ -9,6 +9,7 @@ import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, 
 import { BookPlus, Search, Pencil, Trash2, BookOpen, Eye, Send } from 'lucide-react';
 import { CourseDetail } from '@/pages/CourseDetail';
 import { GroupStateBadge } from '@/components/GroupStateBadge';
+import { Pagination } from '@/components/Pagination';
 import { scheduleSummary, shortDay } from '@/lib/sessions';
 import { weekdayLabel } from '@/lib/school';
 import type { Course, CourseInsert } from '@/types/database';
@@ -78,6 +79,10 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   const [error, setError] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [officeFilter, setOfficeFilter] = useState<string>('all');
+  // The whole list is here already, so it is paged in the browser, after search and the branch filter.
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
+  const listTop = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { id: routeId } = useParams<{ id: string }>();
 
@@ -210,6 +215,10 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         c.subject?.toLowerCase().includes(search.toLowerCase())) &&
       (officeFilter === 'all' || c.officeId === officeFilter)
   );
+  // The page can be gone: its last group was deleted, here or by someone else. Then the last one left is shown.
+  const pages = Math.max(1, Math.ceil(filtered.length / perPage));
+  if (courseList && page > pages) setPage(pages);
+  const shown = filtered.slice((page - 1) * perPage, page * perPage);
 
   // A school's group has no weekly times of its own (its lessons are the
   // timetable's), so there the column is shown only while a group still has
@@ -394,7 +403,9 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   }
 
   return (
-    <div>
+    // Room below the list from `lg` up, where the support chat button floats over the corner: scrolled to
+    // the end, the last row's buttons and the page controls are clear of it.
+    <div className="lg:pb-20">
       <PageHeader
         title={t.groups.title}
         subtitle={t.groups.subtitle}
@@ -405,19 +416,25 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+      <div ref={listTop} className="mb-4 flex scroll-mt-[calc(5rem_+_var(--safe-top))] flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder={t.groups.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
         <select
           value={officeFilter}
-          onChange={(e) => setOfficeFilter(e.target.value)}
+          onChange={(e) => {
+            setOfficeFilter(e.target.value);
+            setPage(1);
+          }}
           className="max-w-[16rem] truncate rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.common.allOffices}</option>
@@ -457,7 +474,7 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((c) => {
+                {shown.map((c) => {
                   const count = c.enrolledCount;
                   const full = c.capacity !== null && count >= c.capacity;
                   const times = scheduleSummary(t, c.sessions);
@@ -566,6 +583,19 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && filtered.length > 0 && (
+          <Pagination
+            page={page}
+            perPage={perPage}
+            total={filtered.length}
+            onPage={setPage}
+            onPerPage={(size) => {
+              setPerPage(size);
+              setPage(1);
+            }}
+            top={listTop}
+          />
         )}
       </div>
 
