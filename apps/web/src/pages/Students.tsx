@@ -73,6 +73,14 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
       onDetailConsumed?.();
     }
   }, [initialDetailId, navigate]);
+  // The window belongs to the page it was opened on: the browser's Back leaves both.
+  useEffect(() => setModalOpen(false), [detailId]);
+  useEffect(() => {
+    if (!modalOpen || !detailId) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setModalOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [modalOpen, detailId]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
   // A centre asks for the day the student starts in the chosen group; billing counts from it.
   const [enrollStart, setEnrollStart] = useState('');
@@ -202,13 +210,102 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
     return matchesSearch && matchesStatus && matchesOffice;
   });
 
+  // One window for both: over the list, and over a student's own page.
+  const editModal = (
+    <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.students.editTitle : t.students.add} size="lg">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label={`${t.common.firstName} *`} required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+          <Input label={`${t.common.lastName} *`} required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+          <Input label={t.common.email} type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <Input label={t.common.phone} type="tel" inputMode="tel" placeholder="+998 90 123 45 67" hint={t.students.phoneHint} value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          <Input label={t.students.dateOfBirth} type="date" value={form.dateOfBirth ?? ''} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
+          <Select label={t.students.gender} value={form.gender ?? ''} onChange={(e) => setForm({ ...form, gender: (e.target.value || null) as Gender })}>
+            <option value="">{t.common.notSpecified}</option>
+            <option value="male">{t.gender.male}</option>
+            <option value="female">{t.gender.female}</option>
+            <option value="other">{t.gender.other}</option>
+          </Select>
+          <Input label={t.students.guardianName} value={form.guardianName ?? ''} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} />
+          <Input label={t.students.guardianPhone} type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={form.guardianPhone ?? ''} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} />
+          <Select label={t.common.status} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as StudentStatus })}>
+            <option value="active">{t.status.active}</option>
+            <option value="inactive">{t.status.inactive}</option>
+            <option value="graduated">{t.status.graduated}</option>
+          </Select>
+          <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
+            <option value="">{t.common.noOffice}</option>
+            {offices.map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </Select>
+        </div>
+        {!editing && courses.length > 0 && (
+          <Select label={t.students.assignGroup} value={selectedCourseId} onChange={(e) => handleCourseSelect(e.target.value)}>
+            <option value="">{t.students.noGroupYet}</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}{c.subject ? ` (${c.subject})` : ''}</option>
+            ))}
+          </Select>
+        )}
+        {!editing && selectedCourseId && !isSchool && (
+          <div>
+            <Input
+              label={`${t.groupDetail.startDate} *`}
+              type="date"
+              required
+              min={courses.find((c) => c.id === selectedCourseId)?.startDate ?? undefined}
+              value={enrollStart}
+              onChange={(e) => setEnrollStart(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
+          </div>
+        )}
+        {!editing && selectedCourseId && <GroupFullNote course={courses.find((c) => c.id === selectedCourseId)} />}
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.common.subjects}</label>
+          <p className="mb-2 text-xs text-slate-500">{t.students.subjectsHint}</p>
+          <div className="flex flex-wrap gap-2">
+            {(settings?.subjects ?? []).map((s) => {
+              const selected = (form.subjects ?? []).includes(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => toggleSubject(s)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition ${selected ? 'border-sky-300 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+                >
+                  {s}
+                  {selected && <X size={12} />}
+                </button>
+              );
+            })}
+            {(settings?.subjects ?? []).length === 0 && (
+              <p className="text-sm text-slate-400">{t.common.noSubjectsConfigured}</p>
+            )}
+          </div>
+        </div>
+        <Input label={t.common.address} value={form.address ?? ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        <Textarea label={t.common.notes} rows={3} value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+        {error && <p className="text-sm text-rose-600">{error}</p>}
+        <div className="flex justify-end gap-3 pt-2">
+          <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
+          <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.students.add}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+
   if (detailId) {
     return (
-      <StudentDetail
-        studentId={detailId}
-        onBack={() => { navigate('/students'); void refresh(); }}
-        onEdit={(s) => openEdit(s)}
-      />
+      <>
+        <StudentDetail
+          studentId={detailId}
+          onBack={() => { navigate('/students'); void refresh(); }}
+          onEdit={(s) => openEdit(s)}
+        />
+        {editModal}
+      </>
     );
   }
 
@@ -354,89 +451,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
         )}
       </div>
 
-      {/* Add/Edit Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.students.editTitle : t.students.add} size="lg">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label={`${t.common.firstName} *`} required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
-            <Input label={`${t.common.lastName} *`} required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
-            <Input label={t.common.email} type="email" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <Input label={t.common.phone} type="tel" inputMode="tel" placeholder="+998 90 123 45 67" hint={t.students.phoneHint} value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <Input label={t.students.dateOfBirth} type="date" value={form.dateOfBirth ?? ''} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
-            <Select label={t.students.gender} value={form.gender ?? ''} onChange={(e) => setForm({ ...form, gender: (e.target.value || null) as Gender })}>
-              <option value="">{t.common.notSpecified}</option>
-              <option value="male">{t.gender.male}</option>
-              <option value="female">{t.gender.female}</option>
-              <option value="other">{t.gender.other}</option>
-            </Select>
-            <Input label={t.students.guardianName} value={form.guardianName ?? ''} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} />
-            <Input label={t.students.guardianPhone} type="tel" inputMode="tel" placeholder="+998 90 123 45 67" value={form.guardianPhone ?? ''} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} />
-            <Select label={t.common.status} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as StudentStatus })}>
-              <option value="active">{t.status.active}</option>
-              <option value="inactive">{t.status.inactive}</option>
-              <option value="graduated">{t.status.graduated}</option>
-            </Select>
-            <Select label={t.common.office} value={form.officeId ?? ''} onChange={(e) => setForm({ ...form, officeId: e.target.value || null })}>
-              <option value="">{t.common.noOffice}</option>
-              {offices.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </Select>
-          </div>
-          {!editing && courses.length > 0 && (
-            <Select label={t.students.assignGroup} value={selectedCourseId} onChange={(e) => handleCourseSelect(e.target.value)}>
-              <option value="">{t.students.noGroupYet}</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}{c.subject ? ` (${c.subject})` : ''}</option>
-              ))}
-            </Select>
-          )}
-          {!editing && selectedCourseId && !isSchool && (
-            <div>
-              <Input
-                label={`${t.groupDetail.startDate} *`}
-                type="date"
-                required
-                min={courses.find((c) => c.id === selectedCourseId)?.startDate ?? undefined}
-                value={enrollStart}
-                onChange={(e) => setEnrollStart(e.target.value)}
-              />
-              <p className="mt-1 text-xs text-slate-500">{t.groupDetail.startDateHint}</p>
-            </div>
-          )}
-          {!editing && selectedCourseId && <GroupFullNote course={courses.find((c) => c.id === selectedCourseId)} />}
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t.common.subjects}</label>
-            <p className="mb-2 text-xs text-slate-500">{t.students.subjectsHint}</p>
-            <div className="flex flex-wrap gap-2">
-              {(settings?.subjects ?? []).map((s) => {
-                const selected = (form.subjects ?? []).includes(s);
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => toggleSubject(s)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition ${selected ? 'border-sky-300 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
-                  >
-                    {s}
-                    {selected && <X size={12} />}
-                  </button>
-                );
-              })}
-              {(settings?.subjects ?? []).length === 0 && (
-                <p className="text-sm text-slate-400">{t.common.noSubjectsConfigured}</p>
-              )}
-            </div>
-          </div>
-          <Input label={t.common.address} value={form.address ?? ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-          <Textarea label={t.common.notes} rows={3} value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-          {error && <p className="text-sm text-rose-600">{error}</p>}
-          <div className="flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>{t.common.cancel}</Button>
-            <Button type="submit" disabled={saving}>{saving ? t.common.saving : editing ? t.common.saveChanges : t.students.add}</Button>
-          </div>
-        </form>
-      </Modal>
+      {editModal}
     </div>
   );
 }
