@@ -7,7 +7,8 @@ import { ClockService } from '../../common/services/clock.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { AttendanceNotice, Course, CourseLesson, CourseSession, Payment, Room } from '../../database/entities';
+import { AttendanceNotice, Course, CourseLesson, CourseSession, Enrollment, Payment, Room } from '../../database/entities';
+import { toNumber } from '../../database/transformers';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
@@ -24,6 +25,7 @@ export class CoursesService extends CrudService<Course> {
   private readonly payments: TenantRepository<Payment>;
   private readonly lessons: TenantRepository<CourseLesson>;
   private readonly notices: TenantRepository<AttendanceNotice>;
+  private readonly enrollments: TenantRepository<Enrollment>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -42,6 +44,7 @@ export class CoursesService extends CrudService<Course> {
     this.payments = repos.forEntity(Payment);
     this.lessons = repos.forEntity(CourseLesson);
     this.notices = repos.forEntity(AttendanceNotice);
+    this.enrollments = repos.forEntity(Enrollment);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -65,6 +68,25 @@ export class CoursesService extends CrudService<Course> {
     const own = await this.access.ownGroupIds();
     if (own && !own.includes(id)) throw new NotFoundException(msg('notFound.group'));
     return this.keepCurrentSessions(await super.findOne(id));
+  }
+
+  /**
+   * How many students each group holds: its active enrolments, which is what
+   * the group's own page counts. One query for a whole page of groups. The
+   * Groups page used to count them in the browser from the centre's first 100
+   * enrolments, so a bigger centre saw numbers that were too low.
+   */
+  async enrolledCounts(courseIds: string[]): Promise<Map<string, number>> {
+    if (courseIds.length === 0) return new Map();
+    const rows = await this.enrollments
+      .createQueryBuilder('enrollment')
+      .select('enrollment.courseId', 'courseId')
+      .addSelect('COUNT(*)', 'count')
+      .andWhere('enrollment.courseId IN (:...courseIds)', { courseIds })
+      .andWhere("enrollment.status = 'active'")
+      .groupBy('enrollment.courseId')
+      .getRawMany<{ courseId: string; count: string }>();
+    return new Map(rows.map((row) => [row.courseId, toNumber(row.count)]));
   }
 
   /** Every group follows its dates: nobody switches one on or off by hand. */

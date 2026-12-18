@@ -219,8 +219,8 @@ lessons" are counted on the group's lesson days (`courses.billing_weekdays`), bo
 the group form used **only for money** — deliberately not the group's schedules (the
 owner's decision, knowing the two can disagree). The form asks for them **whatever the
 type**, so a later switch has something to count; a group made before that has none and
-bills the whole month even under Kunlik, marked *Dars kunlari tanlanmagan* on its card
-and page. A group bills by lessons only when both hold (`BillingTypeService`, which the
+bills the whole month even under Kunlik, marked *Dars kunlari tanlanmagan* in its row on
+Groups and on its page. A group bills by lessons only when both hold (`BillingTypeService`, which the
 loader, the register and payments all ask). A percent discount is taken of that share;
 a fixed sum comes off in full. A student who left a group billed by lessons is still
 billed up to the day they left, so the loader includes that enrolment; a monthly
@@ -486,6 +486,16 @@ in first. In a browser it prints as before.
   language and theme move to the foot of the phone menu, and the language list there
   opens upwards (`placement="above"`).
 
+**Groups is one table, at centres and schools alike** (Boss's decisions of 2026-12-18, #24;
+`pages/Courses.tsx`): no cards and no switch, `phone-cards` below 640 px. It loads **every**
+group (`useAllCourses`, page after page in the API's name order) because its search and
+branch filter run in the browser; `useCourses({ pageSize: 100 })` saw only the first 100. A
+group's student count is `CourseDto.enrolledCount`, its active enrolments counted on the
+server (`CoursesService.enrolledCounts`, one query per page), as its own page counts them;
+never count in the browser from a page of enrolments, which at a bigger centre missed the
+older ones. A school shows the lesson-times column only while one of its groups still has
+something for it (an old `schedule` note), since its lessons are the timetable's.
+
 **App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
 download the whole app. A tab left open across a deploy asks for chunk files the new
 image lacks; that failure reloads the page once (guarded by a sessionStorage stamp)
@@ -619,8 +629,8 @@ organization's today on every read, at a school and a centre alike (a centre's e
 last schedule's — see **Group schedules and attendance**): the dashboard counts by dates,
 and Payments offers any group that has not ended, so a group can be paid for before it
 starts. The API drops `endDate` and `isActive` from every group form; `is_active` is no
-longer read anywhere and is kept true. A school's card shows a badge only when the group
-is not running; a centre's always does, *Faol* included (the owner's decision).
+longer read anywhere and is kept true. A school's group shows a badge on Groups only when
+it is not running; a centre's always does, *Faol* included (the owner's decision).
 
 **A week of lessons on a group's page and a student's** (`SchoolWeekService`). A group is
 what parents pay through and a timetable belongs to a class, so `classes.course_id` says

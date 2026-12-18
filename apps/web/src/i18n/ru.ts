@@ -564,10 +564,6 @@ export const ru: Dictionary = {
     searchPlaceholder: 'Поиск групп или преподавателей…',
     emptyTitle: 'Групп пока нет',
     emptyBody: 'Создайте первую группу, чтобы записывать учеников и начислять оплату.',
-    enrolledCount: (count: number, capacity: number | null) =>
-      capacity
-        ? `${count}/${capacity} ${p(capacity, 'ученик', 'ученика', 'учеников')}`
-        : `${count} ${p(count, 'ученик', 'ученика', 'учеников')}`,
     confirmDelete: 'Удалить группу? Связанные с ней зачисления и платежи тоже будут удалены.',
     saveFailed: 'Не удалось сохранить группу.',
     name: 'Название группы',

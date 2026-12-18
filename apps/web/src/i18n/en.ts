@@ -584,8 +584,6 @@ export const en = {
     searchPlaceholder: 'Search groups or teachers…',
     emptyTitle: 'No groups yet',
     emptyBody: 'Create your first group to start enrolling students and generating payment records.',
-    enrolledCount: (count: number, capacity: number | null) =>
-      `${count}${capacity ? `/${capacity}` : ''} enrolled`,
     confirmDelete:
       'Delete this group? Enrollments and payment records linked to it will also be removed.',
     saveFailed: 'Could not save the group.',

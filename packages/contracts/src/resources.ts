@@ -375,6 +375,10 @@ export interface CourseDto {
   reportLanguage: Language;
   officeId: string | null;
   officeName: string | null;
+  /**
+   * The students in the group now: its active enrolments, as its own page counts
+   * them. Always 0 before 2026-12-18; 0 on a group just made or deleted.
+   */
   enrolledCount: number;
   createdAt: Timestamp;
 }

@@ -36,7 +36,7 @@ import {
   type ListParams,
 } from '@/api/resources';
 import { FINANCE_KEYS, qk } from './keys';
-import type { Paginated } from '@edu/contracts';
+import { MAX_PAGE_SIZE, type Paginated } from '@edu/contracts';
 import { ApiError } from '@/api/http';
 
 /**
@@ -117,6 +117,32 @@ export const useTeacherDetail = (id: string | null) =>
 
 export const useCourses = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.courses.list(params), queryFn: () => coursesApi.list(params), ...listOptions });
+
+/**
+ * Every group, page after page (the API gives at most `MAX_PAGE_SIZE` at a
+ * time), in the API's order: by name. For the Groups page, which searches and
+ * filters by branch in the browser as Students and Teachers do, and used to
+ * show only the first 100. A group added between two pages could come twice,
+ * so each is kept once.
+ */
+export const useAllCourses = () =>
+  useQuery({
+    queryKey: qk.courses.list({ all: true }),
+    queryFn: async () => {
+      const first = await coursesApi.list({ page: 1, pageSize: MAX_PAGE_SIZE });
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, i) =>
+          coursesApi.list({ page: i + 2, pageSize: MAX_PAGE_SIZE }),
+        ),
+      );
+      const byId = new Map<string, (typeof first.items)[number]>();
+      for (const page of [first, ...rest]) {
+        for (const course of page.items) if (!byId.has(course.id)) byId.set(course.id, course);
+      }
+      return [...byId.values()];
+    },
+    ...listOptions,
+  });
 
 /** The group detail panel's data, as one cache entry. See `useStudentDetail`. */
 export const useCourseDetail = (id: string | null) =>

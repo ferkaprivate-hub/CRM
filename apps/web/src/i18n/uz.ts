@@ -568,8 +568,6 @@ export const uz: Dictionary = {
     searchPlaceholder: 'Guruh yoki o‘qituvchini qidirish…',
     emptyTitle: 'Hozircha guruhlar yo‘q',
     emptyBody: 'O‘quvchilarni yozish va to‘lovlarni hisoblash uchun birinchi guruhni yarating.',
-    enrolledCount: (count: number, capacity: number | null) =>
-      `${count}${capacity ? `/${capacity}` : ''} ta o‘quvchi`,
     confirmDelete:
       'Bu guruh o‘chirilsinmi? Unga bog‘liq yozilishlar va to‘lov yozuvlari ham o‘chiriladi.',
     saveFailed: 'Guruhni saqlab bo‘lmadi.',
