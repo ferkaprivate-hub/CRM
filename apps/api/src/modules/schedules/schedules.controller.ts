@@ -211,7 +211,7 @@ export class SchedulesController {
     @CurrentUser() who: AuthenticatedPrincipal,
   ) {
     const course = await this.access.requireReadable(courseId, who);
-    return this.lessons.saveAttendance(course, sessionId, date, dto.entries, mayCharge(who), dto.grading ?? undefined);
+    return this.lessons.saveAttendance(course, sessionId, date, dto, mayCharge(who));
   }
 
   /** To'lanadi / to'lanmaydi on one missed lesson in a Kunlik group, without retaking the register. */

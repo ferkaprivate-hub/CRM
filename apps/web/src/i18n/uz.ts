@@ -1,3 +1,4 @@
+import { LESSON_TYPE_NAMES } from '@edu/core';
 import type { Dictionary } from './en';
 
 /**
@@ -532,6 +533,11 @@ export const uz: Dictionary = {
         create: '«{name}» ish haqi tarifi qo‘shildi: {month} oyidan {amount}',
         update: '«{name}» ish haqi tarifi tahrirlandi: {month} oyidan {amount}',
         delete: '«{name}» ish haqi tarifi o‘chirildi',
+      },
+      centre_lesson_type: {
+        create: '«{name}» dars turi qo‘shildi',
+        update: 'Dars turi nomi «{name}»ga o‘zgartirildi',
+        delete: '«{name}» dars turi o‘chirildi',
       },
       grading_category: {
         create: '«{name}» baholash toifasi qo‘shildi: {points} ballgacha',
@@ -1801,6 +1807,28 @@ export const uz: Dictionary = {
       noGroupsTitle: 'Hali guruh yo‘q',
       noGroupsBody: 'Sizga biriktirilgan guruhlar shu yerda ko‘rinadi.',
     },
+  },
+
+  // The type of a lesson at a course centre. A school's are `school.lessonTypes`.
+  lessonTypes: {
+    title: 'Dars turlari',
+    one: 'Dars turi',
+    builtin: { lesson: LESSON_TYPE_NAMES.lesson.uz, exam: LESSON_TYPE_NAMES.exam.uz },
+    intro: 'O‘qituvchi davomat olayotganda dars turini shu ro‘yxatdan tanlaydi.',
+    add: 'Tur qo‘shish',
+    edit: 'Turni tahrirlash',
+    name: 'Nomi',
+    namePlaceholder: 'Masalan, Ochiq dars',
+    nameNeeded: 'Nomini kiriting.',
+    renameHint: 'Yangi nom avvalgi darslarda ham ko‘rinadi.',
+    isDefault: 'Asosiy',
+    defaultNote: 'Boshqasi tanlanmasa, dars shu turda bo‘ladi. Shuning uchun uni o‘chirib bo‘lmaydi.',
+    confirmDelete: (name: string) => `«${name}» turi o‘chirilsinmi?`,
+    deleteDetail: 'Avval shu tur bilan saqlangan darslarda u saqlanib qoladi.',
+    failed: 'Dars turini saqlab bo‘lmadi.',
+    editOne: (name: string) => `${name}: tahrirlash`,
+    deleteOne: (name: string) => `${name}: o‘chirish`,
+    deleted: (name: string) => `${name} (o‘chirilgan)`,
   },
 
   grading: {

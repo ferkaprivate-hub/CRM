@@ -5,7 +5,6 @@ import type {
   AttendanceStatus,
   DateOnly,
   LessonDetailDto,
-  LessonGradingInput,
   LessonStudentDto,
   MoveCheckDto,
   SaveLessonAttendanceResultDto,
@@ -31,11 +30,12 @@ import {
 import { BillingTypeService } from '../finance/billing-type.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import { LessonGradesService, type RegisterEntry } from '../grading/lesson-grades.service';
+import { LessonTypesService } from '../lesson-types/lesson-types.service';
 import { PaymentStopsReader } from '../payment-stops/payment-stops.reader';
 import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import { isoWeekday } from '../school/school.dates';
 import { attendanceClosed, attendanceClosesAt } from './attendance-close';
-import type { AttendanceEntryDto, MoveLessonDto } from './dto/schedule.dto';
+import type { AttendanceEntryDto, MoveLessonDto, SaveLessonAttendanceDto } from './dto/schedule.dto';
 import { LessonCalendarService, type Occurrence } from './lesson-calendar.service';
 import { effectiveRange, hhmm, scheduleStatus } from './lesson-dates';
 import { ScheduleClashService } from './schedule-clash.service';
@@ -65,8 +65,9 @@ const personName = (p: { firstName: string; lastName: string } | null | undefine
  * worked out again. The default is stored under Oylik too, so a later switch
  * to Kunlik finds every missed lesson already marked.
  *
- * A register may carry grades by the centre's categories. They are saved with
- * it, under its rules, and change nothing about money (`LessonGradesService`).
+ * A register may carry grades by the centre's categories (`LessonGradesService`)
+ * and the lesson's type (`LessonTypesService`). They are saved with it, under
+ * its rules, and change nothing about money.
  */
 @Injectable()
 export class CourseLessonsService {
@@ -91,6 +92,7 @@ export class CourseLessonsService {
     private readonly stops: PaymentStopsService,
     private readonly stopped: PaymentStopsReader,
     private readonly grades: LessonGradesService,
+    private readonly types: LessonTypesService,
   ) {
     this.sessions = repos.forEntity(CourseSession);
     this.lessons = repos.forEntity(CourseLesson);
@@ -129,7 +131,7 @@ export class CourseLessonsService {
 
     const row = await this.lessons.findOne({
       where: { sessionId, originalDate },
-      relations: { room: true, teacher: true },
+      relations: { room: true, teacher: true, lessonType: true },
     });
     if (!row) {
       const range = effectiveRange(session.schedule, course);
@@ -242,6 +244,7 @@ export class CourseLessonsService {
       attendanceClosesAt: attendanceClosesAt(occurrence.startTime),
       attendanceClosed: this.closedForMe(occurrence),
       grading: row ? await this.grades.ofLesson(row.id, students) : [],
+      lessonType: await this.types.ofLesson(row?.lessonType),
     };
   }
 
@@ -251,9 +254,8 @@ export class CourseLessonsService {
     course: Course,
     sessionId: string,
     originalDate: DateOnly,
-    entries: AttendanceEntryDto[],
+    { entries, grading, lessonTypeId }: SaveLessonAttendanceDto,
     canCharge = false,
-    grading?: LessonGradingInput[],
   ): Promise<SaveLessonAttendanceResultDto> {
     // The 21:00 close takes the same lock, so a register saved at 20:59 is
     // either in it or refused, never lost between the two.
@@ -314,13 +316,14 @@ export class CourseLessonsService {
         recordedById: actor.id,
       });
     }
-    await this.grades.save(row.id, grading, register, roster.stopped);
+    await this.grades.save(row.id, grading ?? undefined, register, roster.stopped);
     if (daily) await this.rebill(course.id, billed, occurrence.date);
 
     await this.lessons.update(row.id, {
       attendanceCompletedAt: new Date(),
       attendanceCompletedByType: actor.type,
       attendanceCompletedById: actor.id,
+      ...(lessonTypeId ? { lessonTypeId: await this.types.toStore(lessonTypeId, row.lessonTypeId ?? null) } : {}),
     } as Partial<CourseLesson>);
 
     // A lesson its day's 21:00 close found without attendance stays skipped

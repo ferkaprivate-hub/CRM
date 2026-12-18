@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Clock, Lock, Pencil } from 'lucide-react';
-import type { AttendanceStatus, CalendarLessonDto, GradingCategoryDto, LessonDetailDto } from '@edu/contracts';
+import type { AttendanceStatus, CalendarLessonDto, CentreLessonTypeDto, GradingCategoryDto, LessonDetailDto } from '@edu/contracts';
 import { schedulesApi } from '@/api/schedules';
 import { ApiError } from '@/api/http';
 import { Button, Modal, Spinner } from '@/components/ui';
@@ -9,6 +9,7 @@ import { StoppedPill } from '@/components/payment-stops/PaymentStopTag';
 import { ChargeToggle } from './ChargeToggle';
 import { GradedSummary, GradingRegister } from './GradingRegister';
 import { GradingCategoryMenu } from './GradingCategoryMenu';
+import { LessonTypeChoice } from './LessonTypeChoice';
 import { MarkButtons, MarkDetails, type Draft } from './marks';
 import { useI18n } from '@/i18n';
 import { formatDateTime, formatDayMonth } from '@/lib/format';
@@ -24,12 +25,14 @@ import {
   type GradeColumn,
   type GradeDraft,
 } from '@/lib/grading';
+import { centreLessonTypeLabel, lessonTypeChoice } from '@/lib/lessonTypes';
 import { useCan } from '@/lib/permissions';
 import { dotClass, weekdayOf } from '@/lib/schedule';
 import { attendanceLabel, attendanceTone, defaultCharge, missed, weekdayLabel } from '@/lib/school';
 import { useGradingCategories } from '@/queries/grading';
 import { useRefresh } from '@/queries/hooks';
 import { ATTENDANCE_KEYS, qk } from '@/queries/keys';
+import { useCentreLessonTypes } from '@/queries/lessonTypes';
 import { useLessonDetail } from '@/queries/schedules';
 
 /** Enough to name a lesson before it has loaded, and to tell two on one date apart. */
@@ -120,6 +123,11 @@ function Summary({
 
   return (
     <div>
+      {detail.lessonType && (
+        <p className="mb-3 text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">
+          <span className="text-slate-500">{t.lessonTypes.one}:</span> {centreLessonTypeLabel(t, detail.lessonType)}
+        </p>
+      )}
       <p className="text-sm font-semibold text-slate-900">{t.schedules.window.cameOf(here + late, marked.length)}</p>
       {detail.recordedAt && (
         <p className="mt-0.5 text-xs text-slate-500">
@@ -178,7 +186,8 @@ interface Props {
  *
  * A lesson may also be graded, by categories the centre keeps in Settings. With
  * none on it this is the plain register; with one or more it is a table in a
- * wider window, and the grades are saved together with the marks.
+ * wider window. It also has a type, Dars until another is chosen. The grades and
+ * the type are saved together with the marks.
  */
 export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) {
   const { t } = useI18n();
@@ -191,12 +200,15 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
   const [grades, setGrades] = useState<GradeDraft>({ columns: [], typed: {} });
+  // Null until somebody picks one, and only then is it sent.
+  const [pickedType, setPickedType] = useState<CentreLessonTypeDto | null>(null);
   const [saving, setSaving] = useState(false);
   const [charging, setCharging] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canMark = can('groups.attendance', 'myLessons.attendance');
   const { user } = useAuth();
   const { data: categories } = useGradingCategories(canMark);
+  const { data: types, isLoading: typesLoading } = useCentreLessonTypes(canMark);
 
   // Switching a missed lesson's money side on a register already taken: saved at
   // once, shown from the save's own answer, while bills and debtors catch up.
@@ -220,6 +232,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
     if (!detail) return;
     setDraft(draftOf(detail));
     setGrades(gradesOf(detail));
+    setPickedType(null);
   };
   const identity = detail ? `${detail.lesson.sessionId}|${detail.lesson.originalDate}|${detail.recordedAt ?? ''}` : '';
   useEffect(() => {
@@ -268,16 +281,19 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
         // Said only by a window that has something to say about grades, so one
         // opened before a colleague graded the lesson does not clear that.
         ...(columns.length > 0 || detail.grading?.length ? { grading: gradingInput(grades, columns, gradable) } : {}),
+        // The same for the type: a choice nobody touched says nothing about it.
+        ...(pickedType ? { lessonTypeId: pickedType.id } : {}),
       });
       await refresh();
       setEditing(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.schedules.saveFailed);
-      // Refused because the group or a grading category changed under it (a
-      // student stopped in the meantime, say): read the lesson and the
-      // categories again. The marks and grades already entered stay.
+      // Refused because the group, a grading category or a lesson type changed
+      // under it (a student stopped in the meantime, say): read the lesson and
+      // both lists again. What was already entered stays.
       if (err instanceof ApiError) {
         void queryClient.invalidateQueries({ queryKey: qk.gradingCategories });
+        void queryClient.invalidateQueries({ queryKey: qk.centreLessonTypes });
         void queryClient.invalidateQueries({ queryKey: qk.courses.lesson(courseId, ref.sessionId, ref.originalDate) });
       }
     } finally {
@@ -308,6 +324,9 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   // Whoever may take attendance gets the + button once the centre has a
   // category; before that, only someone who could add the first one.
   const offersGrading = categories !== undefined && (categories.length > 0 || can('settings.update'));
+  // The lesson's type. With nothing but the lesson's own to choose, there is no choice to show.
+  const type = detail?.lessonType && lessonTypeChoice(detail.lessonType, pickedType, types);
+  const offersType = type && (typesLoading || type.options.length > 1 || type.value.deleted);
   const closesToday =
     !closed && !future && lesson?.date === detail?.today && user?.role === 'teacher' && detail?.attendanceClosesAt;
 
@@ -386,6 +405,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
 
           {showRegister && (
             <>
+              {offersType && <LessonTypeChoice value={type.value} options={type.options} onPick={setPickedType} />}
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-slate-600">
                   <b className="text-emerald-600">{counts.present}</b> {t.school.attendance.statuses.present.toLowerCase()}
@@ -454,13 +474,17 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
           )}
 
           <StoppedRows students={stopped} />
-
-          {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
         </>
       )}
 
       {detail && (
         <div className="sticky bottom-0 z-10 -mx-6 -mb-5 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-white px-6 py-3">
+          {/* Beside the button that was pressed: under a long register nobody saw it. */}
+          {error && (
+            <p role="alert" className="w-full text-sm text-rose-600">
+              {error}
+            </p>
+          )}
           <div className={graded ? 'max-sm:empty:hidden' : ''}>
             {movable && lesson && onMove && (
               <Button variant="ghost" size="sm" onClick={() => onMove(lesson)}>

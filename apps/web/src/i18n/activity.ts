@@ -32,6 +32,9 @@ export function describeActivity(
   if (withoutSum && template.includes('{amount}') && !Number.isFinite(amount)) template = withoutSum;
   const month = typeof meta.month === 'string' ? meta.month : null;
   const discount = typeof meta.discountName === 'string' ? meta.discountName : null;
+  // Dars and Imtihon are stored by code until a centre renames them.
+  const builtinType = (t.lessonTypes.builtin as Record<string, string | undefined>)[String(meta.lessonTypeCode)];
+  const name = builtinType ?? log.entityName ?? '';
 
   // Anything else the entry stored (class names, dates, a document number) is
   // available to the template as-is.
@@ -59,7 +62,7 @@ export function describeActivity(
 
   return interpolate(template, {
     ...extras,
-    name: log.entityName ?? '',
+    name,
     amount: Number.isFinite(amount) ? formatCurrency(amount) : '',
     month: month ? formatMonth(month.slice(0, 7)) : '',
     discount: discount ?? '',

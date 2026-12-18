@@ -42,6 +42,8 @@ export const qk = {
   },
   /** Settings → Grading categories, and the attendance window's + menu (course centres). */
   gradingCategories: ['gradingCategories'] as const,
+  /** Settings → Lesson types, and the choice in the attendance window (course centres). A school's are in `school`. */
+  centreLessonTypes: ['centreLessonTypes'] as const,
   courses: {
     all: ['courses'] as const,
     list: (filters: Record<string, unknown>) => ['courses', 'list', filters] as const,

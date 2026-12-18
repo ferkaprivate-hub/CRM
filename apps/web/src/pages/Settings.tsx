@@ -6,7 +6,7 @@ import { FINANCE_KEYS, qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
 import { PageHeader, Button, Modal, Input, Badge, Spinner, EmptyState } from '@/components/ui';
-import { Building2, DoorOpen, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock, SlidersHorizontal, HandCoins, ClipboardCheck } from 'lucide-react';
+import { Building2, DoorOpen, Plus, Pencil, Trash2, CreditCard, BarChart3, X, Percent, Tag, BookMarked, CalendarRange, Clock, SlidersHorizontal, HandCoins, ClipboardCheck, Shapes } from 'lucide-react';
 import type { Office, OfficeInsert, Discount, DiscountInsert } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
@@ -19,6 +19,7 @@ import { BillingTypeSettings } from '@/components/BillingTypeSettings';
 import { PaymentStopSettings } from '@/components/payment-stops/PaymentStopSettings';
 import { SalaryTariffSettings } from '@/components/SalaryTariffSettings';
 import { GradingCategorySettings } from '@/components/GradingCategorySettings';
+import { LessonTypeSettings } from '@/components/LessonTypeSettings';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
 
@@ -244,9 +245,13 @@ export function Settings() {
     { key: 'rooms' as const, label: t.settings.tabs.rooms, icon: <DoorOpen size={16} /> },
     { key: 'payment' as const, label: t.settings.tabs.payment, icon: <CreditCard size={16} /> },
     { key: 'levels' as const, label: t.settings.tabs.levels, icon: <BarChart3 size={16} /> },
-    // What a centre's teachers grade while taking attendance. A school has marks 1–5 in its journal.
+    // What a centre's teachers grade and choose while taking attendance. A school has marks 1–5 in
+    // its journal, and lesson types of its own further down.
     ...(!isSchool
-      ? [{ key: 'gradingCategories' as const, label: t.settings.tabs.gradingCategories, icon: <ClipboardCheck size={16} /> }]
+      ? [
+          { key: 'gradingCategories' as const, label: t.settings.tabs.gradingCategories, icon: <ClipboardCheck size={16} /> },
+          { key: 'lessonTypes' as const, label: t.lessonTypes.title, icon: <Shapes size={16} /> },
+        ]
       : []),
     { key: 'subjects' as const, label: t.settings.tabs.subjects, icon: <BookMarked size={16} /> },
     { key: 'discounts' as const, label: t.settings.tabs.discounts, icon: <Tag size={16} /> },
@@ -452,7 +457,7 @@ export function Settings() {
         {tab === 'rooms' && <RoomsSettings />}
         {tab === 'years' && <SchoolYearsSettings />}
         {tab === 'lessonTimes' && <SchoolTimetableSettings />}
-        {tab === 'lessonTypes' && <SchoolLessonTypes />}
+        {tab === 'lessonTypes' && (isSchool ? <SchoolLessonTypes /> : <LessonTypeSettings />)}
       </fieldset>
       {/* Their own permissions, so they sit outside the "change settings" fieldset. */}
       {tab === 'features' && (

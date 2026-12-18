@@ -85,7 +85,8 @@ export function GradingCategorySettings() {
   const iconButton = 'rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 max-sm:p-3';
 
   return (
-    <div className="space-y-4">
+    // The support chat button would cover the last row's otherwise.
+    <div className="space-y-4 lg:pb-20">
       <p className="text-sm text-slate-500">{g.intro}</p>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

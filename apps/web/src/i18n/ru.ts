@@ -1,3 +1,4 @@
+import { LESSON_TYPE_NAMES } from '@edu/core';
 import type { Dictionary } from './en';
 import { ruPlural as p } from './text';
 
@@ -528,6 +529,11 @@ export const ru: Dictionary = {
         create: 'Добавлен тариф зарплаты «{name}»: {amount} с {month}',
         update: 'Изменён тариф зарплаты «{name}»: {amount} с {month}',
         delete: 'Удалён тариф зарплаты «{name}»',
+      },
+      centre_lesson_type: {
+        create: 'Добавлен тип занятия «{name}»',
+        update: 'Тип занятия переименован в «{name}»',
+        delete: 'Удалён тип занятия «{name}»',
       },
       grading_category: {
         create: 'Добавлена категория оценивания «{name}»: до {points} баллов',
@@ -1799,6 +1805,28 @@ export const ru: Dictionary = {
       noGroupsTitle: 'Групп пока нет',
       noGroupsBody: 'Назначенные вам группы появятся здесь.',
     },
+  },
+
+  // The type of a lesson at a course centre. A school's are `school.lessonTypes`.
+  lessonTypes: {
+    title: 'Типы занятий',
+    one: 'Тип занятия',
+    builtin: { lesson: LESSON_TYPE_NAMES.lesson.ru, exam: LESSON_TYPE_NAMES.exam.ru },
+    intro: 'Отмечая посещаемость, преподаватель выбирает тип занятия из этого списка.',
+    add: 'Добавить тип',
+    edit: 'Изменить тип',
+    name: 'Название',
+    namePlaceholder: 'Например, Открытое занятие',
+    nameNeeded: 'Введите название.',
+    renameHint: 'Новое название появится и на прошлых занятиях.',
+    isDefault: 'Основной',
+    defaultNote: 'Он у каждого занятия, пока не выбран другой, поэтому его нельзя удалить.',
+    confirmDelete: (name: string) => `Удалить тип «${name}»?`,
+    deleteDetail: 'На занятиях, уже сохранённых с ним, он останется.',
+    failed: 'Не удалось сохранить тип занятия.',
+    editOne: (name: string) => `${name}: изменить`,
+    deleteOne: (name: string) => `${name}: удалить`,
+    deleted: (name: string) => `${name} (удалён)`,
   },
 
   grading: {

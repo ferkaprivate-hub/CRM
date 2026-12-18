@@ -1,16 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import type { GradingCategoryDto } from '@edu/contracts';
 import { Button } from '@/components/ui';
 import { useI18n } from '@/i18n';
-import { useCloseOnBack } from '@/lib/backStack';
 import { useCan } from '@/lib/permissions';
-
-const GAP = 6;
-const EDGE = 8;
-const WIDTH = 290;
+import { FloatingMenu } from './FloatingMenu';
 
 /**
  * "+ Grading category": the categories not yet on this lesson. Only whoever
@@ -60,10 +55,7 @@ export function GradingCategoryMenu({
   );
 }
 
-/**
- * Drawn over the page rather than inside the window, which scrolls and would
- * cut it off; it keeps inside the screen and follows its button.
- */
+/** The categories left to pick, under the button. */
 function Menu({
   anchor,
   none,
@@ -80,74 +72,9 @@ function Menu({
   const { t } = useI18n();
   const w = t.grading.window;
   const can = useCan();
-  const box = useRef<HTMLDivElement>(null);
-  const latestClose = useRef(onClose);
-  latestClose.current = onClose;
-  useCloseOnBack(true, onClose);
 
-  useLayoutEffect(() => {
-    const place = () => {
-      const el = box.current;
-      if (!el) return;
-      const at = anchor.getBoundingClientRect();
-      const width = Math.min(WIDTH, window.innerWidth - 2 * EDGE);
-      const below = window.innerHeight - at.bottom - GAP - EDGE;
-      const above = at.top - GAP - EDGE;
-      const up = below < 240 && above > below;
-      el.style.width = `${width}px`;
-      el.style.left = `${Math.min(Math.max(at.right - width, EDGE), window.innerWidth - width - EDGE)}px`;
-      el.style.maxHeight = `${Math.max(up ? above : below, 120)}px`;
-      el.style.top = up ? 'auto' : `${at.bottom + GAP}px`;
-      el.style.bottom = up ? `${window.innerHeight - at.top + GAP}px` : 'auto';
-    };
-    place();
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-    };
-  }, [anchor]);
-
-  useEffect(() => {
-    const items = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
-    (items()[0] ?? box.current)?.focus({ preventScroll: true });
-
-    const onPointer = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!box.current?.contains(target) && !anchor.contains(target)) latestClose.current();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Tab') {
-        e.preventDefault();
-        latestClose.current();
-        anchor.focus({ preventScroll: true });
-        return;
-      }
-      const list = items();
-      const at = list.indexOf(document.activeElement as HTMLElement);
-      const steps: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 };
-      const next = steps[e.key];
-      if (next === undefined || list.length === 0) return;
-      e.preventDefault();
-      list[(next + list.length) % list.length]?.focus();
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [anchor]);
-
-  return createPortal(
-    <div
-      ref={box}
-      role="menu"
-      aria-label={w.pick}
-      tabIndex={-1}
-      className="fixed z-[55] flex flex-col overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl focus:outline-none"
-    >
+  return (
+    <FloatingMenu anchor={anchor} role="menu" label={w.pick} width={290} align="end" onClose={onClose}>
       <p aria-hidden className="shrink-0 px-2 pb-1 pt-1.5 text-xs font-medium text-slate-500">
         {w.pick}
       </p>
@@ -177,7 +104,6 @@ function Menu({
           {w.madeIn.after}
         </p>
       )}
-    </div>,
-    document.body,
+    </FloatingMenu>
   );
 }

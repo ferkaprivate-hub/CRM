@@ -1370,6 +1370,31 @@ export const MESSAGES = {
     uz: 'Eng ko‘p ball 1 dan 1000 gacha butun son bo‘lishi kerak.',
     ru: 'Максимум баллов должен быть целым числом от 1 до 1000.',
   },
+  'notFound.centreLessonType': {
+    en: 'Lesson type not found.',
+    uz: 'Dars turi topilmadi.',
+    ru: 'Тип занятия не найден.',
+  },
+  'centreLessonType.name': {
+    en: 'Enter a lesson type name of up to 100 characters.',
+    uz: 'Dars turi nomini kiriting, ko‘pi bilan 100 ta belgi.',
+    ru: 'Введите название типа занятия, не длиннее 100 символов.',
+  },
+  'centreLessonType.nameTaken': {
+    en: 'A lesson type with that name already exists.',
+    uz: 'Shunday nomli dars turi allaqachon bor.',
+    ru: 'Тип занятия с таким названием уже есть.',
+  },
+  'centreLessonType.defaultStays': {
+    en: 'This type can’t be deleted: a lesson has it until another one is chosen. You can rename it.',
+    uz: 'Bu turni o‘chirib bo‘lmaydi: boshqasi tanlanmaguncha har bir dars shu turda bo‘ladi. Nomini o‘zgartirish mumkin.',
+    ru: 'Этот тип нельзя удалить: он у каждого занятия, пока не выбран другой. Его можно переименовать.',
+  },
+  'centreLessonType.deleted': {
+    en: 'This lesson type has been deleted in Settings. Choose another one and save again.',
+    uz: 'Bu dars turi Sozlamalardan o‘chirilgan. Boshqasini tanlab, qayta saqlang.',
+    ru: 'Этот тип занятия удалён в настройках. Выберите другой и сохраните ещё раз.',
+  },
   'grading.categoryDeleted': {
     en: '“{category}” has been deleted in Settings. Take it off this lesson and save again.',
     uz: '«{category}» toifasi Sozlamalardan o‘chirilgan. Uni bu darsdan olib tashlab, qayta saqlang.',

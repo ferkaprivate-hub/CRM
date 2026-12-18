@@ -7,6 +7,7 @@ export * from './events';
 export * from './school';
 export * from './rooms';
 export * from './grading';
+export * from './lesson-types';
 export * from './schedules';
 export * from './payment-stops';
 export * from './move-student';

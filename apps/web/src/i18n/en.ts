@@ -1,3 +1,5 @@
+import { LESSON_TYPE_NAMES } from '@edu/core';
+
 /**
  * English — the source dictionary.
  *
@@ -548,6 +550,11 @@ export const en = {
         create: 'Created salary tariff “{name}”: {amount} from {month}',
         update: 'Updated salary tariff “{name}”: {amount} from {month}',
         delete: 'Deleted salary tariff “{name}”',
+      },
+      centre_lesson_type: {
+        create: 'Added lesson type “{name}”',
+        update: 'Renamed a lesson type to “{name}”',
+        delete: 'Deleted lesson type “{name}”',
       },
       grading_category: {
         create: 'Added grading category “{name}”: up to {points} points',
@@ -1815,6 +1822,28 @@ export const en = {
       noGroupsTitle: 'No groups yet',
       noGroupsBody: 'Groups you teach will appear here once they are assigned to you.',
     },
+  },
+
+  // The type of a lesson at a course centre. A school's are `school.lessonTypes`.
+  lessonTypes: {
+    title: 'Lesson types',
+    one: 'Lesson type',
+    builtin: { lesson: LESSON_TYPE_NAMES.lesson.en, exam: LESSON_TYPE_NAMES.exam.en },
+    intro: 'While taking attendance, a teacher chooses the lesson’s type from this list.',
+    add: 'Add type',
+    edit: 'Edit type',
+    name: 'Name',
+    namePlaceholder: 'For example, Open lesson',
+    nameNeeded: 'Enter a name.',
+    renameHint: 'The new name shows on past lessons too.',
+    isDefault: 'Default',
+    defaultNote: 'A lesson has this type until another one is chosen, so it can’t be deleted.',
+    confirmDelete: (name: string) => `Delete the type “${name}”?`,
+    deleteDetail: 'Lessons already saved with it keep it.',
+    failed: 'The lesson type could not be saved.',
+    editOne: (name: string) => `${name}: edit`,
+    deleteOne: (name: string) => `${name}: delete`,
+    deleted: (name: string) => `${name} (deleted)`,
   },
 
   // Grading students while taking attendance (course centres). A school's marks are under `school`.

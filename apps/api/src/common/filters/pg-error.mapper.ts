@@ -73,6 +73,8 @@ const CONSTRAINT_MESSAGES: Record<string, MessageKey> = {
   ux_salary_adjustments_check: 'salaryAdjustment.lessonHasPenalty',
   // Grading on a lesson
   ux_grading_categories_name: 'gradingCategory.nameTaken',
+  // The type of a lesson
+  ux_course_lesson_types_name: 'centreLessonType.nameTaken',
 };
 
 /**

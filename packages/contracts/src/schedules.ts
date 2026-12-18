@@ -1,6 +1,7 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
 import type { AttendanceStatus, BillingType } from './enums';
 import type { LessonGradingDto, LessonGradingInput } from './grading';
+import type { CentreLessonTypeDto } from './lesson-types';
 import type { AttendanceChangeDto } from './school';
 import type { CourseSessionDto, CourseSessionInput } from './rooms';
 
@@ -262,6 +263,11 @@ export interface LessonDetailDto {
    * or were late have one. Added 2026-12-18; absent from older servers.
    */
   grading?: LessonGradingDto[];
+  /**
+   * What kind of lesson it is: the centre's default (Dars) until another type
+   * is saved with the attendance. Added 2026-12-18; absent from older servers.
+   */
+  lessonType?: CentreLessonTypeDto;
 }
 
 /** Someone who cannot be marked in a lesson: their name, and nothing about money. */
@@ -284,6 +290,12 @@ export interface LessonAttendanceInput {
    * client that knows nothing about grading clears nothing. Added 2026-12-18.
    */
   grading?: LessonGradingInput[];
+  /**
+   * The lesson's type, by its id. **Left out, the type stays as it is**, so a
+   * client that knows nothing about types never turns an exam back into an
+   * ordinary lesson. Added 2026-12-18.
+   */
+  lessonTypeId?: string;
 }
 
 /** Switch one missed lesson between to'lanadi and to'lanmaydi, without retaking the register. */

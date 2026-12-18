@@ -36,7 +36,7 @@ pnpm workspaces + Turborepo.
 | `apps/api` | NestJS + TypeORM. Owns all data access and business logic. |
 | `apps/web` | React 18 + Vite SPA. Talks only to `/api`. |
 | `packages/contracts` | `@edu/contracts` — wire types, enums, error codes. Zero runtime deps. |
-| `packages/core` | `@edu/core` — phone + month helpers and the grading rules, shared by both sides. |
+| `packages/core` | `@edu/core` — phone + month helpers, the grading rules and a centre's lesson type names, shared by both sides. |
 | `packages/finance` | `@edu/finance` — the pure billing engine. |
 | `packages/tsconfig`, `packages/eslint-config` | shared config |
 
@@ -616,7 +616,8 @@ because the audit row has to be written from the same transaction as the change.
 it and carry a `code` the interface translates, and a school's own additions have `code`
 null and show as typed. The type is chosen on the **curriculum** and inherited by the
 timetable, the session and every mark given in it, so reports can group by it. A built-in
-can be renamed or hidden but never deleted — marks already given still name it.
+can be renamed or hidden but never deleted — marks already given still name it. A course
+centre's types are another table with other rules: see **The type of a lesson**.
 
 Rooms stay free text and a double booking is **reported, not refused**
 (`GET /school/lessons/room-conflicts`, asked while typing): schools share and split rooms,
@@ -1506,7 +1507,48 @@ the + button.
 **The window** (`AttendanceWindow`) is the ordinary one until a lesson has a category. Then it is
 1024 px wide and `GradingRegister` draws a table, one column per category; below 640 px the same
 table lays each student's fields under the marks. Saved, `GradedSummary` lists everyone. Marks
-and their details are one set of components for both registers (`schedule/marks.tsx`).
+and their details are one set of components for both registers (`schedule/marks.tsx`). A refused
+save says why in the window's foot, beside the button, where it is seen however long the group is.
+
+## The type of a lesson
+
+**Course centres only, web only for now** (the owner asked for it on 2026-12-18, work item #27,
+`board/designs/lesson-types.md`, which keeps his decisions apart from Boss's). Whoever takes
+attendance chooses the lesson's type. Every centre starts with two, **Dars** and **Imtihon**; Dars
+is the default; more are added only in Settings → Lesson types (*Dars turlari*, after Grading
+categories), with `settings.update`. A type is only a label: it changes no money, salary, debt or
+grade, and shows only in the attendance window.
+
+**`course_lesson_types` is not the schools' `lesson_types`.** That table keeps a hidden type's name
+and code taken, and a school's list makes its six types whenever it finds the table empty for that
+organization, so a centre's rows do not belong in it. The routes are apart too: `/lesson-types` is
+`@CentreOnly()`, `/school/lesson-types` is `@SchoolOnly()`.
+
+- **The two are made the first time a centre's list is needed** (`LessonTypesService.load`), not by
+  the migration or when an organization is created. Dars is in every list that has been made, so an
+  Imtihon deleted since is not made again.
+- **`name` is null until one of the two is renamed**, and then it shows in the reader's language.
+  `code` says which of the two a row is and never changes; `CentreLessonTypeDto.code` is set only
+  while the name is still the built-in one.
+- **Dars on a lesson is `course_lessons.lesson_type_id` = null**, so lessons from before, from the
+  Teacher app or only moved need nothing filled in. It cannot be deleted (the database refuses it
+  too), only renamed.
+- **A lesson refers to its type and copies nothing** (unlike a grading category), so a new name
+  shows on past lessons. Deleting archives: lessons that have the type show it and can still be
+  saved with it, and no other lesson can take it.
+- **Names** (`packages/core/src/lesson-types.ts`, with tests) are compared without case, and a type
+  never renamed is taken by its name in all three languages: "Exam" is refused while Imtihon is
+  there. Adding a deleted type's name brings that type back, its old lessons included.
+
+**It is saved with the register** (`lessonTypeId` on `PUT …/attendance`), in the same transaction
+and under the same rules. **Left out, the lesson's type stays**: the Teacher app and pages opened
+before the deploy save like that, and the web sends it only when somebody picked a type in that
+window, so a window opened before a colleague changed the type does not change it back. The choice
+(`LessonTypeChoice`) is hidden while the lesson's own type is the only one there is.
+
+`FloatingMenu` is what a button in that window opens, for the types and for the grading
+categories: drawn over the page, kept inside the screen, driven by the arrows and closed by
+Escape, a tap outside or Telegram's Back.
 
 ## Deployment
 

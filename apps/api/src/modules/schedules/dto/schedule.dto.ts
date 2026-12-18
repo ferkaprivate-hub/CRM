@@ -134,6 +134,11 @@ export class SaveLessonAttendanceDto {
   @ValidateNested({ each: true })
   @Type(() => LessonGradingInputDto)
   grading?: LessonGradingInputDto[] | null;
+
+  /** Left out, the lesson's type stays as it is. */
+  @IsOptional()
+  @IsUUID()
+  lessonTypeId?: string | null;
 }
 
 export class CalendarQueryDto {
