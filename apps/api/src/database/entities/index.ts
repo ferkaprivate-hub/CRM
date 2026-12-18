@@ -29,6 +29,7 @@ import { ChatMessage } from './chat-message.entity';
 import { ChatThread } from './chat-thread.entity';
 import { Course } from './course.entity';
 import { CourseAttendance, CourseLesson } from './course-lesson.entity';
+import { CourseLessonCategory, CourseLessonGrade, GradingCategory } from './grading.entity';
 import { CourseSchedule } from './course-schedule.entity';
 import { CourseSession } from './course-session.entity';
 import { Discount } from './discount.entity';
@@ -68,6 +69,7 @@ export {
   CurriculumItem,
   FinalGrade,
   Grade,
+  GradingCategory,
   GradingPeriod,
   Lesson,
   LessonSession,
@@ -84,6 +86,8 @@ export {
   Course,
   CourseAttendance,
   CourseLesson,
+  CourseLessonCategory,
+  CourseLessonGrade,
   CourseSchedule,
   CourseSession,
   Discount,
@@ -136,6 +140,7 @@ export const entities = [
   CurriculumItem,
   FinalGrade,
   Grade,
+  GradingCategory,
   GradingPeriod,
   Lesson,
   LessonSession,
@@ -152,6 +157,8 @@ export const entities = [
   Course,
   CourseAttendance,
   CourseLesson,
+  CourseLessonCategory,
+  CourseLessonGrade,
   CourseSchedule,
   CourseSession,
   Discount,

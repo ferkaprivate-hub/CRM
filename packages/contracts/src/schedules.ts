@@ -1,5 +1,6 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
 import type { AttendanceStatus, BillingType } from './enums';
+import type { LessonGradingDto, LessonGradingInput } from './grading';
 import type { AttendanceChangeDto } from './school';
 import type { CourseSessionDto, CourseSessionInput } from './rooms';
 
@@ -255,6 +256,12 @@ export interface LessonDetailDto {
    * marked. Added 2026-12-14; absent from older servers.
    */
   stoppedStudents?: StoppedStudentDto[];
+  /**
+   * The categories this lesson is graded by, in the order they were put on,
+   * with the grades given. Empty when it is not graded. Only students who came
+   * or were late have one. Added 2026-12-18; absent from older servers.
+   */
+  grading?: LessonGradingDto[];
 }
 
 /** Someone who cannot be marked in a lesson: their name, and nothing about money. */
@@ -270,6 +277,13 @@ export interface LessonAttendanceInput {
    * to'lanadi, Sababli to'lanmaydi).
    */
   entries: { studentId: string; status: AttendanceStatus; reason?: string | null; charged?: boolean | null }[];
+  /**
+   * Every category on the lesson with every grade, replacing what was there;
+   * `[]` takes them all off. **Left out, the lesson's categories and grades stay
+   * as they are**, except that a student now absent or excused loses theirs: a
+   * client that knows nothing about grading clears nothing. Added 2026-12-18.
+   */
+  grading?: LessonGradingInput[];
 }
 
 /** Switch one missed lesson between to'lanadi and to'lanmaydi, without retaking the register. */

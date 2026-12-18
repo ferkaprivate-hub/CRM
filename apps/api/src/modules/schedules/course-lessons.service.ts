@@ -5,6 +5,7 @@ import type {
   AttendanceStatus,
   DateOnly,
   LessonDetailDto,
+  LessonGradingInput,
   LessonStudentDto,
   MoveCheckDto,
   SaveLessonAttendanceResultDto,
@@ -29,6 +30,7 @@ import {
 } from '../../database/entities';
 import { BillingTypeService } from '../finance/billing-type.service';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { LessonGradesService, type RegisterEntry } from '../grading/lesson-grades.service';
 import { PaymentStopsReader } from '../payment-stops/payment-stops.reader';
 import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import { isoWeekday } from '../school/school.dates';
@@ -62,6 +64,9 @@ const personName = (p: { firstName: string; lastName: string } | null | undefine
  * owner's decisions). Whenever that changes, the month's recorded bill is
  * worked out again. The default is stored under Oylik too, so a later switch
  * to Kunlik finds every missed lesson already marked.
+ *
+ * A register may carry grades by the centre's categories. They are saved with
+ * it, under its rules, and change nothing about money (`LessonGradesService`).
  */
 @Injectable()
 export class CourseLessonsService {
@@ -85,6 +90,7 @@ export class CourseLessonsService {
     private readonly billing: BillingTypeService,
     private readonly stops: PaymentStopsService,
     private readonly stopped: PaymentStopsReader,
+    private readonly grades: LessonGradesService,
   ) {
     this.sessions = repos.forEntity(CourseSession);
     this.lessons = repos.forEntity(CourseLesson);
@@ -235,6 +241,7 @@ export class CourseLessonsService {
       canCharge: canCharge && daily,
       attendanceClosesAt: attendanceClosesAt(occurrence.startTime),
       attendanceClosed: this.closedForMe(occurrence),
+      grading: row ? await this.grades.ofLesson(row.id, students) : [],
     };
   }
 
@@ -246,6 +253,7 @@ export class CourseLessonsService {
     originalDate: DateOnly,
     entries: AttendanceEntryDto[],
     canCharge = false,
+    grading?: LessonGradingInput[],
   ): Promise<SaveLessonAttendanceResultDto> {
     // The 21:00 close takes the same lock, so a register saved at 20:59 is
     // either in it or refused, never lost between the two.
@@ -270,6 +278,12 @@ export class CourseLessonsService {
     const daily = await this.timelines.isDaily(course);
     const changes: AttendanceChangeDto[] = [];
     const billed: string[] = [];
+    // Everyone who may be on it, with the mark they end up with, for the grades below.
+    const register = new Map<string, RegisterEntry>();
+    for (const [studentId, fullName] of roster.students) register.set(studentId, { fullName, status: null });
+    for (const { studentId, status, student } of existing) {
+      register.set(studentId, { fullName: `${student.firstName} ${student.lastName}`.trim(), status });
+    }
     for (const entry of entries) {
       const mark = before.get(entry.studentId);
       const fullName =
@@ -278,6 +292,8 @@ export class CourseLessonsService {
         const name = roster.stopped.get(entry.studentId);
         throw new BadRequestException(name ? msg('attendance.studentStopped', { name }) : msg('lesson.studentNotInGroup'));
       }
+
+      register.set(entry.studentId, { fullName, status: entry.status });
 
       // "Came" has nothing to explain, so a stale reason is not kept beside it.
       const reason = entry.status === 'present' ? null : entry.reason?.trim() || null;
@@ -298,6 +314,7 @@ export class CourseLessonsService {
         recordedById: actor.id,
       });
     }
+    await this.grades.save(row.id, grading, register, roster.stopped);
     if (daily) await this.rebill(course.id, billed, occurrence.date);
 
     await this.lessons.update(row.id, {

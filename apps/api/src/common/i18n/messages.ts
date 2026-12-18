@@ -1349,6 +1349,52 @@ export const MESSAGES = {
     uz: 'Bu o‘quvchi o‘sha kuni guruhda bo‘lmagan.',
     ru: 'Этого ученика не было в группе в тот день.',
   },
+  // ── Grading on a lesson (course centres, work item #26) ────────────────────
+  'notFound.gradingCategory': {
+    en: 'Grading category not found.',
+    uz: 'Baholash toifasi topilmadi.',
+    ru: 'Категория оценивания не найдена.',
+  },
+  'gradingCategory.name': {
+    en: 'Enter a category name of up to 100 characters.',
+    uz: 'Toifa nomini kiriting, ko‘pi bilan 100 ta belgi.',
+    ru: 'Введите название категории, не длиннее 100 символов.',
+  },
+  'gradingCategory.nameTaken': {
+    en: 'A grading category with that name already exists.',
+    uz: 'Shunday nomli baholash toifasi allaqachon bor.',
+    ru: 'Категория оценивания с таким названием уже есть.',
+  },
+  'gradingCategory.maxPoints': {
+    en: 'The most points must be a whole number from 1 to 1000.',
+    uz: 'Eng ko‘p ball 1 dan 1000 gacha butun son bo‘lishi kerak.',
+    ru: 'Максимум баллов должен быть целым числом от 1 до 1000.',
+  },
+  'grading.categoryDeleted': {
+    en: '“{category}” has been deleted in Settings. Take it off this lesson and save again.',
+    uz: '«{category}» toifasi Sozlamalardan o‘chirilgan. Uni bu darsdan olib tashlab, qayta saqlang.',
+    ru: 'Категория «{category}» удалена в настройках. Уберите её с этого занятия и сохраните ещё раз.',
+  },
+  'grading.categoryTwice': {
+    en: '“{category}” is on this lesson twice.',
+    uz: '«{category}» toifasi bu darsda ikki marta tanlangan.',
+    ru: 'Категория «{category}» выбрана на этом занятии дважды.',
+  },
+  'grading.studentTwice': {
+    en: '{name} has two grades in “{category}”.',
+    uz: '{name} uchun «{category}» bo‘yicha ikkita baho yuborilgan.',
+    ru: 'У ученика {name} две оценки по категории «{category}».',
+  },
+  'grading.notAtLesson': {
+    en: '{name} was not at the lesson, so they can’t be graded.',
+    uz: '{name} darsda bo‘lmagan, uni baholab bo‘lmaydi.',
+    ru: 'Ученик {name} не был на занятии, оценить его нельзя.',
+  },
+  'grading.outOfRange': {
+    en: '{name}, “{category}”: a grade is a whole number from 0 to {limit}.',
+    uz: '{name}, «{category}»: baho 0 dan {limit} gacha butun son bo‘lishi kerak.',
+    ru: '{name}, «{category}»: оценка — целое число от 0 до {limit}.',
+  },
 
   // ── SMS ──────────────────────────────────────────────────────────────────
   // ── Contracts ──────────────────────────────────────────────────────────────

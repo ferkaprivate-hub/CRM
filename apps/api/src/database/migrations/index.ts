@@ -37,6 +37,7 @@ import { TelegramBotFunctions1791600000000 } from './1791600000000-TelegramBotFu
 import { SalaryAdjustments1791700000000 } from './1791700000000-SalaryAdjustments';
 import { PaymentStops1791800000000 } from './1791800000000-PaymentStops';
 import { MoveStudent1791900000000 } from './1791900000000-MoveStudent';
+import { LessonGrading1792000000000 } from './1792000000000-LessonGrading';
 
 export const migrations = [
   Extensions1787900000000,
@@ -72,4 +73,5 @@ export const migrations = [
   SalaryAdjustments1791700000000,
   PaymentStops1791800000000,
   MoveStudent1791900000000,
+  LessonGrading1792000000000,
 ];

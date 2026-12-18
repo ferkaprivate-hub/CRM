@@ -21,10 +21,11 @@ pnpm --filter @edu/api check:sessions   # session renewal, against a running API
 
 Before finishing a change run `pnpm turbo run build lint typecheck`; all 15 tasks must
 pass. Postgres must be up (`pnpm db:up`) for anything touching the API. The only tests are
-`@edu/finance`'s, on Node's own runner (`node --test`, no framework, files in
-`packages/finance/test/*.test.mjs` against the built `dist`): `pnpm test` runs them through
-turbo after a build, `pnpm --filter @edu/finance test` alone. A pure engine rule gets a test
-there; nothing else has a runner.
+`@edu/finance`'s and `@edu/core`'s, on Node's own runner (`node --test`, no framework, files in
+`packages/{finance,core}/test/*.test.mjs` against the built `dist`): `pnpm test` runs them
+through turbo after a build, `pnpm --filter @edu/finance test` one package alone. A pure rule
+gets a test there, in finance when it is about money and in core otherwise; nothing else has a
+runner.
 
 ## Layout
 
@@ -35,7 +36,7 @@ pnpm workspaces + Turborepo.
 | `apps/api` | NestJS + TypeORM. Owns all data access and business logic. |
 | `apps/web` | React 18 + Vite SPA. Talks only to `/api`. |
 | `packages/contracts` | `@edu/contracts` — wire types, enums, error codes. Zero runtime deps. |
-| `packages/core` | `@edu/core` — phone + month helpers shared by both sides. |
+| `packages/core` | `@edu/core` — phone + month helpers and the grading rules, shared by both sides. |
 | `packages/finance` | `@edu/finance` — the pure billing engine. |
 | `packages/tsconfig`, `packages/eslint-config` | shared config |
 
@@ -1457,6 +1458,55 @@ Bringing the old enrolment back clears the move flags; the money stays where it 
 the old group already took off its share of the month of the move starts there a month
 later, so it comes off that month once; a percent covers both shares. One for a month
 already over, or one he already holds in the new group, stays behind.
+
+## Grading on a lesson
+
+**Course centres only, web only for now** (the owner asked for it on 2026-12-18, work item #26,
+`board/designs/lesson-grading.md`; what is marked *Boss's* there is not his decision). While
+taking attendance, whoever takes it also grades each student by **categories the centre makes**
+in Settings → Grading categories (*Baholash toifalari*, after the group levels): a name and the
+most points, a whole number from 1 to 1000. Percent is always out of 100. A school has marks 1–5
+in its journal, so `@CentreOnly()` refuses it and it sees none of this.
+
+**Grades are part of the register.** They come in the same request as the marks
+(`PUT …/lessons/:sessionId/:date/attendance`, `grading`), are saved in the same transaction by
+`LessonGradesService`, which only `CourseLessonsService` calls, and so have every rule
+attendance has: who may, the 21:00 close, no future lesson, stopped students, the clash lock.
+A refused grade refuses the whole save. Whoever can read the lesson's register can read its
+grades, and they show **nowhere else yet**: not on the student's page, in Telegram, the parents'
+picture or the activity log. They change no money, salary or debt.
+
+- **`grading` left out means "nothing said about grades"**: categories and grades stay, except
+  that a student now absent or excused loses theirs. The Teacher app and pages opened before
+  the deploy save like that. A list is the whole of the lesson's grading, so `[]` clears it. The
+  web sends it only when its window has, or had, a category, so a window opened before a
+  colleague graded the lesson does not wipe that.
+- **The type is the lesson's, per category**: points or percent, for everyone. Grades are stored
+  as given (18 of 20, or 88%), never converted on the server.
+- **Came and late are graded, absent and excused never** (`canBeGraded`). An empty field is no
+  row; 0 is a grade.
+- **A lesson keeps what it was graded with**: `course_lesson_categories` copies the category's
+  name and most points when it is put on the lesson, and corrections are judged by that copy.
+  Editing a category in Settings changes new lessons only. Deleting one always archives it
+  (`archived_at`): it leaves Settings and the + menu, its name is free again, and lessons that
+  have it still show it and can be corrected, but it cannot be put on another lesson.
+
+**The rules are in `@edu/core`'s `grading.ts`** (limit, whole numbers, who is graded,
+conversion), with tests, and the API and the window both use them. Converting loses (333 of 500
+is 67%, and 67% of 500 is 335), so the window keeps every grade as it was typed, with its type,
+and only shows it converted (`gradeAs`): switching back gives the typed number.
+
+**Who reads the list.** `GET /grading-categories` is open to `settings.view` and to whoever takes
+attendance (`groups.attendance`, `myLessons.attendance`), because the + button needs it; changing
+it is `settings.update`. Names are compared without case in the service, under an advisory lock,
+because the database's `lower()` depends on its locale and may leave Cyrillic alone; the partial
+unique index is the last guard. With no category yet, only someone with `settings.update` sees
+the + button.
+
+**The window** (`AttendanceWindow`) is the ordinary one until a lesson has a category. Then it is
+1024 px wide and `GradingRegister` draws a table, one column per category; below 640 px the same
+table lays each student's fields under the marks. Saved, `GradedSummary` lists everyone. Marks
+and their details are one set of components for both registers (`schedule/marks.tsx`).
 
 ## Deployment
 

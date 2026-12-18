@@ -1,18 +1,33 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Clock, Lock, Pencil } from 'lucide-react';
-import type { AttendanceStatus, CalendarLessonDto, LessonDetailDto } from '@edu/contracts';
+import type { AttendanceStatus, CalendarLessonDto, GradingCategoryDto, LessonDetailDto } from '@edu/contracts';
 import { schedulesApi } from '@/api/schedules';
 import { ApiError } from '@/api/http';
 import { Button, Modal, Spinner } from '@/components/ui';
 import { StoppedPill } from '@/components/payment-stops/PaymentStopTag';
 import { ChargeToggle } from './ChargeToggle';
+import { GradedSummary, GradingRegister } from './GradingRegister';
+import { GradingCategoryMenu } from './GradingCategoryMenu';
+import { MarkButtons, MarkDetails, type Draft } from './marks';
 import { useI18n } from '@/i18n';
 import { formatDateTime, formatDayMonth } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
+import { ask } from '@/lib/feedback';
+import {
+  currentColumns,
+  gradedStudents,
+  gradesOf,
+  gradingInput,
+  overLimit,
+  shownGrade,
+  type GradeColumn,
+  type GradeDraft,
+} from '@/lib/grading';
 import { useCan } from '@/lib/permissions';
 import { dotClass, weekdayOf } from '@/lib/schedule';
-import { ATTENDANCE_VALUES, attendanceInitial, attendanceLabel, attendanceTone, weekdayLabel } from '@/lib/school';
+import { attendanceLabel, attendanceTone, defaultCharge, missed, weekdayLabel } from '@/lib/school';
+import { useGradingCategories } from '@/queries/grading';
 import { useRefresh } from '@/queries/hooks';
 import { ATTENDANCE_KEYS, qk } from '@/queries/keys';
 import { useLessonDetail } from '@/queries/schedules';
@@ -26,13 +41,6 @@ export interface LessonRef {
   endTime: string;
   teacherName: string | null;
 }
-
-type Draft = Record<string, { status: AttendanceStatus; reason: string; charged: boolean | null }>;
-
-const missed = (status: AttendanceStatus | null): boolean => status === 'absent' || status === 'excused';
-
-/** Kelmadi is still paid for, Sababli is not, until somebody says otherwise. */
-const defaultCharge = (status: AttendanceStatus): boolean | null => (missed(status) ? status === 'absent' : null);
 
 const draftOf = (detail: LessonDetailDto): Draft =>
   Object.fromEntries(
@@ -62,6 +70,7 @@ function StoppedRows({ students }: { students: LessonDetailDto['stoppedStudents'
   );
 }
 
+/** The plain register, of a lesson nobody is grading. */
 function Register({
   detail,
   draft,
@@ -71,8 +80,6 @@ function Register({
   draft: Draft;
   onChange: (next: Draft) => void;
 }) {
-  const { t } = useI18n();
-  const daily = detail.billingType === 'daily';
   const set = (studentId: string, change: Partial<Draft[string]>) =>
     onChange({ ...draft, [studentId]: { ...draft[studentId], ...change } });
 
@@ -84,40 +91,9 @@ function Register({
         return (
           <div key={student.studentId} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3">
             <p className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">{student.fullName}</p>
-            <div className="flex gap-1.5">
-              {ATTENDANCE_VALUES.map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  title={attendanceLabel(t, status)}
-                  aria-pressed={row.status === status}
-                  onClick={() => set(student.studentId, { status, charged: defaultCharge(status) })}
-                  className={`h-8 min-w-[2.25rem] flex-1 rounded-lg px-2 text-xs font-semibold ring-1 ring-inset transition sm:flex-none ${
-                    row.status === status ? attendanceTone(status) : 'text-slate-400 ring-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {attendanceInitial(t, status)}
-                </button>
-              ))}
-            </div>
-            {/* Everyone starts as "came"; only someone who did not has anything to explain. */}
+            <MarkButtons student={student.fullName} row={row} onChange={(change) => set(student.studentId, change)} />
             <div className="space-y-1.5 sm:w-48">
-              {row.status !== 'present' && (
-                <input
-                  value={row.reason}
-                  maxLength={300}
-                  onChange={(e) => set(student.studentId, { reason: e.target.value })}
-                  placeholder={t.school.attendance.reasonPlaceholder}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                />
-              )}
-              {daily && missed(row.status) && row.charged !== null && (
-                <ChargeToggle
-                  charged={row.charged}
-                  editable={detail.canCharge}
-                  onChange={(charged) => set(student.studentId, { charged })}
-                />
-              )}
+              <MarkDetails detail={detail} student={student.fullName} row={row} onChange={(change) => set(student.studentId, change)} />
             </div>
           </div>
         );
@@ -150,37 +126,41 @@ function Summary({
           {[t.school.attendance.completed, detail.recordedByName, formatDateTime(detail.recordedAt)].filter(Boolean).join(' · ')}
         </p>
       )}
-      <div className="mt-3 divide-y divide-slate-100">
-        {missing.map((student) => (
-          <div key={student.studentId} className="flex items-center justify-between gap-3 py-2.5">
-            <p className="min-w-0 truncate text-sm font-medium text-slate-900">{student.fullName}</p>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              {student.reason && <span className="hidden text-xs text-slate-500 sm:inline">{student.reason}</span>}
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone(student.status)}`}>
-                {attendanceLabel(t, student.status as AttendanceStatus)}
-              </span>
-              {daily && missed(student.status) && (
-                <ChargeToggle
-                  charged={student.charged ?? student.status === 'absent'}
-                  editable={detail.canCharge}
-                  busy={charging === student.studentId}
-                  onChange={(charged) => onCharge(student.studentId, charged)}
-                />
-              )}
+      {detail.grading?.length ? (
+        <GradedSummary detail={detail} onCharge={onCharge} charging={charging} />
+      ) : (
+        <div className="mt-3 divide-y divide-slate-100">
+          {missing.map((student) => (
+            <div key={student.studentId} className="flex items-center justify-between gap-3 py-2.5">
+              <p className="min-w-0 truncate text-sm font-medium text-slate-900">{student.fullName}</p>
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {student.reason && <span className="hidden text-xs text-slate-500 sm:inline">{student.reason}</span>}
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone(student.status)}`}>
+                  {attendanceLabel(t, student.status as AttendanceStatus)}
+                </span>
+                {daily && missed(student.status) && (
+                  <ChargeToggle
+                    charged={student.charged ?? student.status === 'absent'}
+                    editable={detail.canCharge}
+                    busy={charging === student.studentId}
+                    onChange={(charged) => onCharge(student.studentId, charged)}
+                  />
+                )}
+              </div>
             </div>
-          </div>
-        ))}
-        {here > 0 && (
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <p className="text-sm text-slate-600">
-              {missing.length > 0 ? t.schedules.window.others(here) : t.schedules.window.everyone(here)}
-            </p>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone('present')}`}>
-              {attendanceLabel(t, 'present')}
-            </span>
-          </div>
-        )}
-      </div>
+          ))}
+          {here > 0 && (
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <p className="text-sm text-slate-600">
+                {missing.length > 0 ? t.schedules.window.others(here) : t.schedules.window.everyone(here)}
+              </p>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${attendanceTone('present')}`}>
+                {attendanceLabel(t, 'present')}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -195,6 +175,10 @@ interface Props {
 /**
  * Tap a date: see who came, or mark it. Students come from the group as it was
  * on that date. A date with two lessons lets you pick between them first.
+ *
+ * A lesson may also be graded, by categories the centre keeps in Settings. With
+ * none on it this is the plain register; with one or more it is a table in a
+ * wider window, and the grades are saved together with the marks.
  */
 export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) {
   const { t } = useI18n();
@@ -206,11 +190,13 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
+  const [grades, setGrades] = useState<GradeDraft>({ columns: [], typed: {} });
   const [saving, setSaving] = useState(false);
   const [charging, setCharging] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canMark = can('groups.attendance', 'myLessons.attendance');
   const { user } = useAuth();
+  const { data: categories } = useGradingCategories(canMark);
 
   // Switching a missed lesson's money side on a register already taken: saved at
   // once, shown from the save's own answer, while bills and debtors catch up.
@@ -230,13 +216,36 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   };
 
   // A fresh register whenever a different lesson loads, or a save comes back.
+  const startOver = () => {
+    if (!detail) return;
+    setDraft(draftOf(detail));
+    setGrades(gradesOf(detail));
+  };
   const identity = detail ? `${detail.lesson.sessionId}|${detail.lesson.originalDate}|${detail.recordedAt ?? ''}` : '';
   useEffect(() => {
-    if (detail) setDraft(draftOf(detail));
+    startOver();
     setEditing(false);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `identity` is what a new register means
   }, [identity]);
+
+  const columns = detail ? currentColumns(grades.columns, detail, categories) : [];
+  const gradable = detail ? gradedStudents(detail, draft) : [];
+  const tooHigh = columns.some((column) => gradable.some((id) => overLimit(column, shownGrade(grades, column, id))));
+
+  const addColumn = ({ id, name, maxPoints }: GradingCategoryDto) =>
+    setGrades((now) => ({ ...now, columns: [...now.columns, { categoryId: id, name, maxPoints, type: 'points' }] }));
+
+  const takeOff = async (column: GradeColumn) => {
+    const w = t.grading.window;
+    const holdsGrades = gradable.some((id) => shownGrade(grades, column, id) !== null);
+    if (holdsGrades && !(await ask({ message: w.confirmTakeOff(column.name), detail: w.takeOffDetail, action: 'remove' }))) return;
+    setGrades((now) => {
+      const typed = { ...now.typed };
+      delete typed[column.categoryId];
+      return { columns: now.columns.filter((c) => c.categoryId !== column.categoryId), typed };
+    });
+  };
 
   const save = async () => {
     if (!detail) return;
@@ -256,14 +265,19 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
               ]
             : [],
         ),
+        // Said only by a window that has something to say about grades, so one
+        // opened before a colleague graded the lesson does not clear that.
+        ...(columns.length > 0 || detail.grading?.length ? { grading: gradingInput(grades, columns, gradable) } : {}),
       });
       await refresh();
       setEditing(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.schedules.saveFailed);
-      // Refused because the group changed under it (a student stopped in the
-      // meantime, say): read the lesson again. The marks already made stay.
+      // Refused because the group or a grading category changed under it (a
+      // student stopped in the meantime, say): read the lesson and the
+      // categories again. The marks and grades already entered stay.
       if (err instanceof ApiError) {
+        void queryClient.invalidateQueries({ queryKey: qk.gradingCategories });
         void queryClient.invalidateQueries({ queryKey: qk.courses.lesson(courseId, ref.sessionId, ref.originalDate) });
       }
     } finally {
@@ -289,6 +303,11 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
   const stopped = detail?.stoppedStudents ?? [];
   const allStopped = detail?.students.length === 0 && stopped.length > 0;
   const showRegister = Boolean(detail) && !allStopped && !future && mayMark && (!taken || editing);
+  // Graded, it is a table in a wider window: by the columns being filled in, or the saved ones.
+  const graded = showRegister ? columns.length > 0 : Boolean(taken && detail?.grading?.length);
+  // Whoever may take attendance gets the + button once the centre has a
+  // category; before that, only someone who could add the first one.
+  const offersGrading = categories !== undefined && (categories.length > 0 || can('settings.update'));
   const closesToday =
     !closed && !future && lesson?.date === detail?.today && user?.role === 'teacher' && detail?.attendanceClosesAt;
 
@@ -311,7 +330,7 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
       subtitle={subtitle}
       leading={lesson && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(lesson.color)}`} />}
       badge={lesson?.date === detail?.today ? t.schedules.today : undefined}
-      size="lg"
+      size={graded ? 'wide' : 'lg'}
     >
       {lessons.length > 1 && (
         <div className="mb-4 flex flex-wrap gap-2">
@@ -377,21 +396,44 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
                   {' · '}
                   <b className="text-sky-600">{counts.excused}</b> {t.school.attendance.statuses.excused.toLowerCase()}
                 </p>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    setDraft(
-                      Object.fromEntries(
-                        detail.students.map((s) => [s.studentId, { status: 'present' as const, reason: '', charged: null }]),
-                      ),
-                    )
-                  }
-                >
-                  <CheckCircle2 size={15} /> {t.school.attendance.markAllPresent}
-                </Button>
+                <div className={offersGrading ? 'flex gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2' : 'contents'}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className={offersGrading ? 'max-sm:min-h-[44px] max-sm:gap-1.5 max-sm:px-1.5' : ''}
+                    onClick={() =>
+                      setDraft(
+                        Object.fromEntries(
+                          detail.students.map((s) => [s.studentId, { status: 'present' as const, reason: '', charged: null }]),
+                        ),
+                      )
+                    }
+                  >
+                    <CheckCircle2 size={15} className="shrink-0" /> {t.school.attendance.markAllPresent}
+                  </Button>
+                  {offersGrading && (
+                    <GradingCategoryMenu
+                      categories={categories}
+                      chosen={grades.columns.map((c) => c.categoryId)}
+                      onPick={addColumn}
+                      className="max-sm:min-h-[44px] max-sm:gap-1.5 max-sm:px-1.5"
+                    />
+                  )}
+                </div>
               </div>
-              <Register detail={detail} draft={draft} onChange={setDraft} />
+              {graded ? (
+                <GradingRegister
+                  detail={detail}
+                  marks={draft}
+                  onMarks={setDraft}
+                  grades={grades}
+                  columns={columns}
+                  onGrades={setGrades}
+                  onTakeOff={(column) => void takeOff(column)}
+                />
+              ) : (
+                <Register detail={detail} draft={draft} onChange={setDraft} />
+              )}
             </>
           )}
 
@@ -418,8 +460,8 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
       )}
 
       {detail && (
-        <div className="sticky bottom-0 -mx-6 -mb-5 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-white px-6 py-3">
-          <div>
+        <div className="sticky bottom-0 z-10 -mx-6 -mb-5 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-white px-6 py-3">
+          <div className={graded ? 'max-sm:empty:hidden' : ''}>
             {movable && lesson && onMove && (
               <Button variant="ghost" size="sm" onClick={() => onMove(lesson)}>
                 <ArrowRight size={15} /> {t.schedules.move.title}
@@ -431,18 +473,25 @@ export function AttendanceWindow({ courseId, lessons, onClose, onMove }: Props) 
               </p>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className={graded ? 'flex gap-2 max-sm:grid max-sm:w-full' : 'flex gap-2'}>
             {showRegister ? (
               <>
                 <Button variant="secondary" onClick={() => (editing ? setEditing(false) : onClose())}>
                   {t.common.cancel}
                 </Button>
-                <Button onClick={() => void save()} disabled={saving || detail.students.length === 0}>
-                  {saving ? t.common.saving : t.school.attendance.save}
+                <Button onClick={() => void save()} disabled={saving || tooHigh || detail.students.length === 0}>
+                  {saving ? t.common.saving : graded ? t.grading.window.save : t.school.attendance.save}
                 </Button>
               </>
             ) : taken && mayMark ? (
-              <Button variant="secondary" onClick={() => setEditing(true)}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  // From what is saved, not from an edit cancelled earlier.
+                  startOver();
+                  setEditing(true);
+                }}
+              >
                 <Pencil size={15} /> {t.common.edit}
               </Button>
             ) : (

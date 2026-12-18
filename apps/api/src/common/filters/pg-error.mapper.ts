@@ -71,6 +71,8 @@ const CONSTRAINT_MESSAGES: Record<string, MessageKey> = {
   ux_teachers_user: 'school.teacherHasLogin',
   // Salaries
   ux_salary_adjustments_check: 'salaryAdjustment.lessonHasPenalty',
+  // Grading on a lesson
+  ux_grading_categories_name: 'gradingCategory.nameTaken',
 };
 
 /**

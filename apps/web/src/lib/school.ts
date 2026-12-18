@@ -71,6 +71,11 @@ export function attendanceTone(status: AttendanceStatus | null | undefined): str
 
 export const ATTENDANCE_VALUES = ['present', 'absent', 'late', 'excused'] as const;
 
+export const missed = (status: AttendanceStatus | null): boolean => status === 'absent' || status === 'excused';
+
+/** Kelmadi is still paid for, Sababli is not, until somebody says otherwise. */
+export const defaultCharge = (status: AttendanceStatus): boolean | null => (missed(status) ? status === 'absent' : null);
+
 export const attendanceLabel = (t: Dictionary, status: AttendanceStatus): string =>
   t.school.attendance.statuses[status];
 

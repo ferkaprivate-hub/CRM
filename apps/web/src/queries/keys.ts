@@ -40,6 +40,8 @@ export const qk = {
   salaryTariffs: {
     all: ['salaryTariffs'] as const,
   },
+  /** Settings → Grading categories, and the attendance window's + menu (course centres). */
+  gradingCategories: ['gradingCategories'] as const,
   courses: {
     all: ['courses'] as const,
     list: (filters: Record<string, unknown>) => ['courses', 'list', filters] as const,

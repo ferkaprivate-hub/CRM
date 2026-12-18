@@ -10,8 +10,8 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** `full` nearly fills the screen and leaves scrolling to its contents. */
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  /** `lg` is 768 px and `wide` 1024. `full` nearly fills the screen and leaves scrolling to its contents. */
+  size?: 'sm' | 'md' | 'lg' | 'wide' | 'xl' | 'full';
   subtitle?: string;
   /** Beside the title: a coloured dot, say. */
   leading?: ReactNode;
@@ -21,11 +21,12 @@ interface ModalProps {
 export function Modal({ open, onClose, title, children, size = 'md', subtitle, leading, badge }: ModalProps) {
   useCloseOnBack(open, onClose);
   if (!open) return null;
-  const maxWidth = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-7xl' : 'max-w-xl';
+  const maxWidth = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-3xl' : size === 'wide' ? 'max-w-5xl' : size === 'xl' ? 'max-w-7xl' : 'max-w-xl';
   const full = size === 'full';
 
+  // `!m-0`: inside a `space-y-*` parent it would get that gap as a margin, and a strip of the page would stay undimmed.
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center ${full ? 'sm:p-4' : 'p-4'}`}>
+    <div className={`fixed inset-0 z-50 !m-0 flex items-center justify-center ${full ? 'sm:p-4' : 'p-4'}`}>
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
