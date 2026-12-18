@@ -23,9 +23,10 @@ export const dotClass = (color: number): string => DOTS[color % DOTS.length];
 /**
  * The colour each group is drawn in on a student's page. A schedule's own colour
  * is chosen within its group, so two groups usually share the first one; here the
- * groups take turns in name order instead, starting with the shades no mark uses.
+ * groups take turns in name order instead, the shades hardest to mix up first: a
+ * group is told by a small dot.
  */
-const GROUP_SHADES = [0, 1, 6, 5, 7, 2, 3, 4];
+const GROUP_SHADES = [0, 1, 7, 5, 6, 2, 3, 4];
 
 export function groupColours(groups: StudentLessonsDto['groups']): Map<string, number> {
   return new Map(groups.map((group, i) => [group.courseId, GROUP_SHADES[i % GROUP_SHADES.length]]));

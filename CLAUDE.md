@@ -791,7 +791,7 @@ missed lesson is *to'lanadi* or *to'lanmaydi* (`course_attendance.charged`): Kel
 defaults to the first, Sababli to the second, and only staff with `groups.attendance`
 may switch it — a teacher account marks the lesson and the default stands (the owner's
 decision). It is switched in the register, on its summary (`PUT …/charge`), or on the
-student's own Davomat tab (`GET /students/:id/lessons`). The marks are the school
+student's own page, in the day's window (`GET /students/:id/lessons`). The marks are the school
 journal's (came, absent, late, excused). The register is who was in the group that day:
 `enrollment_date` and `enrollments.ended_on`, which is set when someone leaves, plus
 anyone already marked. The month's percentage is came (late included) over everyone
@@ -801,21 +801,32 @@ moved, since it happened on that date. A lesson dated before its schedule existe
 `unrecorded` rather than `notTaken`: nobody could have marked it, and otherwise every
 group would have opened on a month of red squares on the day this shipped.
 
-**A student's Lessons tab opens as a month calendar** (Boss's decisions of 2026-12-11, #14;
-`StudentLessonCalendar`), with the list one tap away and the choice remembered on the
-browser (`studentLessons.view`). Both read `GET /students/:id/lessons`, so the API did not
-change. Every day of the month is a square, Monday first; a lesson is a chip in its group's
-colour with the student's mark as a letter (the words are in the key, the hover text and the
-day), a moved lesson is drawn as on the group's calendar (crossed out where it was, `← date`
-where it went while unmarked), and days with nothing are plain. **It does not fill the page**
-(the owner's "make that smaller", 2026-12-11, #14b): a phone gets the whole width, but from
-640 px the calendar keeps a fixed width of about 550 px at the start of the page, and from
-1280 px the month's attendance and the key, with a count beside each sign, stand beside it. **A group's colour there is the student's own**
-(`groupColours` in `lib/schedule.ts`, the groups in name order), not its schedule's: a
-schedule's colour is chosen within its group, so two groups nearly always shared the first
-one. The list uses the same colours. Tapping a day opens its lessons in a `Modal` (so
-Telegram's Back closes it), with the charge switch for staff as on the list; nothing the
-list can do may be missing from the calendar.
+**A centre student's page opens in two halves** (the owner's design of 2026-12-19, #28,
+`board/designs/student-page-halves.html`; he asked first for a calendar, #14, and then for a
+smaller one): the details on the left and the attendance calendar on the right, above the tabs
+and as tall as each other from 1280 px up, one under the other below that. There is no
+Attendance tab and no list of lessons any more. `StudentLessonsCard` loads
+`GET /students/:id/lessons` (`students.view`, as the page itself), `StudentLessonCalendar` draws
+it. A school's page keeps its own card and never asks for it.
+
+- **Every day is one line** (his "if I can see the number and letter, that's enough"): the number
+  and the mark as a letter, 34 px high, 32 px on a phone. A dash is not marked, an upcoming lesson
+  is only a bordered box with a bold number, a moved one is drawn as on the group's calendar
+  (crossed out where it was, an arrow and the day). Only a day with several lessons grows. The
+  words are in the counts, the hover text and the day's window.
+- **A group's dot shows only when the month has two or more groups**, on the corner of the mark,
+  where it takes no width; an upcoming lesson has the dot alone. The colour is the student's own
+  (`groupColours` in `lib/schedule.ts`, the groups in name order), not its schedule's: a
+  schedule's colour is chosen within its group, so two groups nearly always shared the first one.
+- **Sizes follow the card's width, not the screen's**: `box-mid:` (from 400 px) and `box-wide:`
+  (from 704 px, where the counts stand beside the days) in `tailwind.config.js` are container
+  queries for a box with `[container-type:inline-size]`. Keep a `Modal` or anything else `fixed`
+  outside such a box: some browsers place it inside the box instead of over the screen.
+- **The page under it does not jump**: an empty month keeps its faded days, six weeks always have
+  room beside the details, and the month before stays, dimmed, until the next one has loaded.
+- **The day's window is the only place** on this page with a lesson's time, its reason and the
+  charge switch, so nothing about a lesson may be left out of it. It is a `Modal`, so Telegram's
+  Back closes it.
 
 **Teacher accounts reach this through `myLessons.*`, not `groups.view`.** `groups.view`
 also opens the student and teacher lists, because pickers read them, and a teacher has no
@@ -1385,7 +1396,7 @@ nothing from an earlier step while holding a later one.
 **The register** lists them apart (`LessonDetailDto.stoppedStudents`, not `students`). A
 save that names one is refused (400, with the name), and nobody is written absent for him, so he
 is not in the parents' table and a teacher paid per student gets nothing for him. An unmarked
-lesson on a stopped day reads "Stopped" in his calendar and list.
+lesson on a stopped day reads "Stopped" in his calendar.
 
 **Access.** Both buttons need `groups.resume` ("Full access" has it, "Staff member" does not;
 never offered in a school's editor). The switch and the person who gets the tasks (the director

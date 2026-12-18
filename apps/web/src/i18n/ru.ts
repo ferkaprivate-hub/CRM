@@ -379,7 +379,6 @@ export const ru: Dictionary = {
     tabs: {
       groups: 'Группы',
       months: 'Оплата по месяцам',
-      lessons: 'Посещаемость',
       payments: 'История платежей',
       logs: 'История действий',
     },
@@ -950,13 +949,10 @@ export const ru: Dictionary = {
   },
 
   studentLessons: {
-    empty: 'В этом месяце занятий нет.',
+    loadFailed: 'Не удалось загрузить посещаемость.',
+    retry: 'Повторить',
     notMarked: 'Не отмечено',
     upcoming: 'Впереди',
-    came: (came: number, total: number) => `Пришёл на ${came} из ${total}`,
-    view: 'Вид',
-    calendarView: 'Календарь',
-    listView: 'Список',
     movedFrom: (date: string) => `Перенесено с ${date}`,
     movedTo: (date: string) => `Перенесено на ${date}`,
   },

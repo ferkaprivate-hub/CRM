@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { daysInMonth, firstDayOfMonth, isoWeekday, monthKeyOf } from '@edu/core';
 import type { DateOnly, StudentLessonDto, StudentLessonsDto } from '@edu/contracts';
 import { Modal } from '@/components/ui';
@@ -22,9 +23,9 @@ interface Placed {
 type Mark = 'present' | 'late' | 'absent' | 'excused' | 'stopped' | 'notMarked' | 'upcoming';
 
 /**
- * Today's lesson without a register counts as not marked, as in the list. One
- * on a day the student was stopped in the group for an unpaid fee is neither:
- * nobody could have marked it.
+ * Today's lesson without a register counts as not marked. One on a day the
+ * student was stopped in the group for an unpaid fee is neither: nobody could
+ * have marked it.
  */
 const markOf = (lesson: StudentLessonDto, today: DateOnly): Mark =>
   lesson.status ?? (lesson.stopped ? 'stopped' : lesson.date > today ? 'upcoming' : 'notMarked');
@@ -34,7 +35,7 @@ const STOPPED_TONE = 'bg-rose-50 text-rose-700 ring-rose-600/20';
 const STOPPED_SIGN = '■';
 const UPCOMING_TONE = 'bg-white text-slate-500 ring-slate-200';
 const MOVED_IN_TONE = 'bg-violet-50 text-violet-700 ring-violet-600/20';
-const MOVED_AWAY_TONE = 'bg-slate-100 text-slate-400 ring-slate-200';
+const MOVED_AWAY_TONE = 'bg-slate-100 text-slate-500 ring-slate-200';
 
 const markTone = (mark: Mark): string =>
   mark === 'upcoming' ? UPCOMING_TONE : mark === 'stopped' ? STOPPED_TONE : attendanceTone(mark === 'notMarked' ? null : mark);
@@ -51,106 +52,116 @@ function monthWeeks(month: string): (DateOnly | null)[][] {
 }
 
 interface Props {
-  data: StudentLessonsDto;
+  /** The month to draw while there is nothing else to say which. */
+  month: string;
+  /** Nothing until the first month has come: its days stand there without lessons. */
+  data: StudentLessonsDto | undefined;
   colours: Map<string, number>;
   /** The lesson whose money side is being saved, by `lessonKey`. */
   busyKey: string | null;
   error: string | null;
   onCharge: (courseId: string, lesson: StudentLessonDto, charged: boolean) => void;
+  /** A day was opened or closed, so what went wrong in the last one is over. */
+  onPickDay: () => void;
 }
 
 /**
- * A course centre student's month as a calendar: every day of the month, each
- * lesson in its group's colour with the student's mark, the way a group's own
- * calendar draws a moved lesson (crossed out where it was, an arrow where it went).
- * A day opens its lessons, where staff switch a missed one's money side as on the list.
+ * A course centre student's month as a calendar: every day of the month on one
+ * line, its number and the student's mark, the way a group's own calendar draws a
+ * moved lesson (crossed out where it was, an arrow where it went). A day opens its
+ * lessons, where staff switch a missed one's money side.
+ *
+ * Sizes follow the card's own width (`box-mid`, `box-wide`), since it is half the
+ * page on a computer and all of it on a phone. The day window stays outside that
+ * box: a browser may place a fixed window inside it instead of over the screen.
  */
-export function StudentLessonCalendar({ data, colours, busyKey, error, onCharge }: Props) {
+export function StudentLessonCalendar({ month, data, colours, busyKey, error, onCharge, onPickDay }: Props) {
   const { t } = useI18n();
   const [picked, setPicked] = useState<DateOnly | null>(null);
+  const shownMonth = data?.month ?? month;
+  const today = data?.today ?? '';
 
-  const { onDay, movedAway, all } = useMemo(() => {
+  const { onDay, movedAway, lessons } = useMemo(() => {
     const onDay = new Map<DateOnly, Placed[]>();
     const movedAway = new Map<DateOnly, Placed[]>();
-    const all: Placed[] = [];
+    const lessons: StudentLessonDto[] = [];
     const add = (map: Map<DateOnly, Placed[]>, date: DateOnly, item: Placed) => map.set(date, [...(map.get(date) ?? []), item]);
-    for (const group of data.groups) {
+    for (const group of data?.groups ?? []) {
       const colour = colours.get(group.courseId) ?? 0;
       for (const lesson of group.lessons) {
         const item = { group, colour, lesson };
-        all.push(item);
+        lessons.push(lesson);
         add(onDay, lesson.date, item);
         // The square it left, when that is in this month too.
-        if (lesson.originalDate !== lesson.date && monthKeyOf(lesson.originalDate) === data.month) {
+        if (lesson.originalDate !== lesson.date && monthKeyOf(lesson.originalDate) === data?.month) {
           add(movedAway, lesson.originalDate, item);
         }
       }
     }
     const byTime = (a: Placed, b: Placed) => a.lesson.startTime.localeCompare(b.lesson.startTime);
     onDay.forEach((list) => list.sort(byTime));
-    return { onDay, movedAway, all };
+    return { onDay, movedAway, lessons };
   }, [data, colours]);
 
-  const shown = data.groups.filter((g) => g.lessons.length > 0);
-  const weeks = monthWeeks(data.month);
+  const groups = (data?.groups ?? []).filter((g) => g.lessons.length > 0);
+  const weeks = monthWeeks(shownMonth);
+  const pick = (date: DateOnly | null) => {
+    onPickDay();
+    setPicked(date);
+  };
 
-  const lessons = all.map((p) => p.lesson);
-
-  // A phone gets the whole width. From 640 px up the calendar keeps a fixed,
-  // compact width at the start of the page, and from 1280 px its summary and
-  // key stand beside it instead of under it.
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:w-fit sm:max-w-full sm:p-5">
-      <div className="xl:flex xl:items-start xl:gap-6">
-        <div className="sm:w-[32rem]">
-          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1">
-            {shown.map((group) => (
-              <span key={group.courseId} className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-800">
-                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(colours.get(group.courseId) ?? 0)}`} />
-                <span className="truncate">{group.courseName}</span>
-              </span>
-            ))}
-          </div>
+    <>
+      <div className="flex flex-1 flex-col [container-type:inline-size]">
+        <div className="flex flex-1 flex-col box-wide:flex-row box-wide:gap-6">
+          <div className="mb-3.5 min-w-0 box-wide:mb-0 box-wide:flex-1">
+            <div className="mb-2.5 flex min-h-[1.25rem] flex-wrap gap-x-4 gap-y-1 text-sm">
+              {groups.map((group) => (
+                <span key={group.courseId} className="flex min-w-0 max-w-full items-center gap-1.5 font-medium text-slate-800">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(colours.get(group.courseId) ?? 0)}`} />
+                  <span className="truncate" title={group.courseName}>{group.courseName}</span>
+                </span>
+              ))}
+              {data && groups.length === 0 && <span className="text-slate-500">{t.schedules.noLessonsInMonth}</span>}
+            </div>
 
-          <div className="space-y-1 sm:space-y-1.5">
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-              {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-                <p key={day} className="text-center text-[11px] text-slate-400 sm:text-xs">
-                  {shortDay(t, day)}
-                </p>
+            {/* Beside the details the six weeks a month can take are always left room, so the page under
+                the two halves does not jump from month to month. */}
+            <div className="-mx-1 space-y-[3px] box-mid:mx-0 box-mid:space-y-1.5 xl:min-h-[16rem]">
+              <div className={WEEK}>
+                {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                  <p key={day} className="text-center text-[11px] leading-4 text-slate-400 box-mid:text-xs">
+                    {shortDay(t, day)}
+                  </p>
+                ))}
+              </div>
+              {weeks.map((week) => (
+                <div key={week.find(Boolean)} className={WEEK}>
+                  {week.map((date, i) =>
+                    date ? (
+                      <DayCell
+                        key={date}
+                        date={date}
+                        today={today}
+                        lessons={onDay.get(date) ?? []}
+                        ghosts={movedAway.get(date) ?? []}
+                        dots={groups.length > 1}
+                        onPick={() => pick(date)}
+                      />
+                    ) : (
+                      <div key={i} />
+                    ),
+                  )}
+                </div>
               ))}
             </div>
-            {weeks.map((week) => (
-              <div key={week.find(Boolean)} className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                {week.map((date, i) =>
-                  date ? (
-                    <DayCell
-                      key={date}
-                      date={date}
-                      today={data.today}
-                      lessons={onDay.get(date) ?? []}
-                      ghosts={movedAway.get(date) ?? []}
-                      onPick={() => setPicked(date)}
-                    />
-                  ) : (
-                    <div key={i} />
-                  ),
-                )}
-              </div>
-            ))}
           </div>
-        </div>
 
-        <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 sm:w-[32rem] xl:hidden">
-          <MonthSummary lessons={lessons} today={data.today} />
-          <Legend stopped={lessons.some((l) => markOf(l, data.today) === 'stopped')} />
-        </div>
-        <div className="hidden w-52 shrink-0 border-l border-slate-100 pl-6 xl:block">
-          <SideKey lessons={lessons} today={data.today} />
+          <Counts lessons={lessons} today={today} hidden={!data} />
         </div>
       </div>
 
-      {picked && (
+      {data && picked && (
         <DayPanel
           date={picked}
           today={data.today}
@@ -160,104 +171,125 @@ export function StudentLessonCalendar({ data, colours, busyKey, error, onCharge 
           busyKey={busyKey}
           error={error}
           onCharge={onCharge}
-          onPick={(date) => setPicked(monthKeyOf(date) === data.month ? date : null)}
-          onClose={() => setPicked(null)}
+          onPick={(date) => pick(monthKeyOf(date) === data.month ? date : null)}
+          onClose={() => pick(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 
 // ── A day square ────────────────────────────────────────────────────────────
 
-/**
- * One lesson inside a square: the group's dot and the mark as a letter (a dash
- * while not marked, nothing while ahead), or an arrow and a day for a move. The
- * words are in the key, the day window and the hover text.
- */
-function Chip({ item, today, away = false }: { item: Placed; today: DateOnly; away?: boolean }) {
-  const { t } = useI18n();
-  const { lesson } = item;
+const WEEK = 'grid grid-cols-7 gap-[3px] box-mid:gap-1.5';
+
+/** What a lesson shows in its square, and the word for it in the hover text. */
+function signOf(t: Dictionary, { lesson }: Placed, today: DateOnly, away: boolean): { tone: string; sign: ReactNode; word: string } {
   const mark = markOf(lesson, today);
-  const movedIn = lesson.originalDate !== lesson.date;
-
-  let tone = markTone(mark);
-  let sign: string;
-  let word: string;
   if (away) {
-    tone = MOVED_AWAY_TONE;
-    sign = `→${dayOf(lesson.date)}`;
-    word = t.studentLessons.movedTo(formatDayMonth(lesson.date));
-  } else if (mark === 'upcoming' && movedIn) {
-    tone = MOVED_IN_TONE;
-    sign = `←${dayOf(lesson.originalDate)}`;
-    word = t.studentLessons.movedFrom(formatDayMonth(lesson.originalDate));
-  } else if (mark === 'upcoming') {
-    sign = '';
-    word = t.studentLessons.upcoming;
-  } else if (mark === 'notMarked') {
-    sign = '–';
-    word = t.studentLessons.notMarked;
-  } else if (mark === 'stopped') {
-    sign = STOPPED_SIGN;
-    word = t.paymentStops.stopped;
-  } else {
-    sign = attendanceInitial(t, mark);
-    word = attendanceLabel(t, mark);
+    return {
+      tone: MOVED_AWAY_TONE,
+      sign: <><ArrowRight className={ARROW} />{dayOf(lesson.date)}</>,
+      word: t.studentLessons.movedTo(formatDayMonth(lesson.date)),
+    };
   }
+  if (mark === 'upcoming' && lesson.originalDate !== lesson.date) {
+    return {
+      tone: MOVED_IN_TONE,
+      sign: <><ArrowLeft className={ARROW} />{dayOf(lesson.originalDate)}</>,
+      word: t.studentLessons.movedFrom(formatDayMonth(lesson.originalDate)),
+    };
+  }
+  switch (mark) {
+    case 'upcoming':
+      return { tone: UPCOMING_TONE, sign: null, word: t.studentLessons.upcoming };
+    case 'notMarked':
+      return { tone: markTone(mark), sign: '–', word: t.studentLessons.notMarked };
+    case 'stopped':
+      return { tone: STOPPED_TONE, sign: STOPPED_SIGN, word: t.paymentStops.stopped };
+    default:
+      return { tone: markTone(mark), sign: attendanceInitial(t, mark), word: attendanceLabel(t, mark) };
+  }
+}
 
+/** Drawn, not typed: a font's own arrow is as wide as two digits, too wide for a phone's square. */
+const ARROW = 'h-[7px] w-[7px] shrink-0 stroke-[4] box-mid:h-2 box-mid:w-2';
+
+/**
+ * A lesson's mark in its small square. An upcoming lesson has none. With two or more
+ * groups in the month each keeps its group's dot, on the corner, where it takes no width.
+ */
+function Sign({ item, today, dot, away = false }: { item: Placed; today: DateOnly; dot: boolean; away?: boolean }) {
+  const { t } = useI18n();
+  const { tone, sign } = signOf(t, item, today, away);
+  const colour = `${dotClass(item.colour)} ${away ? 'opacity-50' : ''}`;
+  if (sign === null) return dot ? <span className={`my-[5px] h-2 w-2 shrink-0 rounded-full box-mid:my-1.5 ${colour}`} /> : null;
+
+  // Uzbek "Kch" and a moved lesson's day are three characters, so they come smaller.
+  const size =
+    typeof sign === 'string' && sign.length === 1
+      ? 'min-w-[17px] px-[3px] text-[11px] box-mid:min-w-5 box-mid:px-1 box-mid:text-xs'
+      : 'px-[1px] text-[10px] tracking-tight box-mid:px-0.5 box-mid:text-[11px] box-mid:tracking-normal';
   return (
     <span
-      title={`${item.group.courseName} · ${lesson.startTime}–${lesson.endTime} · ${word}`}
-      className={`flex min-w-0 items-center gap-0.5 rounded px-0.5 py-0.5 text-[10px] font-semibold leading-none ring-1 ring-inset sm:gap-1 sm:px-1 sm:text-[11px] ${tone}`}
+      className={`relative flex h-[18px] shrink-0 items-center justify-center rounded-[5px] font-bold leading-none ring-1 ring-inset box-mid:h-5 ${size} ${tone}`}
     >
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full sm:h-2 sm:w-2 ${dotClass(item.colour)} ${away ? 'opacity-50' : ''}`} />
-      <span className="truncate">{sign}</span>
+      {sign}
+      {dot && <span className={`absolute -right-0.5 -top-[3px] h-[7px] w-[7px] rounded-full box-mid:-right-[3px] box-mid:h-2 box-mid:w-2 ${colour}`} />}
     </span>
   );
 }
 
+/** A day: one line, unless it has several lessons or a sign too wide for it, and then it grows. */
 function DayCell({
   date,
   today,
   lessons,
   ghosts,
+  dots,
   onPick,
 }: {
   date: DateOnly;
   today: DateOnly;
   lessons: Placed[];
   ghosts: Placed[];
+  dots: boolean;
   onPick: () => void;
 }) {
+  const { t } = useI18n();
   const isToday = date === today;
   const base =
-    'flex min-h-[3.25rem] min-w-0 flex-col gap-0.5 rounded-lg border p-1 text-left sm:min-h-[3.75rem] sm:gap-1 sm:rounded-xl sm:p-1.5';
+    'flex min-w-0 flex-wrap content-start items-start gap-x-px gap-y-[3px] rounded-lg border py-1.5 pl-[3px] pr-[2px] text-left text-xs leading-[18px] box-mid:pl-1.5 box-mid:pr-1 box-mid:text-sm box-mid:leading-5';
   const ring = isToday ? 'border-sky-500 bg-sky-50 ring-1 ring-sky-500' : '';
 
   // A day with nothing on it is plain, and nothing to open.
   if (lessons.length === 0 && ghosts.length === 0) {
     return (
-      <div className={`${base} ${ring || 'border-transparent bg-slate-50'}`}>
-        <span className={`text-xs leading-none sm:text-sm ${isToday ? 'font-semibold text-sky-700' : 'text-slate-400'}`}>{dayOf(date)}</span>
+      <div className={`${base} ${ring || 'border-transparent bg-slate-50'} ${isToday ? 'font-semibold text-sky-700' : 'text-slate-400'}`}>
+        {dayOf(date)}
       </div>
     );
   }
 
   const number = lessons.length === 0 ? 'text-slate-400 line-through' : isToday ? 'text-sky-700' : 'text-slate-900';
+  const hover = (item: Placed, away: boolean) =>
+    `${item.group.courseName} · ${item.lesson.startTime}–${item.lesson.endTime} · ${signOf(t, item, today, away).word}`;
   return (
     <button
       type="button"
       onClick={onPick}
+      title={[...lessons.map((item) => hover(item, false)), ...ghosts.map((item) => hover(item, true))].join('\n')}
       className={`${base} ${ring || (lessons.length === 0 ? 'border-slate-200 bg-slate-100' : 'border-slate-200 bg-white')} transition hover:shadow-sm`}
     >
-      <span className={`text-xs font-semibold leading-none sm:text-sm ${number}`}>{dayOf(date)}</span>
-      {lessons.map((item) => (
-        <Chip key={lessonKey(item.lesson)} item={item} today={today} />
-      ))}
-      {ghosts.map((item) => (
-        <Chip key={`away|${lessonKey(item.lesson)}`} item={item} today={today} away />
-      ))}
+      <span className={`font-semibold ${number}`}>{dayOf(date)}</span>
+      <span className="flex flex-1 flex-wrap justify-end gap-[3px]">
+        {lessons.map((item) => (
+          <Sign key={lessonKey(item.lesson)} item={item} today={today} dot={dots} />
+        ))}
+        {ghosts.map((item) => (
+          <Sign key={`away|${lessonKey(item.lesson)}`} item={item} today={today} dot={dots} away />
+        ))}
+      </span>
     </button>
   );
 }
@@ -285,7 +317,7 @@ function tally(lessons: StudentLessonDto[], today: DateOnly) {
  * What each sign in a square means; `mark` is what the summary counts it under.
  * "Stopped" only in a month that has one: most students never meet it.
  */
-function keyItems(t: Dictionary, stopped: boolean): { mark: Mark | null; tone: string; sign: string; label: string }[] {
+function keyItems(t: Dictionary, stopped: boolean): { mark: Mark | null; tone: string; sign: ReactNode; label: string }[] {
   return [
     ...(['present', 'late', 'absent', 'excused'] as const).map((status) => ({
       mark: status,
@@ -296,11 +328,11 @@ function keyItems(t: Dictionary, stopped: boolean): { mark: Mark | null; tone: s
     ...(stopped ? [{ mark: 'stopped' as const, tone: STOPPED_TONE, sign: STOPPED_SIGN, label: t.paymentStops.stopped }] : []),
     { mark: 'notMarked', tone: markTone('notMarked'), sign: '–', label: t.studentLessons.notMarked },
     { mark: 'upcoming', tone: UPCOMING_TONE, sign: '', label: t.studentLessons.upcoming },
-    { mark: null, tone: MOVED_AWAY_TONE, sign: '→', label: t.schedules.legend.moved },
+    { mark: null, tone: MOVED_AWAY_TONE, sign: <ArrowRight className="h-2.5 w-2.5 stroke-[3]" />, label: t.schedules.legend.moved },
   ];
 }
 
-function Swatch({ tone, sign }: { tone: string; sign: string }) {
+function Swatch({ tone, sign }: { tone: string; sign: ReactNode }) {
   return (
     <span
       className={`inline-flex h-4 min-w-[1rem] shrink-0 items-center justify-center rounded px-0.5 text-[10px] font-semibold leading-none ring-1 ring-inset ${tone}`}
@@ -310,78 +342,36 @@ function Swatch({ tone, sign }: { tone: string; sign: string }) {
   );
 }
 
-/** Under the calendar, below 1280 px: the month in one line. */
-function MonthSummary({ lessons, today }: { lessons: StudentLessonDto[]; today: DateOnly }) {
-  const { t } = useI18n();
-  const { counts, percent } = tally(lessons, today);
-  const { present, late, absent, excused, stopped, notMarked } = counts;
-  const dot = <span className="text-slate-300"> · </span>;
-  const part = (label: string, n: number, tone: string) => (
-    <>
-      {dot}
-      {label} <b className={tone}>{n}</b>
-    </>
-  );
-
-  return (
-    <p className="text-sm text-slate-600">
-      <b className="text-slate-900">{lessons.length}</b> {t.schedules.lessonsWord(lessons.length)}
-      {part(attendanceLabel(t, 'present'), present, 'text-emerald-600')}
-      {part(attendanceLabel(t, 'late'), late, 'text-amber-600')}
-      {part(attendanceLabel(t, 'absent'), absent, 'text-rose-600')}
-      {part(attendanceLabel(t, 'excused'), excused, 'text-sky-600')}
-      {stopped > 0 && part(t.paymentStops.stopped, stopped, 'text-rose-700')}
-      {notMarked > 0 && part(t.studentLessons.notMarked, notMarked, 'text-slate-900')}
-      {percent !== null && (
-        <>
-          {dot}
-          {t.schedules.attendanceWord} <b className="text-emerald-600">{percent}%</b>
-        </>
-      )}
-    </p>
-  );
-}
-
-function Legend({ stopped }: { stopped: boolean }) {
-  const { t } = useI18n();
-  return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-      {keyItems(t, stopped).map((item) => (
-        <span key={item.label} className="flex items-center gap-1.5 text-xs text-slate-500">
-          <Swatch tone={item.tone} sign={item.sign} />
-          {item.label}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 /**
- * Beside the calendar, from 1280 px: the month's attendance, then the key with
- * how many of the month's lessons carry each sign, so nothing is said twice.
+ * The month's attendance, then the key with how many of its lessons carry each sign.
+ * Beside the calendar where the card has room for both, else under it in a line or two.
  */
-function SideKey({ lessons, today }: { lessons: StudentLessonDto[]; today: DateOnly }) {
+function Counts({ lessons, today, hidden }: { lessons: StudentLessonDto[]; today: DateOnly; hidden: boolean }) {
   const { t } = useI18n();
   const { counts, percent } = tally(lessons, today);
   return (
-    <div className="space-y-4">
-      <div>
-        <p className="text-xs font-medium text-slate-500">{t.school.attendance.percent}</p>
-        <p className={`text-2xl font-semibold leading-tight ${percent === null ? 'text-slate-400' : 'text-emerald-600'}`}>
+    <div
+      className={`flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-slate-100 pt-3 box-wide:block box-wide:w-[11.5rem] box-wide:shrink-0 box-wide:border-l box-wide:border-t-0 box-wide:pl-6 box-wide:pt-0 ${hidden ? 'invisible' : ''}`}
+    >
+      <div className="flex items-baseline gap-2 box-wide:block">
+        <p
+          title={t.schedules.attendance}
+          className={`text-lg font-semibold leading-5 box-wide:text-2xl box-wide:leading-[1.875rem] ${percent === null ? 'text-slate-400' : 'text-emerald-600'}`}
+        >
           {percent === null ? '—' : `${percent}%`}
         </p>
         <p className="text-sm text-slate-600">
           <b className="text-slate-900">{lessons.length}</b> {t.schedules.lessonsWord(lessons.length)}
         </p>
       </div>
-      <ul className="space-y-1.5 border-t border-slate-100 pt-3">
+      <ul className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px] leading-5 text-slate-600 box-wide:mt-3.5 box-wide:grid box-wide:border-t box-wide:border-slate-100 box-wide:pt-3 box-wide:text-sm">
         {keyItems(t, counts.stopped > 0).map((item) => (
-          <li key={item.label} className="flex items-center gap-2 text-sm text-slate-600">
-            {/* A slot as wide as the widest sign (Uzbek "Kch"), so the words line up. */}
-            <span className="flex w-7 shrink-0">
+          <li key={item.label} className="flex items-center gap-1.5">
+            {/* Side by side, a slot as wide as the widest sign (Uzbek "Kch"), so the words line up. */}
+            <span className="flex shrink-0 box-wide:w-7">
               <Swatch tone={item.tone} sign={item.sign} />
             </span>
-            <span className="min-w-0 flex-1">{item.label}</span>
+            <span className="min-w-0 box-wide:flex-1">{item.label}</span>
             {item.mark && (
               <b className={`tabular-nums ${counts[item.mark] > 0 ? 'text-slate-900' : 'font-normal text-slate-400'}`}>
                 {counts[item.mark]}

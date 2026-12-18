@@ -7,7 +7,7 @@ import { currentDate, formatContactPhone } from '@edu/core';
 import { GroupFullNote } from '@/components/GroupFullNote';
 import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
-import { StudentLessonsTab } from '@/components/schedule/StudentLessonsTab';
+import { StudentLessonsCard } from '@/components/schedule/StudentLessonsCard';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
 import { PaymentStopTag } from '@/components/payment-stops/PaymentStopTag';
 import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
@@ -43,6 +43,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   // Private schools get their academic record alongside the course-centre view.
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
+  // A course centre student's lessons stand beside the details, for whoever the
+  // server answers about them; a school has none of it and never asks.
+  const showLessons = organization?.type === 'course_center' && can('students.view');
   const { data: academic } = useStudentAcademic(studentId, isSchool);
   // One cache entry, keyed under the students family, so any write that
   // invalidates `['students']` — including the edit modal on the list page
@@ -69,7 +72,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     | 'schoolGrades'
     | 'attendance'
     | 'calendar'
-    | 'lessons'
   >('groups');
   const [addGroupOpen, setAddGroupOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -261,6 +263,20 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
   const _currentMonthKey = getMonthKey(new Date());
 
+  const studentName = `${student.firstName} ${student.lastName}`;
+  const actions = (
+    <div className="flex flex-wrap gap-2">
+      <StudentContractButton studentId={studentId} studentName={studentName} guardianName={student.guardianName ?? null} />
+      <StudentTaskButton studentId={studentId} studentName={studentName} />
+      {isSchool && <SchoolStudentActions studentId={studentId} studentName={studentName} />}
+      {can('students.update') && (
+        <Button variant="secondary" onClick={() => onEdit(student)}>
+          <Pencil size={16} /> {t.studentDetail.editProfile}
+        </Button>
+      )}
+    </div>
+  );
+
   const tabs = [
     ...(isSchool
       ? [
@@ -289,8 +305,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
         ]
       : []),
     { key: 'groups' as const, label: t.studentDetail.tabs.groups, icon: <BookOpen size={16} />, count: activeEnrollments.length },
-    // A course centre student's lessons and marks; a school has its own attendance tab.
-    ...(isSchool ? [] : [{ key: 'lessons' as const, label: t.studentDetail.tabs.lessons, icon: <UserCheck size={16} /> }]),
     // Money is the Payments menu's to show; a role without it never sees these tabs.
     ...(can('payments.view')
       ? [
@@ -312,72 +326,106 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
       <StudentOpenTasks studentId={studentId} />
 
-      {/* Profile header */}
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-100 text-xl font-bold text-sky-700">
-              {student.firstName[0]}{student.lastName[0]}
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">{student.firstName} {student.lastName}</h1>
-              <div className="mt-1 flex items-center gap-2">
-                <Badge status={student.status} />
-                <span className="text-sm text-slate-400">{t.studentDetail.joined(formatDate(student.createdAt))}</span>
+      {/* Profile header: at a course centre the details and the attendance calendar, half each from 1280 px up. */}
+      {isSchool ? (
+        <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-100 text-xl font-bold text-sky-700">
+                {student.firstName[0]}{student.lastName[0]}
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900">{studentName}</h1>
+                <div className="mt-1 flex items-center gap-2">
+                  <Badge status={student.status} />
+                  <span className="text-sm text-slate-400">{t.studentDetail.joined(formatDate(student.createdAt))}</span>
+                </div>
               </div>
             </div>
+            {actions}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <StudentContractButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} guardianName={student.guardianName ?? null} />
-            <StudentTaskButton studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
-            {isSchool && (
-              <SchoolStudentActions studentId={studentId} studentName={`${student.firstName} ${student.lastName}`} />
-            )}
-            {can('students.update') && (
-              <Button variant="secondary" onClick={() => onEdit(student)}>
-                <Pencil size={16} /> {t.studentDetail.editProfile}
-              </Button>
-            )}
-          </div>
-        </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {isSchool && <InfoItem label={t.school.profile.studentId} value={studentNumber(student.studentNumber)} />}
-          {isSchool && (
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <InfoItem label={t.school.profile.studentId} value={studentNumber(student.studentNumber)} />
             <InfoItem
               label={t.school.profile.currentClass}
               value={academic?.currentClass ? `${academic.currentClass.className} · ${academic.currentClass.academicYearName}` : null}
             />
-          )}
-          <InfoItem label={t.common.email} value={student.email} />
-          <InfoItem label={t.common.phone} value={formatContactPhone(student.phone) || null} />
-          <InfoItem label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
-          <InfoItem label={t.students.gender} value={student.gender ? t.gender[student.gender] : null} />
-          <InfoItem label={t.studentDetail.guardian} value={student.guardianName} />
-          <InfoItem label={t.students.guardianPhone} value={formatContactPhone(student.guardianPhone) || null} />
-          <InfoItem label={t.common.address} value={student.address} />
-          <InfoItem label={t.common.subjects} value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
-          <InfoItem label={t.common.office} value={student.officeName ?? null} />
-        </div>
-
-        {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
-        {can('payments.view') && (
-          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
-            <div>
-              <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
-              <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
-              <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">{t.common.outstanding}</p>
-              <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
-            </div>
+            <InfoItem label={t.common.email} value={student.email} />
+            <InfoItem label={t.common.phone} value={formatContactPhone(student.phone) || null} />
+            <InfoItem label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
+            <InfoItem label={t.students.gender} value={student.gender ? t.gender[student.gender] : null} />
+            <InfoItem label={t.studentDetail.guardian} value={student.guardianName} />
+            <InfoItem label={t.students.guardianPhone} value={formatContactPhone(student.guardianPhone) || null} />
+            <InfoItem label={t.common.address} value={student.address} />
+            <InfoItem label={t.common.subjects} value={student.subjects && student.subjects.length > 0 ? student.subjects.join(', ') : null} />
+            <InfoItem label={t.common.office} value={student.officeName ?? null} />
           </div>
-        )}
-      </div>
+
+          {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
+          {can('payments.view') && (
+            <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
+              <div>
+                <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
+                <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
+                <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">{t.common.outstanding}</p>
+                <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={`mb-6 grid grid-cols-1 gap-4 sm:gap-5 ${showLessons ? 'xl:grid-cols-2' : ''}`}>
+          <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-lg font-bold text-sky-700 sm:h-16 sm:w-16 sm:text-xl">
+                  {student.firstName[0]}{student.lastName[0]}
+                </div>
+                <div className="min-w-0">
+                  <h1 className="break-words text-xl font-bold text-slate-900 sm:text-2xl">{studentName}</h1>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Badge status={student.status} />
+                    <span className="text-sm text-slate-400">{t.studentDetail.joined(formatDate(student.createdAt))}</span>
+                  </div>
+                </div>
+              </div>
+              {actions}
+            </div>
+
+            <div className="my-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <InfoItem wrap label={t.common.phone} value={formatContactPhone(student.phone) || null} />
+              <InfoItem wrap label={t.studentDetail.guardian} value={student.guardianName} />
+              <InfoItem wrap label={t.students.guardianPhone} value={formatContactPhone(student.guardianPhone) || null} />
+              <InfoItem wrap label={t.students.dateOfBirth} value={formatDate(student.dateOfBirth)} />
+              <InfoItem wrap label={t.students.gender} value={student.gender ? t.gender[student.gender] : null} />
+              <InfoItem wrap label={t.common.email} value={student.email} />
+              <InfoItem wrap label={t.common.subjects} value={(student.subjects ?? []).join(', ') || null} />
+              <InfoItem wrap label={t.common.office} value={student.officeName ?? null} />
+              <div className="col-span-2 sm:col-span-1">
+                <InfoItem wrap label={t.common.address} value={student.address} />
+              </div>
+            </div>
+
+            {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
+            {can('payments.view') && (
+              <div className="mt-auto grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
+                <Sum label={t.common.totalBilled} amount={totalDue} tone="text-slate-900" />
+                <Sum label={t.common.totalPaid} amount={totalPaid} tone="text-emerald-600" />
+                <Sum label={t.common.outstanding} amount={outstanding} tone="text-rose-600" />
+              </div>
+            )}
+          </section>
+
+          {showLessons && <StudentLessonsCard key={studentId} studentId={studentId} />}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
@@ -402,7 +450,6 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {tab === 'schoolGrades' && <SchoolGradesTab studentId={studentId} />}
       {tab === 'calendar' && <StudentCalendarTab studentId={studentId} />}
       {tab === 'attendance' && <StudentAttendanceTab studentId={studentId} />}
-      {tab === 'lessons' && <StudentLessonsTab studentId={studentId} />}
 
       {/* Groups tab */}
       {tab === 'groups' && (
@@ -733,11 +780,26 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   );
 }
 
-function InfoItem({ label, value }: { label: string; value: string | null }) {
+/** `wrap`: in a narrow column, where a long address or email breaks instead of running over its neighbour. */
+function InfoItem({ label, value, wrap = false }: { label: string; value: string | null; wrap?: boolean }) {
   return (
-    <div>
+    <div className={wrap ? 'min-w-0 break-words' : undefined}>
       <p className="text-xs font-medium text-slate-400">{label}</p>
       <p className="mt-0.5 text-sm text-slate-700">{value || '—'}</p>
+    </div>
+  );
+}
+
+/** One of the three sums under the details. In a narrow column the currency goes to the next line, never half the number. */
+function Sum({ label, amount, tone }: { label: string; amount: number; tone: string }) {
+  const text = formatCurrency(amount);
+  const unit = text.lastIndexOf(' ');
+  return (
+    <div className="flex min-w-0 flex-col justify-between">
+      <p className="break-words text-xs text-slate-400">{label}</p>
+      <p className={`mt-1 text-sm font-bold sm:text-lg ${tone}`}>
+        <span className="whitespace-nowrap">{text.slice(0, unit)}</span> {text.slice(unit + 1)}
+      </p>
     </div>
   );
 }

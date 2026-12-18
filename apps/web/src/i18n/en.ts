@@ -393,7 +393,6 @@ export const en = {
     tabs: {
       groups: 'Groups',
       months: 'Payment Months',
-      lessons: 'Attendance',
       payments: 'Payment History',
       logs: 'Activity Logs',
     },
@@ -973,13 +972,10 @@ export const en = {
   },
 
   studentLessons: {
-    empty: 'No lessons this month.',
+    loadFailed: 'Could not load the attendance.',
+    retry: 'Try again',
     notMarked: 'Not marked',
     upcoming: 'Upcoming',
-    came: (came: number, total: number) => `Came to ${came} of ${total}`,
-    view: 'View',
-    calendarView: 'Calendar',
-    listView: 'List',
     movedFrom: (date: string) => `Moved from ${date}`,
     movedTo: (date: string) => `Moved to ${date}`,
   },

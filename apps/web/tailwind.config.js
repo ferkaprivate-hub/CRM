@@ -95,5 +95,13 @@ export default {
         '@media print': { '.dark': { ...light, colorScheme: 'light' } },
       });
     }),
+    // Laid out by the width of the box it stands in, not the screen's: the box says
+    // `[container-type:inline-size]`, and what is inside uses these. Between a phone and
+    // half a laptop screen, then room for two parts side by side. Below 400 px, and in a
+    // browser without container queries, neither applies.
+    plugin(({ addVariant }) => {
+      addVariant('box-mid', '@container (min-width: 25rem)');
+      addVariant('box-wide', '@container (min-width: 44rem)');
+    }),
   ],
 };

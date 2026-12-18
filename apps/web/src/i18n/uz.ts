@@ -383,7 +383,6 @@ export const uz: Dictionary = {
     tabs: {
       groups: 'Guruhlar',
       months: 'Oylar bo‘yicha to‘lov',
-      lessons: 'Davomat',
       payments: 'To‘lovlar tarixi',
       logs: 'Faoliyat tarixi',
     },
@@ -954,13 +953,10 @@ export const uz: Dictionary = {
   },
 
   studentLessons: {
-    empty: 'Bu oyda dars yo‘q.',
+    loadFailed: 'Davomatni yuklab bo‘lmadi.',
+    retry: 'Qayta urinish',
     notMarked: 'Belgilanmagan',
     upcoming: 'Hali bo‘lmagan',
-    came: (came: number, total: number) => `${total} darsdan ${came} tasiga keldi`,
-    view: 'Ko‘rinish',
-    calendarView: 'Kalendar',
-    listView: 'Ro‘yxat',
     movedFrom: (date: string) => `${date}dan ko‘chirilgan`,
     movedTo: (date: string) => `${date}ga ko‘chirilgan`,
   },

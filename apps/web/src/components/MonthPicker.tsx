@@ -23,6 +23,7 @@ export function MonthPicker({
   nextLabel,
   min,
   max,
+  inCorner = false,
 }: {
   /** The month shown, `YYYY-MM`. */
   value: string;
@@ -35,6 +36,11 @@ export function MonthPicker({
   min?: string;
   /** The latest month that may be chosen, `YYYY-MM`; none when omitted. */
   max?: string;
+  /**
+   * At the right end of a card's title: narrower on a phone, so the title fits
+   * beside it, and the year opens from its right edge, so the screen never cuts it.
+   */
+  inCorner?: boolean;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -93,7 +99,9 @@ export function MonthPicker({
           aria-haspopup="dialog"
           aria-expanded={open}
           title={t.monthPicker.choose}
-          className="min-w-[9rem] rounded-md px-2 py-1 text-center text-sm font-medium text-slate-900 transition hover:bg-slate-100"
+          className={`rounded-md py-1 text-center text-sm font-medium text-slate-900 transition hover:bg-slate-100 ${
+            inCorner ? 'min-w-[7rem] whitespace-nowrap px-1 sm:min-w-[9rem] sm:px-2' : 'min-w-[9rem] px-2'
+          }`}
         >
           {formatMonth(value)}
         </button>
@@ -107,7 +115,9 @@ export function MonthPicker({
           ref={panel}
           role="dialog"
           aria-label={t.monthPicker.choose}
-          className="absolute left-1/2 top-full z-30 mt-2 w-64 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+          className={`absolute top-full z-30 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg ${
+            inCorner ? 'right-0' : 'left-1/2 -translate-x-1/2'
+          }`}
         >
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => setYear((y) => y - 1)} className={yearArrow} aria-label={t.monthPicker.previousYear}>
