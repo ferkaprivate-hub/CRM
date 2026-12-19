@@ -32,6 +32,7 @@ import { addDays } from '../school/school.dates';
 import { dottedDate } from '../schedules/lesson-dates';
 import { ScheduleClashService } from '../schedules/schedule-clash.service';
 import type { MoveStudentDto } from './dto/move-student.dto';
+import { lockEnrolment } from './enrollment-lock';
 
 /** Everything a move works out before it writes anything; the preview is this without the writes. */
 interface Prepared {
@@ -72,8 +73,9 @@ const monthOfRow = (p: Payment): MonthKey => monthKeyOf(p.billingMonth);
  * `endedByMove` / `startedByMove`); older months stay as they are, owed or not.
  *
  * One transaction (the request's), in the lock order of **Payment stops**: the
- * clash lock (so no register is saved for him meanwhile), his enrolment, the
- * two groups' payment rows, then the payment stops.
+ * clash lock (so no register is saved for him meanwhile), his enrolment, his
+ * place in the new group (`lockEnrolment`), the two groups' payment rows, then
+ * the payment stops.
  */
 @Injectable()
 export class MoveStudentService {
@@ -235,6 +237,8 @@ export class MoveStudentService {
     if (to.endDate && (to.endDate < today || to.endDate < startDate)) {
       throw new BadRequestException(msg('move.groupEnded', { date: dottedDate(startDate) }));
     }
+    // Nobody can be adding him to that group, or bringing him back to it, meanwhile.
+    if (lock) await lockEnrolment(this.enrollments, old.studentId, to.id);
     if (await this.enrollments.exists({ studentId: old.studentId, courseId: to.id, status: 'active' })) {
       throw new ConflictException(msg('move.alreadyThere'));
     }

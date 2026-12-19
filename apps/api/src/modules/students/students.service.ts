@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { parseContactPhone } from '@edu/core';
-import { MoreThan, type DeepPartial, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
+import { MoreThan, Raw, type DeepPartial, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
 import { msg } from '../../common/i18n';
 import { CrudService } from '../../common/services/crud.service';
+import { fullNameContains } from '../../common/services/list-search';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Payment, Student } from '../../database/entities';
@@ -21,7 +22,7 @@ export class StudentsService extends CrudService<Student> {
       repos,
       Student,
       'notFound.student',
-      ['firstName', 'lastName', 'phone', 'guardianPhone', 'email'],
+      ['phone', 'guardianPhone', 'email'],
       ['firstName', 'lastName', 'status', 'createdAt'],
       { column: 'firstName', dir: 'ASC' },
     );
@@ -33,7 +34,24 @@ export class StudentsService extends CrudService<Student> {
     const where: FindOptionsWhere<Student> = {};
     if (q.status) where.status = q.status;
     if (q.officeId) where.officeId = q.officeId;
+    // Who can be added to a group: everyone who is not in it now. A student of
+    // this organization can only have enrolments of this organization (the
+    // composite foreign key), so the group's id is enough.
+    if (q.notInCourseId) {
+      where.id = Raw(
+        (id) =>
+          `NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = ${id} AND e.course_id = :notInCourseId AND e.status = 'active')`,
+        { notInCourseId: q.notInCourseId },
+      );
+    }
     return where;
+  }
+
+  /** Two students with one first name are in the order of their last names. */
+  protected override readonly thenBy = { lastName: 'ASC' } as const;
+
+  protected override searchWhere(pattern: string): FindOptionsWhere<Student>[] {
+    return [{ firstName: fullNameContains(pattern) }, ...super.searchWhere(pattern)];
   }
 
   protected override listRelations(): FindManyOptions<Student>['relations'] {

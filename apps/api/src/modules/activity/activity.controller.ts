@@ -101,6 +101,8 @@ export class ActivityController {
     }
     const [items, total] = await entries
       .orderBy('a.createdAt', 'DESC')
+      // Entries of one request share their moment; the id keeps pages from repeating or skipping one.
+      .addOrderBy('a.id', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize)
       .getManyAndCount();

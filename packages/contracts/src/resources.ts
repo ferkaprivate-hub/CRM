@@ -523,7 +523,21 @@ export interface ExpenseDto {
   amount: number;
   expenseDate: DateOnly;
   vendor: string | null;
+  /** The branch it belongs to. Null: none, so it counts only for all offices together. */
+  officeId: string | null;
+  officeName: string | null;
   createdAt: Timestamp;
+}
+
+/** What the Expenses list's `officeId` filter takes for the ones with no branch. */
+export const NO_OFFICE = 'none';
+
+/** `GET /expenses/summary`: a month's expenses added up, however many there are. */
+export interface ExpenseSummaryDto {
+  total: number;
+  count: number;
+  /** Only the categories that have any. */
+  byCategory: { category: ExpenseCategory; total: number; count: number }[];
 }
 
 export interface CreateExpenseDto {
@@ -532,6 +546,7 @@ export interface CreateExpenseDto {
   amount: number;
   expenseDate: DateOnly;
   vendor?: string | null;
+  officeId?: string | null;
 }
 
 export type UpdateExpenseDto = Partial<CreateExpenseDto>;

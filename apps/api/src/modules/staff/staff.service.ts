@@ -56,7 +56,8 @@ export class StaffService {
       // Teacher sign-ins belong to the Teachers page.
       where: { role: In(['admin', 'member']) },
       relations: { office: true, assignedRole: true },
-      order: { fullName: 'ASC' },
+      // The id settles two people with one name, so paging neither repeats nor skips anyone.
+      order: { fullName: 'ASC', id: 'ASC' },
       skip: (page - 1) * pageSize,
       take: pageSize,
     });

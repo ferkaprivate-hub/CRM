@@ -2,9 +2,10 @@ import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { mapPage, toExpenseDto } from '../../common/serializers';
-import { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import type { ExpenseSummaryDto } from '@edu/contracts';
 import type { Expense } from '../../database/entities';
 import { CreateExpenseDto, UpdateExpenseDto } from './dto/expense.dto';
+import { ExpenseListQueryDto, ExpenseSummaryQueryDto } from './dto/expense-query.dto';
 import { ExpensesService } from './expenses.service';
 
 const describe = (verb: string) => (e: Expense) => ({
@@ -19,8 +20,15 @@ export class ExpensesController {
 
   @Get()
   @Permission('expenses.view')
-  async list(@Query() query: PaginationQueryDto) {
+  async list(@Query() query: ExpenseListQueryDto) {
     return mapPage(await this.service.list(query), toExpenseDto);
+  }
+
+  /** A month's expenses added up, whole and by category. */
+  @Get('summary')
+  @Permission('expenses.view')
+  summary(@Query() query: ExpenseSummaryQueryDto): Promise<ExpenseSummaryDto> {
+    return this.service.summary(query);
   }
 
   @Get(':id')

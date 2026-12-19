@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
+  balanceOf,
   billsDaily,
   buildPaymentTimeline,
   chargeForMonth,
@@ -20,6 +21,7 @@ import {
   type DateOnly,
   type MonthEntry,
   type MonthKey,
+  type TimelineBalance,
   type TimelineSummary,
 } from '@edu/contracts';
 import { addMonths, datesOnWeekdays, firstDayOfMonth, lastDayOfMonth, monthKeyOf } from '@edu/core';
@@ -37,7 +39,7 @@ import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Payment, Settings } from '../../database/entities';
 import type { Course, StudentDiscount } from '../../database/entities';
 import { BillingTypeService } from './billing-type.service';
-import { pairKey, TimelineInputLoader, type TimelineInputs } from './timeline-input.loader';
+import { pairKey, type TimelineFilter, TimelineInputLoader, type TimelineInputs } from './timeline-input.loader';
 
 /** Which recorded months `recalculate` works out again, and how. */
 export interface RecalculateScope {
@@ -63,6 +65,8 @@ export interface EnrollmentTimeline {
   courseName: string;
   entries: MonthEntry[];
   summary: TimelineSummary;
+  /** Billed, paid and what is late today, by the Debtors rule. */
+  balance: TimelineBalance;
 }
 
 /**
@@ -269,13 +273,14 @@ export class PaymentTimelineService {
         courseName: course?.name ?? 'Unknown group',
         entries,
         summary: summarizeTimeline(entries),
+        balance: balanceOf(entries, this.clock.today()),
       };
     });
   }
 
   /** Timelines for every enrolment matching the filter (see the loader for which). */
   async build(
-    filter: { studentId?: string; courseId?: string } = {},
+    filter: TimelineFilter = {},
     monthKey?: MonthKey,
   ): Promise<EnrollmentTimeline[]> {
     const inputs = await this.loader.load(filter);

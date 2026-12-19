@@ -191,8 +191,39 @@ which rolls back a day east of UTC — every due date was one day early.
   timetable lesson) that has not ended. Each refusal says what to do instead. The same
   discount can't be given twice on one student and group, and an old enrolment can't be
   brought back while a newer one is active — both used to bill twice.
+- **A student is in a group once, whatever arrives at the same moment.** Everything that makes
+  an enrolment active (`create`, bringing one back, a move) calls `lockEnrolment` for the
+  student and group **before** asking whether he is there; asking first let two clicks enrol
+  him twice. No unique index: production may already hold doubles, and it would fail on them.
+- **"Is it late" is one function**, `isLate` in `@edu/finance` (`balance.ts`): something is
+  still owed and the due date has passed (a month with no due date: its last day). Debtors,
+  the dashboard, a student's page, the warnings, the Telegram lists and the payment stops all
+  ask it. Never write a second one.
 - The dashboard's "overdue" is Debtors' (owed after the due date, every month), not the
   rows whose saved status says so; a partly paid month keeps "partial" past its due date.
+- **A student's three sums never come from adding up payment rows**: a month nobody has
+  recorded has no row, so a student who had never paid used to owe nothing. `GET
+  /payments/balance` (and `balance` on each timeline, `balanceOf`) says: **outstanding** is
+  what is late, exactly his line on Debtors → Jami; **paid** is everything handed over, months
+  ahead and groups he has left included; **billed** is what has fallen due plus what was paid
+  ahead. So billed = paid + outstanding + unpaid one-time − overpaid, and the last two are
+  written under the sums when there are any. The foot of Payment History shows the same three.
+- **"Expected" counts every student's fee, recorded or not** (the owner's decision of
+  2026-12-19): the payment records as they are, plus what the timeline says the months
+  without a record cost (`unrecordedFees`). A recorded month counts once, also one of a student
+  who has left, so collected does not pass expected only because somebody left; one-time
+  payments count. The dashboard asks it for this month, a group's page (`GET
+  /payments/group-summary`) for every month up to this one plus later ones already recorded.
+  `billedThisMonth`, `/payments/summary` (the Payments cards) and `revenue-trend` are still the
+  records alone.
+- **An expense may belong to a branch** (`expenses.office_id`, the owner's decision of
+  2026-12-19), optional, offered only where the organization has branches. Deleting a branch
+  leaves its expenses with none. Expenses → "No office" finds those, to fill them in.
+- **A branch on the dashboard is that branch in every number**: the student's own branch for
+  students, enrolments, expected, collected, overdue, pending and debts (wherever the group
+  is), the group's for groups and the teachers of its running groups, the expense's for
+  expenses. What has no branch counts only under "All offices", so the branches and "no
+  branch" always add up to it, and the screen says how much of this month's expenses that is.
 - A month that costs nothing (a group fee of 0, a full scholarship, a 100% discount) is
   `free` — *To'lov yo'q* — never "unpaid"; it is not a debt and the bot's statistics
   leave it out. A group's "this month" column reads the timeline, not payment rows.
@@ -278,6 +309,25 @@ httpOnly, and "am I signed in" is whether `GET /auth/me` succeeds.
 Query keys live in `src/queries/keys.ts` with the **filter object always last**, so a
 prefix invalidation catches every page and `keepPreviousData` gives flicker-free
 pagination.
+
+**No list stops at 100 rows.** The API gives at most `MAX_PAGE_SIZE` (100) rows a page,
+whatever is asked for, so `pageSize: 500` quietly loses the rest, and a sum over one page is
+wrong. Two ways, never a third:
+
+- A picker or a list that stays short is loaded whole: `useAllStudents`, `useAllCourses`,
+  `useAllTeachers`, `useAllStaff`, `useAllRooms`, `useAllOffices`, `useAllDiscounts`
+  (`queries/loadAll.ts`, page after page, five at a time). Pass `enabled` so a window's picker
+  loads only when it opens.
+- What grows without end is **paged, searched and filtered by the server**: Students, Payments,
+  Expenses, a group's payments, activity. `usePages` + `useWithin` + `Pagination`, a debounced
+  term, `restart()` on every change of search or filter. Sums come from the server too
+  (`/payments/summary`, `/expenses/summary`), never from the rows on screen.
+
+A search or filter that finds nothing says `t.common.nothingFoundTitle`, never "add your
+first". On the server a list's order always ends with the id (`CrudService.thenBy`), or equal
+rows could come twice on one page and never on another; and `?search=` goes through
+`common/services/list-search.ts`, because the databases have the C locale, where `ILIKE` does
+not ignore case in Cyrillic.
 
 **Nothing on screen may need a manual reload.** Every write goes through
 `useRefresh(KEYS)` with a module-level key list — `FINANCE_KEYS` for anything that
@@ -490,7 +540,7 @@ in first. In a browser it prints as before.
 **Groups is one table, at centres and schools alike** (Boss's decisions of 2026-12-18, #24;
 `pages/Courses.tsx`): no cards and no switch, `phone-cards` below 640 px. It loads **every**
 group (`useAllCourses`, page after page in the API's name order) because its search and
-branch filter run in the browser; `useCourses({ pageSize: 100 })` saw only the first 100. A
+branch filter run in the browser. A
 group's student count is `CourseDto.enrolledCount`, its active enrolments counted on the
 server (`CoursesService.enrolledCounts`, one query per page), as its own page counts them;
 never count in the browser from a page of enrolments, which at a bigger centre missed the
@@ -503,9 +553,10 @@ search and the branch filter, so both still look through every group and the cou
 what they found. Changing the search, the branch or the size goes back to page 1;
 opening a group or editing one keeps the page; when the last page goes (its groups
 deleted), the last one left is shown. The foot of the list is
-`components/Pagination.tsx`, made for other lists to take: the screen keeps `page` and
-`perPage`, and gives it the search row as `top` (with a scroll margin for the sticky top
-bar), which it brings back into view at every turn. Previous and Next appear only with
+`components/Pagination.tsx`, shared with Students, Payments, Expenses, a group's payments and
+the activity logs: the screen keeps `page` and `perPage` (`lib/usePages.ts`), and gives it the
+search row as `top` (with a scroll margin for the sticky top bar), which it brings back into
+view at every turn. Previous and Next appear only with
 more than one page; on the first and the last one the button in use is switched off, so
 the page number between them takes the keyboard's focus. From `lg` up a screen with it
 leaves room at its end (`lg:pb-20`), or the support chat button covers the last row's
@@ -1358,8 +1409,8 @@ late fee is **stopped in that group**: tagged in its list, left off its register
 for staff. He studies again once everything late is paid, when staff let him continue without
 paying, or for some days of extra time. Fees go on as before, and the debt stays in Debtors.
 
-**Who is late is exactly the Debtors rule**: `lateMonths` (`finance/late-months.ts`), one test
-for both. Never write a second one. A part payment is still late; older months count too. Only
+**Who is late is exactly the Debtors rule**: `lateMonths` (`finance/late-months.ts`), which is
+`isLate` from `@edu/finance` (see **Money**). Never write a second one. A part payment is still late; older months count too. Only
 an active enrolment in a group running today stops anyone (`groupPhase`).
 
 - **A case** (`payment_stops`) is one student in one group from the first stop to its end, and
@@ -1428,8 +1479,8 @@ once, and moves planned for later, are not offered.
 new group starts (`started_by_move`), the ticked discounts and own fee come along, the money
 moves, the old group's payment stop ends as `left`, and `refresh` lets him back where paid.
 Locks, in the **Payment stops** order: the clash lock (no register is saved for him
-meanwhile), his enrolment `FOR UPDATE`, both groups' payment rows `FOR UPDATE`, then the
-stops. `record()` holds his enrolment rows `FOR SHARE` on its insert path, so a payment and a
+meanwhile), his enrolment `FOR UPDATE`, his place in the new group (`lockEnrolment`), both
+groups' payment rows `FOR UPDATE`, then the stops. `record()` holds his enrolment rows `FOR SHARE` on its insert path, so a payment and a
 move never cross. One activity entry on the student (`move_group`), also shown on both groups'
 pages (`GET /activity` matches `metadata.fromCourseId`/`toCourseId`); its `amount` is removed
 for a reader without `seesMoney`, and the web then uses the `move_group_noSum` sentence.

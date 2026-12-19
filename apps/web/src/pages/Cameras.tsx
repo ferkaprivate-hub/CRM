@@ -3,7 +3,7 @@ import { Pencil, Plus, Video, VideoOff, X } from 'lucide-react';
 import type { LiveRoomDto, RoomDto } from '@edu/contracts';
 import { roomsApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
-import { useCameraLive, useRefresh, useRooms } from '@/queries/hooks';
+import { useAllRooms, useCameraLive, useRefresh } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { CameraView } from '@/components/CameraView';
 import { CameraFormModal } from '@/components/CameraFormModal';
@@ -30,8 +30,8 @@ const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 export function Cameras() {
   const can = useCan();
   const { t } = useI18n();
-  const { data: roomData, isLoading } = useRooms({ pageSize: 100 });
-  const rooms = useMemo(() => roomData?.items ?? [], [roomData]);
+  const { data: roomData, isLoading } = useAllRooms();
+  const rooms = useMemo(() => roomData ?? [], [roomData]);
   const { data: live } = useCameraLive();
   const refresh = useRefresh(ROOM_KEYS);
 

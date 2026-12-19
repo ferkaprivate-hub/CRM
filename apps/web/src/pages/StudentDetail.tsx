@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
 import { enrollmentsApi, financeApi, paymentsApi } from '@/api/resources';
-import { useCourses, useRefresh, useSettings, useStudentDetail, useTimeline } from '@/queries/hooks';
+import type { StudentBalanceDto } from '@edu/contracts';
+import { useActivity, useAllCourses, useRefresh, useSettings, useStudentBalance, useStudentDetail, useTimeline } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { currentDate, formatContactPhone } from '@edu/core';
 import { GroupFullNote } from '@/components/GroupFullNote';
-import { formatCurrency, formatDate, formatDateTime, formatMonth, getMonthKey } from '@/lib/format';
+import { formatCurrency, formatDate, formatMonth } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
 import { StudentLessonsCard } from '@/components/schedule/StudentLessonsCard';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
+import { ActivityList } from '@/components/ActivityList';
+import { usePages } from '@/lib/usePages';
 import { PaymentStopTag } from '@/components/payment-stops/PaymentStopTag';
 import { ArrowLeft, BookOpen, Calendar, CalendarDays, CheckCircle, ChevronDown, ClipboardList, History, Pencil, Plus, Trash2, User, UserCheck, UserPlus, Wallet, FileSignature } from 'lucide-react';
-import type { Student, Course, Enrollment, Payment, ActionLog, PaymentType, Settings as SettingsType } from '@/types/database';
+import type { Student, Enrollment, Payment, PaymentType, Settings as SettingsType } from '@/types/database';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
-import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { useAuth } from '@/lib/auth';
 import { useStudentAcademic } from '@/queries/school';
 import { StudentCalendarTab } from '@/components/school/StudentWeek';
@@ -54,9 +56,11 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   const student = (data?.student ?? null) as unknown as Student | null;
   const enrollments = (data?.enrollments ?? []) as unknown as Enrollment[];
   const payments = (data?.payments ?? []) as unknown as Payment[];
-  const logs = (data?.logs ?? []) as unknown as ActionLog[];
-  const { data: courseData } = useCourses({ pageSize: 100 });
-  const allCourses = (courseData?.items ?? []) as unknown as Course[];
+  // Activity grows without end, so it comes a page at a time; its count is on the tab.
+  const logPages = usePages();
+  const seesLogs = can('students.view', 'groups.view');
+  const { data: logs } = useActivity('student', studentId, { page: logPages.page, pageSize: logPages.perPage }, seesLogs);
+  const { data: allCourses = [] } = useAllCourses();
   const { data: settingsData } = useSettings();
   const settings = (settingsData ?? null) as unknown as SettingsType | null;
   const refresh = useRefresh(FINANCE_KEYS);
@@ -105,6 +109,10 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   // The billing engine runs on the server; this is its answer for this student.
   // Only a role that can see payments asks for the month-by-month timeline.
   const { data: timelines } = useTimeline({ studentId }, can('payments.view'));
+  // Billed, paid and outstanding are the server's. Adding up the payment rows
+  // here said a student who had never paid owed nothing: a month nobody has
+  // recorded has no row. Outstanding is this student's line on Debtors → Total.
+  const { data: balance } = useStudentBalance(studentId, can('payments.view'));
 
   // `null` means "use the group's fee" and 0 is a real full scholarship, so
   // this is `??`, never `||` — and never a bare Number(), which turns null
@@ -256,12 +264,15 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
   if (!student) return <EmptyState icon={<User size={32} />} title={t.studentDetail.notFoundTitle} description={t.studentDetail.notFoundBody} />;
 
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
-  const totalPaid = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
-  const totalDue = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-  const outstanding = totalDue - totalPaid;
-  const unpaidCount = payments.filter((p) => p.status !== 'paid').length;
+  // What is late, whether or not it has a payment row, and one-time payments still to pay.
+  const unpaidCount =
+    (balance?.lateMonths ?? 0) + payments.filter((p) => p.paymentType === 'one_time' && p.status !== 'paid').length;
+  // The rows of Payment History are the records only; said under the totals when those count more.
+  const beyondRows = balance !== undefined && balance.billed !== payments.reduce((sum, p) => sum + Number(p.amount), 0);
 
-  const _currentMonthKey = getMonthKey(new Date());
+  const timelineOf = (enrollmentId: string) => (timelines ?? []).find((tl) => tl.enrollmentId === enrollmentId);
+  // A group the student has left is here while something is still owed for it.
+  const monthsOf = enrollments.filter((e) => e.status === 'active' || (timelineOf(e.id)?.balance.outstanding ?? 0) > 0);
 
   const studentName = `${student.firstName} ${student.lastName}`;
   const actions = (
@@ -308,12 +319,12 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
     // Money is the Payments menu's to show; a role without it never sees these tabs.
     ...(can('payments.view')
       ? [
-          { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: activeEnrollments.length },
+          { key: 'months' as const, label: t.studentDetail.tabs.months, icon: <Calendar size={16} />, count: monthsOf.length },
           { key: 'payments' as const, label: t.studentDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length },
         ]
       : []),
     { key: 'contracts' as const, label: t.studentContracts.tab, icon: <FileSignature size={16} /> },
-    { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
+    { key: 'logs' as const, label: t.studentDetail.tabs.logs, icon: <History size={16} />, count: logs?.total ?? 0 },
     // Next to the activity log, because both answer "what happened here".
     ...(can('tasks.view') ? [{ key: 'tasks' as const, label: t.tasks.historyTab, icon: <ClipboardList size={16} /> }] : []),
   ];
@@ -362,22 +373,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
             <InfoItem label={t.common.office} value={student.officeName ?? null} />
           </div>
 
-          {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
+          {/* Billed, paid and owed are the Payments menu's to show. */}
           {can('payments.view') && (
-            <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
-              <div>
-                <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
-                <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalDue)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
-                <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">{t.common.outstanding}</p>
-                <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(outstanding)}</p>
-              </div>
-            </div>
+            <BalanceSums balance={balance} className="mt-6" />
           )}
         </div>
       ) : (
@@ -413,13 +411,9 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
               </div>
             </div>
 
-            {/* Billed, paid and owed come from payments; without that menu they would read 0. */}
+            {/* Billed, paid and owed are the Payments menu's to show. */}
             {can('payments.view') && (
-              <div className="mt-auto grid grid-cols-3 gap-3 border-t border-slate-100 pt-4">
-                <Sum label={t.common.totalBilled} amount={totalDue} tone="text-slate-900" />
-                <Sum label={t.common.totalPaid} amount={totalPaid} tone="text-emerald-600" />
-                <Sum label={t.common.outstanding} amount={outstanding} tone="text-rose-600" />
-              </div>
+              <BalanceSums balance={balance} className="mt-auto" />
             )}
           </section>
 
@@ -571,13 +565,14 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50">
                     <td colSpan={3} className="px-6 py-3 text-sm font-semibold text-slate-700">{t.common.totals}</td>
-                    <td data-label={t.common.billed} className="px-6 py-3 text-sm font-bold text-slate-900">{formatCurrency(totalDue)}</td>
-                    <td data-label={t.common.paid} className="px-6 py-3 text-sm font-bold text-emerald-600">{formatCurrency(totalPaid)}</td>
-                    <td data-label={t.common.owed} className="px-6 py-3 text-sm font-bold text-rose-600">{formatCurrency(outstanding)}</td>
+                    <td data-label={t.common.billed} className="px-6 py-3 text-sm font-bold text-slate-900">{balance ? formatCurrency(balance.billed) : '—'}</td>
+                    <td data-label={t.common.paid} className="px-6 py-3 text-sm font-bold text-emerald-600">{balance ? formatCurrency(balance.paid) : '—'}</td>
+                    <td data-label={t.common.owed} className="px-6 py-3 text-sm font-bold text-rose-600">{balance ? formatCurrency(balance.outstanding) : '—'}</td>
                     <td colSpan={3}></td>
                   </tr>
                 </tfoot>
               </table>
+              {beyondRows && <p className="border-t border-slate-100 bg-slate-50 px-6 py-3 text-xs text-slate-500">{t.studentDetail.totalsNote}</p>}
             </div>
           )}
         </div>
@@ -586,18 +581,17 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
       {/* Payment Months tab */}
       {tab === 'months' && (
         <div>
-          {activeEnrollments.length === 0 ? (
+          {monthsOf.length === 0 ? (
             <EmptyState icon={<Calendar size={32} />} title={t.studentDetail.noActiveGroupsTitle} description={t.studentDetail.noActiveGroupsBody} />
           ) : (
             <div className="space-y-3">
               {/* enrollments are already ordered by enrollmentDate desc — latest first */}
-              {activeEnrollments.map((e) => {
+              {monthsOf.map((e) => {
                 const course = allCourses.find((c) => c.id === e.courseId);
                 if (!course) return null;
                 // Entries come from GET /payments/timeline, which runs the same
                 // engine on the server against the same inputs.
-                const entries =
-                  (timelines ?? []).find((t) => t.enrollmentId === e.id)?.entries ?? [];
+                const timeline = timelineOf(e.id);
                 const hasEndDate = !!course.endDate;
                 const isOpen = openAccordions.has(e.id);
                 return (
@@ -620,6 +614,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        {e.status !== 'active' && <Badge status={e.status} />}
                         {course.level && <Badge status={course.level} />}
                         <ChevronDown
                           size={20}
@@ -629,10 +624,10 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
                     </button>
                     {isOpen && (
                       <div className="border-t border-slate-100 p-5">
-                        {entries.length === 0 ? (
+                        {!timeline?.entries.length ? (
                           <p className="text-sm text-slate-400">{t.studentDetail.noMonthsYet}</p>
                         ) : (
-                          <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(e)} hasEndDate={hasEndDate} />
+                          <PaymentTimeline entries={timeline.entries} balance={timeline.balance} courseName={course.name} courseFee={feeOf(e)} hasEndDate={hasEndDate} />
                         )}
                       </div>
                     )}
@@ -646,26 +641,7 @@ export function StudentDetail({ studentId, onBack, onEdit }: StudentDetailProps)
 
       {/* Logs tab */}
       {tab === 'logs' && (
-        <div>
-          {logs.length === 0 ? (
-            <EmptyState icon={<History size={32} />} title={t.activity.emptyTitle} description={t.activity.emptyStudent} />
-          ) : (
-            <div className="space-y-2">
-              {logs.map((log) => (
-                <div key={log.id} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                    <History size={16} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm text-slate-900">{describeActivity(t, log)}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.createdAt)}</p>
-                  </div>
-                  <Badge status="active" label={activityActionLabel(t, log.action)} />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ActivityList entityType="student" entityId={studentId} pages={logPages} empty={t.activity.emptyStudent} enabled={seesLogs} />
       )}
 
       {tab === 'tasks' && <StudentTaskHistory studentId={studentId} />}
@@ -790,9 +766,33 @@ function InfoItem({ label, value, wrap = false }: { label: string; value: string
   );
 }
 
+/**
+ * Billed, paid and outstanding under a student's details, by the Debtors rule
+ * (`GET /payments/balance`), with what else there is between the three: money
+ * paid over a month's fee, and one-time payments nobody counts as a debt.
+ */
+function BalanceSums({ balance, className }: { balance: StudentBalanceDto | undefined; className: string }) {
+  const { t } = useI18n();
+  return (
+    <div className={`${className} border-t border-slate-100 pt-4`}>
+      <div className="grid grid-cols-3 gap-3">
+        <Sum label={t.common.totalBilled} amount={balance?.billed} tone="text-slate-900" />
+        <Sum label={t.common.totalPaid} amount={balance?.paid} tone="text-emerald-600" />
+        <Sum label={t.common.outstanding} amount={balance?.outstanding} tone="text-rose-600" />
+      </div>
+      {balance && (balance.overpaid > 0 || balance.oneTimeLeft > 0) && (
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+          {balance.overpaid > 0 && <span className="font-medium text-violet-700">{t.timeline.overpaid(formatCurrency(balance.overpaid))}</span>}
+          {balance.oneTimeLeft > 0 && <span>{t.studentDetail.oneTimeLeft(formatCurrency(balance.oneTimeLeft))}</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** One of the three sums under the details. In a narrow column the currency goes to the next line, never half the number. */
-function Sum({ label, amount, tone }: { label: string; amount: number; tone: string }) {
-  const text = formatCurrency(amount);
+function Sum({ label, amount, tone }: { label: string; amount: number | undefined; tone: string }) {
+  const text = amount === undefined ? '— ' : formatCurrency(amount);
   const unit = text.lastIndexOf(' ');
   return (
     <div className="flex min-w-0 flex-col justify-between">

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { currentDate } from '@edu/core';
 import { teachersApi } from '@/api/resources';
-import { useCourses, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
+import { useAllCourses, useAllTeachers, useRefresh, useSettings } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { useSalaryTariffs } from '@/queries/salaries';
 import { TariffPicker } from '@/components/salaries/SalaryParts';
@@ -70,10 +70,8 @@ export function Teachers() {
     }
   };
   const [search, setSearch] = useState('');
-  const { data, isLoading: loading } = useTeachers({ pageSize: 100 });
-  const teachers = data?.items ?? [];
-  const { data: courseData } = useCourses({ pageSize: 100 });
-  const courses = courseData?.items ?? [];
+  const { data: teachers = [], isLoading: loading } = useAllTeachers();
+  const { data: courses = [] } = useAllCourses();
   const { data: settings } = useSettings();
   // Group rows carry a flattened `teacherName`, so renaming a teacher changes
   // what the groups list shows too.
@@ -315,8 +313,8 @@ export function Teachers() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<GraduationCap size={32} />}
-            title={t.teachers.emptyTitle}
-            description={t.teachers.emptyBody}
+            title={teachers.length ? t.common.nothingFoundTitle : t.teachers.emptyTitle}
+            description={teachers.length ? t.common.nothingFoundBody : t.teachers.emptyBody}
           />
         ) : (
           <div className="overflow-x-auto">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { TaskDto } from '@edu/contracts';
 import { tasksApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
-import { useStaff } from '@/queries/hooks';
+import { useAllStaff } from '@/queries/hooks';
 import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { useI18n } from '@/i18n';
 
@@ -29,9 +29,9 @@ interface Props {
  */
 export function TaskFormModal({ open, task, studentId, studentName, onClose, onSaved }: Props) {
   const { t } = useI18n();
-  const { data: staffData } = useStaff({ pageSize: 100 });
+  const { data: staffData } = useAllStaff();
   const staff = useMemo(
-    () => (staffData?.items ?? []).filter((u) => u.role !== 'teacher' && u.status === 'active'),
+    () => (staffData ?? []).filter((u) => u.role !== 'teacher' && u.status === 'active'),
     [staffData],
   );
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { coursesApi } from '@/api/resources';
-import { useAllCourses, useDebtorsBot, useOffices, useRefresh, useSettings, useTeachers } from '@/queries/hooks';
+import { useAllCourses, useAllOffices, useAllTeachers, useDebtorsBot, useRefresh, useSettings } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -58,10 +58,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
   // (`enrolledCount`, from the server).
   const { data: courseList, isLoading: loading } = useAllCourses();
   const courses = courseList ?? [];
-  const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
-  const { data: teacherData } = useTeachers({ pageSize: 100 });
-  const teachers = teacherData?.items ?? [];
+  const { data: offices = [] } = useAllOffices();
+  const { data: teachers = [] } = useAllTeachers();
   const { data: settings } = useSettings();
   // The debtors bot a centre's group chat is linked through; a school has none.
   const { data: debtorsBot } = useDebtorsBot(!isSchool);
@@ -450,8 +448,8 @@ export function Courses({ initialDetailId, onDetailConsumed }: CoursesProps = {}
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<BookOpen size={32} />}
-            title={t.groups.emptyTitle}
-            description={t.groups.emptyBody}
+            title={courses.length ? t.common.nothingFoundTitle : t.groups.emptyTitle}
+            description={courses.length ? t.common.nothingFoundBody : t.groups.emptyBody}
           />
         ) : (
           <div className="overflow-x-auto">

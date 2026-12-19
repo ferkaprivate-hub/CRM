@@ -3,7 +3,7 @@ import { ClipboardList, Plus } from 'lucide-react';
 import type { TaskDto, TaskStatus } from '@edu/contracts';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
-import { useRefresh, useStaff, useTasks } from '@/queries/hooks';
+import { useAllStaff, useRefresh, useTasks } from '@/queries/hooks';
 import { TASK_KEYS } from '@/queries/keys';
 import { TaskFormModal } from '@/components/TaskFormModal';
 import { TaskList } from '@/components/TaskList';
@@ -39,8 +39,8 @@ export function Tasks() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TaskDto | null>(null);
 
-  const { data: staffData } = useStaff({ pageSize: 100 }, isAdmin || canCreate);
-  const staff = (staffData?.items ?? []).filter((u) => u.role !== 'teacher');
+  const { data: staffData = [] } = useAllStaff(isAdmin || canCreate);
+  const staff = staffData.filter((u) => u.role !== 'teacher');
 
   const params: Record<string, unknown> = { open: view === 'open' };
   if (isAdmin && assignee !== 'all') params.assigneeId = assignee === 'me' ? user?.id : assignee;

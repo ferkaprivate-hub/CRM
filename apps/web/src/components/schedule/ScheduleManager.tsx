@@ -9,7 +9,7 @@ import { useI18n, type Dictionary } from '@/i18n';
 import { formatDayMonth, formatMonth } from '@/lib/format';
 import { dateRange, dotClass, roomsOf, scheduleSubtitle, scheduleTitle, weekdayOf } from '@/lib/schedule';
 import { shortDay } from '@/lib/sessions';
-import { useRefresh, useRooms, useTeachers } from '@/queries/hooks';
+import { useAllRooms, useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHEDULE_KEYS } from '@/queries/keys';
 import { useCalendar, useSchedules } from '@/queries/schedules';
 import { ChangeScheduleForm, MoveLessonForm, ScheduleForm } from './ScheduleForms';
@@ -264,10 +264,10 @@ interface Props {
 export function ScheduleManager({ course, intent, onClose }: Props) {
   const { t } = useI18n();
   const { data, isLoading } = useSchedules(course.id);
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const { data: roomData } = useRooms({ pageSize: 200 });
-  const teachers = (teacherData?.items ?? []).filter((teacher) => teacher.status === 'active');
-  const rooms = (roomData?.items ?? []).filter((room) => room.isActive);
+  const { data: teacherData = [] } = useAllTeachers();
+  const { data: roomData = [] } = useAllRooms();
+  const teachers = teacherData.filter((teacher) => teacher.status === 'active');
+  const rooms = roomData.filter((room) => room.isActive);
 
   const [view, setView] = useState<View>(() =>
     intent.kind === 'add' ? { kind: 'add' } : intent.kind === 'move' ? { kind: 'move', lesson: intent.lesson } : { kind: 'empty' },

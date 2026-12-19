@@ -1,4 +1,5 @@
 import { formatCurrency, formatDate } from '@/lib/format';
+import type { TimelineBalance } from '@edu/contracts';
 import { monthLabel, shortMonthLabel, summarizeTimeline, type MonthEntry, type MonthStatus } from '@/lib/paymentTimeline';
 import { CheckCircle, XCircle, AlertCircle, Clock, MinusCircle, Calendar } from 'lucide-react';
 import { useI18n } from '@/i18n';
@@ -18,13 +19,15 @@ const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React
 
 interface PaymentTimelineProps {
   entries: MonthEntry[];
+  /** The server's sums for these months: outstanding is what is late, as on Debtors, not the months to come. */
+  balance: TimelineBalance;
   courseName: string;
   courseFee: number;
   hasEndDate: boolean;
   compact?: boolean;
 }
 
-export function PaymentTimeline({ entries, hasEndDate, compact = false }: PaymentTimelineProps) {
+export function PaymentTimeline({ entries, balance, hasEndDate, compact = false }: PaymentTimelineProps) {
   const summary = summarizeTimeline(entries);
   const { t } = useI18n();
 
@@ -61,16 +64,19 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
       <div className="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-4">
         <div>
           <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
-          <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(summary.totalBilled)}</p>
+          <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(balance.billed)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
-          <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(summary.totalPaid)}</p>
+          <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(balance.paid)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-400">{t.common.outstanding}</p>
-          <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(summary.totalOwed)}</p>
+          <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(balance.outstanding)}</p>
         </div>
+        {balance.overpaid > 0 && (
+          <p className="col-span-3 text-xs font-medium text-violet-700">{t.timeline.overpaid(formatCurrency(balance.overpaid))}</p>
+        )}
       </div>
 
       {!hasEndDate && (

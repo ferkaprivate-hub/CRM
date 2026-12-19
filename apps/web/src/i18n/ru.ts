@@ -38,6 +38,8 @@ export const ru: Dictionary = {
     pages: 'Страницы',
     perPage: 'На странице',
     showing: 'Показано {range} из {total}',
+    nothingFoundTitle: 'Ничего не найдено',
+    nothingFoundBody: 'Под поиск и фильтры ничего не подходит. Попробуйте их изменить.',
     perMonth: '/мес.',
     firstName: 'Имя',
     lastName: 'Фамилия',
@@ -341,6 +343,8 @@ export const ru: Dictionary = {
     ofExpected: (pct: number) => `${pct}% от ожидаемого`,
     netIncome: 'Чистая прибыль',
     inOut: (income: string, spent: string) => `${income} приход — ${spent} расход`,
+    expensesWithoutOffice: (sum: string) =>
+      `У расходов этого месяца на ${sum} не указан филиал, поэтому здесь они не учтены. Указать его можно в разделе «Расходы».`,
     overdueTitle: 'Просроченные платежи',
     overdueEmpty: 'Просроченных платежей нет. Всё в порядке.',
     overdueMore: (n: number) => `и ещё ${n} — на странице «Должники»`,
@@ -413,6 +417,9 @@ export const ru: Dictionary = {
     alreadyPaid: 'Уже оплачено',
     remaining: 'Осталось',
     paymentAmountCurrency: 'Сумма оплаты (сум)',
+    oneTimeLeft: (sum: string) => `Осталось по разовым платежам: ${sum}`,
+    totalsNote:
+      'В итоги входят и месяцы с долгом, по которым ещё нет записи об оплате. Они видны во вкладке «Оплата по месяцам».',
   },
 
   activity: {
@@ -1026,6 +1033,8 @@ export const ru: Dictionary = {
     title: 'Расходы',
     subtitle: 'Учёт расходов центра для контроля финансов.',
     add: 'Добавить расход',
+    editTitle: 'Изменить расход',
+    searchPlaceholder: 'Поиск по описанию или поставщику…',
     totalFor: (month: string) => `Всего расходов — ${month}`,
     entryCount: (n: number) => `${n} ${p(n, 'запись', 'записи', 'записей')}`,
     emptyTitle: 'В этом месяце расходов нет',

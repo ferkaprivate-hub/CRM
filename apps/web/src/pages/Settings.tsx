@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { discountsApi, officesApi, settingsApi } from '@/api/resources';
-import { useDiscounts, useOffices, useRefresh, useSettings } from '@/queries/hooks';
+import { useAllDiscounts, useAllOffices, useRefresh, useSettings } from '@/queries/hooks';
 import { FINANCE_KEYS, qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { formatCurrency } from '@/lib/format';
@@ -39,10 +39,8 @@ export function Settings() {
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
   const { data: settings, isLoading: loading } = useSettings();
-  const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
-  const { data: discountData } = useDiscounts({ pageSize: 100 });
-  const discounts = discountData?.items ?? [];
+  const { data: offices = [] } = useAllOffices();
+  const { data: discounts = [] } = useAllDiscounts();
 
   const refreshOffices = useRefresh(OFFICE_KEYS);
   const refreshDiscounts = useRefresh(DISCOUNT_KEYS);

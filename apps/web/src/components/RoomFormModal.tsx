@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { CameraTestResult, RoomDto } from '@edu/contracts';
 import { camerasApi, roomsApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
-import { useOffices } from '@/queries/hooks';
+import { useAllOffices } from '@/queries/hooks';
 import { Button, Input, Modal, Select } from '@/components/ui';
 import { useI18n } from '@/i18n';
 
@@ -35,11 +35,11 @@ const EMPTY: Form = { name: '', officeId: '', isActive: true, cameraUrl: '', cam
  */
 export function RoomFormModal({ open, room, onClose, onSaved }: Props) {
   const { t } = useI18n();
-  const { data: officeData } = useOffices({ pageSize: 100 });
+  const { data: officeData } = useAllOffices();
   // Memoized because this feeds a `useEffect` that resets the form: `?? []`
   // hands back a new array on every render until the query settles, which
   // would re-run the effect and wipe what is being typed.
-  const offices = useMemo(() => officeData?.items ?? [], [officeData]);
+  const offices = useMemo(() => officeData ?? [], [officeData]);
 
   const [form, setForm] = useState<Form>(EMPTY);
   const [saving, setSaving] = useState(false);

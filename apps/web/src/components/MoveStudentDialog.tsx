@@ -9,7 +9,7 @@ import { Button, Input, Modal, Select } from '@/components/ui';
 import { GroupFullNote } from '@/components/GroupFullNote';
 import { useI18n } from '@/i18n';
 import { formatCurrency, formatDate, formatMonth } from '@/lib/format';
-import { useCourses, useEnrollments, useRefresh } from '@/queries/hooks';
+import { useAllCourses, useAllEnrollments, useRefresh } from '@/queries/hooks';
 import { FINANCE_KEYS, qk } from '@/queries/keys';
 
 const errorText = (error: unknown): string | null => (error instanceof ApiError ? error.message : null);
@@ -43,14 +43,14 @@ export function MoveStudentDialog({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const { data: courseData } = useCourses({ pageSize: 100 });
-  const { data: hisData } = useEnrollments({ studentId: enrollment.studentId, status: 'active', pageSize: 100 });
+  const { data: courseData } = useAllCourses();
+  const { data: hisData } = useAllEnrollments({ studentId: enrollment.studentId, status: 'active' });
   // Offered only once his other groups are known, so a group he is already in never shows.
   const listed = Boolean(courseData && hisData);
   const groups = useMemo(() => {
     if (!courseData || !hisData) return [];
-    const his = new Set(hisData.items.map((e) => e.courseId));
-    return courseData.items
+    const his = new Set(hisData.map((e) => e.courseId));
+    return courseData
       .filter((c) => c.id !== course.id && c.phase !== 'ended' && !his.has(c.id))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [courseData, hisData, course.id]);

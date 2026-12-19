@@ -41,6 +41,8 @@ export const uz: Dictionary = {
     pages: 'Sahifalar',
     perPage: 'Sahifada',
     showing: '{total} tadan {range} ko‘rsatilmoqda',
+    nothingFoundTitle: 'Hech narsa topilmadi',
+    nothingFoundBody: 'Qidiruv va filtrlarga mos keladigan narsa yo‘q. Ularni o‘zgartirib ko‘ring.',
     perMonth: '/oy',
     firstName: 'Ism',
     lastName: 'Familiya',
@@ -344,6 +346,8 @@ export const uz: Dictionary = {
     ofExpected: (pct: number) => `kutilganining ${pct}%`,
     netIncome: 'Sof foyda',
     inOut: (income: string, spent: string) => `${income} kirim — ${spent} chiqim`,
+    expensesWithoutOffice: (sum: string) =>
+      `Bu oyning ${sum} xarajatiga filial ko‘rsatilmagan, shuning uchun u bu yerda hisoblanmagan. Filialni «Xarajatlar» bo‘limida ko‘rsatish mumkin.`,
     overdueTitle: 'Muddati o‘tgan to‘lovlar',
     overdueEmpty: 'Muddati o‘tgan to‘lovlar yo‘q. Hammasi joyida.',
     overdueMore: (n: number) => `va yana ${n} ta — Qarzdorlar sahifasida`,
@@ -417,6 +421,9 @@ export const uz: Dictionary = {
     alreadyPaid: 'To‘langan',
     remaining: 'Qolgan',
     paymentAmountCurrency: 'To‘lov summasi (so‘m)',
+    oneTimeLeft: (sum: string) => `Bir martalik to‘lovlardan qolgani: ${sum}`,
+    totalsNote:
+      'Jamiga to‘lanmagan, lekin hali to‘lov yozuvi yo‘q oylar ham kiradi. Ularni «Oylar bo‘yicha to‘lov» bo‘limida ko‘rasiz.',
   },
 
   activity: {
@@ -1030,6 +1037,8 @@ export const uz: Dictionary = {
     title: 'Xarajatlar',
     subtitle: 'Moliyaviy holatni kuzatish uchun markaz xarajatlarini yuriting.',
     add: 'Xarajat qo‘shish',
+    editTitle: 'Xarajatni tahrirlash',
+    searchPlaceholder: 'Tavsif yoki yetkazib beruvchi bo‘yicha qidirish…',
     totalFor: (month: string) => `Jami xarajatlar — ${month}`,
     entryCount: (n: number) => `${n} ta yozuv`,
     emptyTitle: 'Bu oyda xarajatlar yo‘q',

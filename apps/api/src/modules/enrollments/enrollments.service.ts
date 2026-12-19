@@ -12,6 +12,7 @@ import { PaymentTimelineService } from '../finance/payment-timeline.service';
 import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import type { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import type { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
+import { lockEnrolment } from './enrollment-lock';
 import { msg } from '../../common/i18n';
 
 @Injectable()
@@ -64,6 +65,8 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     const course = await this.courses.findOneById(dto.courseId);
     if (!course) throw new NotFoundException(msg('notFound.group'));
 
+    // Locked before it is asked, so of two requests at once the second sees the first.
+    await lockEnrolment(this.repo, student.id, course.id);
     const existing = await this.repo.findOne({
       where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
     });
@@ -131,6 +134,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     // Bringing an old enrolment back while the student is in the group again
     // under a newer one would bill them twice; creating one already refuses it.
     if (returned) {
+      await lockEnrolment(this.repo, before.studentId, before.courseId);
       const other = await this.repo.findOne({
         where: { studentId: before.studentId, courseId: before.courseId, status: 'active' },
       });

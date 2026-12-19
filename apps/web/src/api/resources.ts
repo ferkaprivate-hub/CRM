@@ -1,11 +1,12 @@
 import type {
+  ActionLogDto,
   AdminMemberDto,
   CameraLiveDto,
   CameraTestResultDto,
   ContractOptionDto,
   ContractTemplateDto,
   CourseDto,
-  DebtorRowDto,
+  DashboardSummaryDto,
   DebtorsMode,
   DebtorsResponseDto,
   DirectorBotCodeDto,
@@ -29,18 +30,22 @@ import type {
   RoleDto,
   RoleMemberDto,
   ExpenseDto,
+  ExpenseSummaryDto,
+  GroupMoneyDto,
   Language,
   NotificationDto,
   OfficeDto,
   OrganizationDto,
   PaymentDto,
   PaymentStopsSettingsDto,
+  PaymentTotalsDto,
   RegistrationRequestDto,
   RoomDto,
   TaskDto,
   SettingsDto,
   BillingType,
   BillingTypePreviewDto,
+  StudentBalanceDto,
   StudentDiscountDto,
   StudentContractDto,
   StudentDto,
@@ -110,7 +115,12 @@ export const studentsApi = crud<StudentDto>('students');
 export const teachersApi = crud<TeacherDto>('teachers');
 export const coursesApi = crud<CourseDto>('courses');
 export const officesApi = crud<OfficeDto>('offices');
-export const expensesApi = crud<ExpenseDto>('expenses');
+export const expensesApi = {
+  ...crud<ExpenseDto>('expenses'),
+  /** The same filters as the list, added up: whole and by category. */
+  summary: (params: { month?: string; officeId?: string; search?: string } = {}) =>
+    http.get<ExpenseSummaryDto>(`/expenses/summary${qs(params)}`),
+};
 export const enrollmentsApi = {
   ...crud<EnrollmentDto>('enrollments'),
   /** A student stopped for an unpaid fee studies again without paying; 409 when they are not stopped any more. */
@@ -274,25 +284,6 @@ export const settingsApi = {
     http.put<PaymentStopsSettingsDto>('/settings/payment-stops', body)),
 };
 
-/** The dashboard aggregate. */
-export interface DashboardSummary {
-  monthKey: string;
-  students: { total: number; active: number };
-  enrollments: { active: number };
-  /** `overdue` counts the months Debtors shows as owed after their due date; the oldest five come along. */
-  payments: { overdue: number; overdueItems: DebtorRowDto[]; pending: number };
-  teachers: { active: number };
-  courses: { total: number; active: number };
-  finance: {
-    billedThisMonth: number;
-    collectedThisMonth: number;
-    expensesThisMonth: number;
-    netThisMonth: number;
-    outstanding: number;
-    debtorCount: number;
-  };
-}
-
 /** An organization row in the platform-admin list, with its counts. */
 export interface AdminOrganizationRow extends OrganizationDto {
   userCount: number;
@@ -331,17 +322,27 @@ export const financeApi = {
     pageSize?: number;
   } = {}) => http.get<DebtorsResponseDto>(`/debtors${qs(params)}`),
 
+  /** Payment records added up, whatever page of them is on screen. */
+  totals: (params: { studentId?: string; courseId?: string; month?: string; paymentType?: 'monthly' | 'one_time' }) =>
+    http.get<PaymentTotalsDto>(`/payments/summary${qs(params)}`),
+
+  /** A student's billed, paid and outstanding, by the Debtors rule. */
+  balance: (studentId: string) => http.get<StudentBalanceDto>(`/payments/balance${qs({ studentId })}`),
+
+  /** A group's expected (every student's fee up to this month) and collected. */
+  groupMoney: (courseId: string) => http.get<GroupMoneyDto>(`/payments/group-summary${qs({ courseId })}`),
+
   dashboard: (officeId?: string) =>
-    http.get<DashboardSummary>(`/dashboard/summary${qs({ officeId })}`),
-  revenueTrend: (months = 6) =>
+    http.get<DashboardSummaryDto>(`/dashboard/summary${qs({ officeId })}`),
+  revenueTrend: (months = 6, officeId?: string) =>
     http.get<{ monthKey: string; collected: number; billed: number }[]>(
-      `/dashboard/revenue-trend${qs({ months })}`,
+      `/dashboard/revenue-trend${qs({ months, officeId })}`,
     ),
 };
 
 export const activityApi = {
-  list: (params: { entityType?: string; entityId?: string; pageSize?: number } = {}) =>
-    http.get<Paginated<Row>>(`/activity${qs(params)}`),
+  list: (params: { entityType?: string; entityId?: string; page?: number; pageSize?: number } = {}) =>
+    http.get<Paginated<ActionLogDto>>(`/activity${qs(params)}`),
 };
 
 export const searchApi = {

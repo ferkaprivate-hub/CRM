@@ -2,9 +2,15 @@ import { Permission } from '../../common/decorators/access.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { mapPage, toPaymentDto } from '../../common/serializers';
-import type { PaymentDto } from '@edu/contracts';
+import type { GroupMoneyDto, PaymentDto, PaymentTotalsDto, StudentBalanceDto } from '@edu/contracts';
 import { CreatePaymentDto, UpdatePaymentDto } from './dto/payment.dto';
-import { PaymentListQueryDto, TimelineQueryDto } from './dto/payment-query.dto';
+import {
+  GroupMoneyQueryDto,
+  PaymentListQueryDto,
+  PaymentSummaryQueryDto,
+  StudentBalanceQueryDto,
+  TimelineQueryDto,
+} from './dto/payment-query.dto';
 import { GenerateMonthDto, MarkPaidDto, RecordPaymentDto } from './dto/record-payment.dto';
 import { PaymentsService } from './payments.service';
 
@@ -33,6 +39,27 @@ export class PaymentsController {
   @Permission('payments.view')
   timeline(@Query() query: TimelineQueryDto) {
     return this.service.timeline(query);
+  }
+
+  /** Payment records added up: a page of the list cannot say what the whole month comes to. */
+  @Get('summary')
+  @Permission('payments.view')
+  summary(@Query() query: PaymentSummaryQueryDto): Promise<PaymentTotalsDto> {
+    return this.service.totals(query);
+  }
+
+  /** A student's billed, paid and outstanding over every group; outstanding is Debtors' "Total". */
+  @Get('balance')
+  @Permission('payments.view')
+  balance(@Query() query: StudentBalanceQueryDto): Promise<StudentBalanceDto> {
+    return this.service.balance(query.studentId);
+  }
+
+  /** What a group's students are expected to pay up to this month, and what has been collected. */
+  @Get('group-summary')
+  @Permission('payments.view')
+  groupSummary(@Query() query: GroupMoneyQueryDto): Promise<GroupMoneyDto> {
+    return this.service.groupMoney(query.courseId);
   }
 
   @Get(':id')

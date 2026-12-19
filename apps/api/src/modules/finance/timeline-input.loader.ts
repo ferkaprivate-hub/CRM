@@ -20,6 +20,14 @@ export interface TimelineInputs {
   unchargedByPair: Map<string, DateOnly[]>;
 }
 
+/** Whose timelines: one student's, one group's, or those of a branch's own students. Nothing: everyone's. */
+export interface TimelineFilter {
+  studentId?: string;
+  courseId?: string;
+  /** The student's own branch, not the group's. */
+  officeId?: string;
+}
+
 /** Key for the (student, course) pair that a timeline is built for. */
 export const pairKey = (studentId: string, courseId: string): string => `${studentId}:${courseId}`;
 
@@ -66,13 +74,14 @@ export class TimelineInputLoader {
   }
 
   async load(
-    filter: { studentId?: string; courseId?: string } = {},
+    filter: TimelineFilter = {},
     options: { billingType?: BillingType } = {},
   ): Promise<TimelineInputs> {
     const billingType = options.billingType ?? (await this.billing.current());
     const where: Record<string, unknown> = {};
     if (filter.studentId) where.studentId = filter.studentId;
     if (filter.courseId) where.courseId = filter.courseId;
+    if (filter.officeId) where.student = { officeId: filter.officeId };
 
     const [active, departed] = await Promise.all([
       this.enrollments.find({ where: { ...where, status: 'active' } }),

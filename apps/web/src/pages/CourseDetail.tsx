@@ -1,14 +1,26 @@
 import { useState } from 'react';
 import { enrollmentsApi, studentDiscountsApi } from '@/api/resources';
-import { useCameraLive, useCourseDetail, useDiscounts, useRefresh, useSettings, useStudents, useTimeline } from '@/queries/hooks';
+import {
+  useActivity,
+  useAllDiscounts,
+  useAllStudents,
+  useCameraLive,
+  useCourseDetail,
+  useGroupMoney,
+  usePayments,
+  useRefresh,
+  useSettings,
+  useStudents,
+  useTimeline,
+} from '@/queries/hooks';
 import { currentDate, formatContactPhone } from '@edu/core';
 import { GroupFullNote } from '@/components/GroupFullNote';
 import { MoveStudentDialog } from '@/components/MoveStudentDialog';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
-import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
+import { formatCurrency, formatDate, formatDayMonth, formatMonth, getMonthKey } from '@/lib/format';
 import { Button, Badge, Spinner, EmptyState, Modal, Select, Input } from '@/components/ui';
-import { ArrowLeft, ArrowRightLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar, CheckCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, BookOpen, Users, UserPlus, Trash2, Pencil, Video, VideoOff, Wallet, History, MoreVertical, DollarSign, Gift, X, Calendar } from 'lucide-react';
 import { CameraView } from '@/components/CameraView';
 import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
 import { ScheduleManager, type ManagerIntent } from '@/components/schedule/ScheduleManager';
@@ -19,9 +31,11 @@ import { shortDay } from '@/lib/sessions';
 import { GroupStateBadge } from '@/components/GroupStateBadge';
 import { useSchedules } from '@/queries/schedules';
 import { PaymentTimeline } from '@/components/PaymentTimeline';
-import type { Course, Enrollment, Student, Payment, ActionLog, Discount, StudentDiscount, DiscountApplyTo } from '@/types/database';
+import { ActivityList } from '@/components/ActivityList';
+import { Pagination } from '@/components/Pagination';
+import { usePages, useWithin } from '@/lib/usePages';
+import type { Course, Enrollment, StudentDiscount, DiscountApplyTo } from '@/types/database';
 import { useI18n } from '@/i18n';
-import { activityActionLabel, describeActivity } from '@/i18n/activity';
 import { PaymentStopButtons, PaymentStopDialog, type StopRequest } from '@/components/payment-stops/PaymentStopActions';
 import { PaymentStopTag } from '@/components/payment-stops/PaymentStopTag';
 import { stoppedStudent } from '@/lib/paymentStops';
@@ -44,14 +58,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const { data, isLoading: loading } = useCourseDetail(courseId);
   const course = (data?.course ?? null) as unknown as Course | null;
   const enrollments = (data?.enrollments ?? []) as unknown as Enrollment[];
-  const payments = (data?.payments ?? []) as unknown as Payment[];
-  const logs = (data?.logs ?? []) as unknown as ActionLog[];
   const studentDiscounts = (data?.studentDiscounts ?? []) as unknown as StudentDiscount[];
-  const { data: studentData } = useStudents({ status: 'active', pageSize: 200 });
-  const allStudents = (studentData?.items ?? []) as unknown as Student[];
-  const { data: discountData } = useDiscounts({ pageSize: 100 });
+  const { data: discounts = [] } = useAllDiscounts();
   const { data: settings } = useSettings();
-  const discounts = (discountData?.items ?? []) as unknown as Discount[];
   const refresh = useRefresh(FINANCE_KEYS);
   // Which room this group is in *right now*, decided by the server's clock.
   // The browser is not asked: a laptop with the wrong time, or simply left
@@ -69,6 +78,26 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const [stopRequest, setStopRequest] = useState<StopRequest | null>(null);
   const [tab, setTab] = useState<'students' | 'payments' | 'logs'>('students');
   const [addStudentOpen, setAddStudentOpen] = useState(false);
+  // Who can be added: every active student who is not here now. Only how many
+  // there are until the window opens, then all of them.
+  const canBeAdded = { status: 'active', notInCourseId: courseId };
+  const { data: addable } = useStudents({ ...canBeAdded, pageSize: 1 });
+  const { data: availableStudents, isPlaceholderData: staleStudents } = useAllStudents(canBeAdded, addStudentOpen);
+  const nobodyToAdd = addable?.total === 0;
+
+  // A group's payments and activity grow without end: a page at a time, with
+  // the count on the tab, and the sums added up by the server.
+  const seesMoney = can('payments.view');
+  const { data: money } = useGroupMoney(courseId, seesMoney);
+  const payPages = usePages();
+  const { data: payments, isPlaceholderData: turningPay } = usePayments(
+    { courseId, page: payPages.page, pageSize: payPages.perPage },
+    seesMoney,
+  );
+  useWithin(payPages, payments?.total);
+  const logPages = usePages();
+  const seesLogs = can('students.view', 'groups.view');
+  const { data: logs } = useActivity('course', courseId, { page: logPages.page, pageSize: logPages.perPage }, seesLogs);
   const [selectedStudent, setSelectedStudent] = useState('');
   // A course centre may give a discount as the student joins; whether it covers
   // the month they join is ticked by default (the owner's decision).
@@ -113,8 +142,6 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   // a discount or a partial payment all show as they really are.
   const { data: groupTimelines } = useTimeline({ courseId }, can('payments.view'));
 
-  const enrolledStudentIds = new Set(enrollments.filter((e) => e.status === 'active').map((e) => e.studentId));
-  const availableStudents = allStudents.filter((s) => !enrolledStudentIds.has(s.id));
   const activeEnrollments = enrollments.filter((e) => e.status === 'active');
   const activeDiscounts = discounts.filter((d) => d.isActive);
   // `null` means "use the group's fee" and 0 is a real full scholarship, so
@@ -234,12 +261,6 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const thisMonthOf = (enrollmentId: string) =>
     groupTimelines?.find((tl) => tl.enrollmentId === enrollmentId)?.entries.find((m) => m.monthKey === currentMonthKey) ?? null;
 
-  const isPaidThisMonth = (studentId: string): boolean => {
-    const studentPayments = payments.filter((p) => p.studentId === studentId && p.paymentType === 'monthly' && p.billingMonth.slice(0, 7) === currentMonthKey);
-    if (studentPayments.length === 0) return false;
-    return studentPayments.every((p) => p.status === 'paid');
-  };
-
   if (loading) return <Spinner />;
   if (!course) return <EmptyState icon={<BookOpen size={32} />} title={t.groupDetail.notFoundTitle} description={t.groupDetail.notFoundBody} />;
 
@@ -253,18 +274,16 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
   const scheduleLines = running.length ? running : schedules.filter((s) => s.status === 'upcoming');
   const today = scheduleData?.today;
 
-  const totalExpected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-  const totalCollected = payments.reduce((sum, p) => sum + Number(p.amountPaid), 0);
   const isFull = course.capacity !== null && activeEnrollments.length >= course.capacity;
 
   const tabs = [
     { key: 'students' as const, label: t.groupDetail.tabs.students, icon: <Users size={16} />, count: activeEnrollments.length },
     // Money is the Payments menu's to show; without it the tab is not there,
     // rather than there and misleadingly empty.
-    ...(can('payments.view')
-      ? [{ key: 'payments' as const, label: t.groupDetail.tabs.payments, icon: <Wallet size={16} />, count: payments.length }]
+    ...(seesMoney
+      ? [{ key: 'payments' as const, label: t.groupDetail.tabs.payments, icon: <Wallet size={16} />, count: payments?.total ?? 0 }]
       : []),
-    { key: 'logs' as const, label: t.groupDetail.tabs.logs, icon: <History size={16} />, count: logs.length },
+    { key: 'logs' as const, label: t.groupDetail.tabs.logs, icon: <History size={16} />, count: logs?.total ?? 0 },
   ];
 
   return (
@@ -386,16 +405,18 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               {activeEnrollments.length}{course.capacity ? `/${course.capacity}` : ''} {isFull && <span className="text-rose-500 text-sm">— {t.common.full}</span>}
             </p>
           </div>
-          <div>
-            <p className="text-xs text-slate-400">{t.groupDetail.totalExpected}</p>
-            <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(totalExpected)}</p>
-          </div>
-          {/* Collected money comes from payments; without that menu it would read 0. */}
-          {can('payments.view') && (
-            <div>
-              <p className="text-xs text-slate-400">{t.groupDetail.totalCollected}</p>
-              <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(totalCollected)}</p>
-            </div>
+          {/* Both are the Payments menu's to show. Expected is every student's fee up to this month, recorded or not. */}
+          {seesMoney && (
+            <>
+              <div>
+                <p className="text-xs text-slate-400">{t.groupDetail.totalExpected}</p>
+                <p className="mt-1 text-lg font-bold text-slate-900">{money ? formatCurrency(money.expected) : '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">{t.groupDetail.totalCollected}</p>
+                <p className="mt-1 text-lg font-bold text-emerald-600">{money ? formatCurrency(money.collected) : '—'}</p>
+              </div>
+            </>
           )}
         </div>
         </div>
@@ -444,14 +465,14 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {tab === 'students' && (
         <div>
           <div className="mb-3 flex items-center justify-end gap-3">
-            {availableStudents.length === 0 && !isFull && (
+            {nobodyToAdd && !isFull && (
               <span className="text-sm text-slate-400">{t.groupDetail.noAvailableStudents}</span>
             )}
             {isFull && (
               <span className="text-sm text-rose-500">{t.groupDetail.groupFull}</span>
             )}
             {can('groups.enroll') && (
-              <Button size="sm" onClick={openAddStudent} disabled={isFull || availableStudents.length === 0}>
+              <Button size="sm" onClick={openAddStudent} disabled={isFull || nobodyToAdd}>
                 <UserPlus size={16} /> {t.groupDetail.addStudent}
               </Button>
             )}
@@ -515,18 +536,9 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                           )}
                         </td>
                         <td className="px-6 py-4">
+                          {/* No such month (it starts later, or the group has ended), or money is not theirs to see. */}
                           {e.status === 'active' && thisMonthOf(e.id) ? (
                             <Badge status={thisMonthOf(e.id)!.status} />
-                          ) : e.status === 'active' ? (
-                            isPaidThisMonth(e.studentId) ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                                <CheckCircle size={12} /> {t.status.paid}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">
-                                <XCircle size={12} /> {t.status.unpaid}
-                              </span>
-                            )
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
@@ -611,10 +623,13 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {/* Payments tab */}
       {tab === 'payments' && (
         <div>
-          {payments.length === 0 ? (
+          {!payments ? (
+            <Spinner />
+          ) : payments.total === 0 ? (
             <EmptyState icon={<Wallet size={32} />} title={t.groupDetail.noPaymentsTitle} description={t.groupDetail.noPaymentsBody} />
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div ref={payPages.top} className="scroll-mt-[calc(5rem_+_var(--safe-top))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className={`overflow-x-auto transition-opacity ${turningPay ? 'pointer-events-none opacity-50 delay-150' : ''}`}>
               <table className="w-full phone-cards" style={phoneCardLabels([t.common.month, t.common.student, t.common.amount, t.common.paid, t.common.status])}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -626,7 +641,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {payments.map((p) => (
+                  {payments.items.map((p) => (
                     <tr key={p.id} className="transition hover:bg-slate-50/50">
                       <td className="px-6 py-4 text-sm text-slate-700">{formatMonth(p.billingMonth.slice(0, 7))}</td>
                       <td className="px-6 py-4 text-sm font-medium text-slate-900">{p.studentName}</td>
@@ -637,6 +652,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
                   ))}
                 </tbody>
               </table>
+              </div>
+              <Pagination {...payPages} total={payments.total} />
             </div>
           )}
         </div>
@@ -644,26 +661,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
 
       {/* Logs tab */}
       {tab === 'logs' && (
-        <div>
-          {logs.length === 0 ? (
-            <EmptyState icon={<History size={32} />} title={t.activity.emptyTitle} description={t.activity.emptyGroup} />
-          ) : (
-            <div className="space-y-2">
-              {logs.map((log) => (
-                <div key={log.id} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                    <History size={16} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm text-slate-900">{describeActivity(t, log)}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">{formatDateTime(log.createdAt)}</p>
-                  </div>
-                  <Badge status="active" label={activityActionLabel(t, log.action)} />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ActivityList entityType="course" entityId={courseId} pages={logPages} empty={t.activity.emptyGroup} enabled={seesLogs} />
       )}
 
       <PaymentStopDialog request={stopRequest} onClose={() => setStopRequest(null)} />
@@ -671,7 +669,7 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       {/* Payment timeline modal */}
       <Modal open={!!timelineEnrollment} onClose={() => setTimelineEnrollment(null)} title={t.timeline.title} size="xl">
         {timelineEnrollment && course && (() => {
-          const entries = (timelineData ?? []).find((tl) => tl.studentId === timelineEnrollment.studentId)?.entries ?? [];
+          const timeline = timelineData?.find((tl) => tl.enrollmentId === timelineEnrollment.id);
           const hasEndDate = !!course.endDate;
           return (
             <div className="space-y-4">
@@ -686,8 +684,10 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
               </div>
               {timelineLoading ? (
                 <Spinner />
+              ) : !timeline?.entries.length ? (
+                <p className="text-sm text-slate-400">{t.studentDetail.noMonthsYet}</p>
               ) : (
-                <PaymentTimeline entries={entries} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
+                <PaymentTimeline entries={timeline.entries} balance={timeline.balance} courseName={course.name} courseFee={feeOf(timelineEnrollment)} hasEndDate={hasEndDate} />
               )}
             </div>
           );
@@ -698,8 +698,8 @@ export function CourseDetail({ courseId, onBack, onEdit }: CourseDetailProps) {
       <Modal open={addStudentOpen} onClose={() => setAddStudentOpen(false)} title={t.groupDetail.addStudentTitle} size="sm">
         <div className="space-y-4">
           <Select label={t.groupDetail.selectStudent} value={selectedStudent} onChange={(e) => setSelectedStudent(e.target.value)}>
-            <option value="">{t.groupDetail.chooseStudent}</option>
-            {availableStudents.map((s) => (
+            <option value="">{availableStudents && !staleStudents ? t.groupDetail.chooseStudent : t.common.loading}</option>
+            {(staleStudents ? [] : (availableStudents ?? [])).map((s) => (
               <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
             ))}
           </Select>

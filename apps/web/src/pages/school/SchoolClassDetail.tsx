@@ -19,7 +19,7 @@ import {
   useSchoolSettings,
   useTimeSlots,
 } from '@/queries/school';
-import { useRefresh, useStudents, useTeachers } from '@/queries/hooks';
+import { useAllStudents, useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
 import { ask, notify } from '@/lib/feedback';
@@ -40,9 +40,8 @@ export function SchoolClassDetail() {
   const { data: settings } = useSchoolSettings();
   const { data: lessons } = useLessons({ classId: id }, Boolean(id));
   const { data: siblings } = useSchoolClasses({ academicYearId: schoolClass?.academicYearId });
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const { data: studentData } = useStudents({ status: 'active', pageSize: 500 });
-  const teachers = teacherData?.items ?? [];
+  const { data: teachers = [] } = useAllTeachers();
+  const { data: students = [] } = useAllStudents({ status: 'active' });
   const refresh = useRefresh(SCHOOL_KEYS);
   const refreshGroups = useRefresh(SCHOOL_GROUP_KEYS);
 
@@ -62,7 +61,7 @@ export function SchoolClassDetail() {
   }
 
   const memberIds = new Set((members ?? []).map((m) => m.studentId));
-  const addable = (studentData?.items ?? []).filter((s) => !memberIds.has(s.id));
+  const addable = students.filter((s) => !memberIds.has(s.id));
 
   const addStudents = async (e: FormEvent) => {
     e.preventDefault();

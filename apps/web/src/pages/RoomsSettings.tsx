@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { DoorOpen, Pencil, Plus, Trash2, Video, VideoOff } from 'lucide-react';
-import type { CourseDto, RoomDto } from '@edu/contracts';
+import type { RoomDto } from '@edu/contracts';
 import { roomsApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
-import { useCourses, useOffices, useRefresh, useRooms } from '@/queries/hooks';
+import { useAllCourses, useAllOffices, useAllRooms, useRefresh } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { RoomFormModal } from '@/components/RoomFormModal';
 import { shortDay } from '@/lib/sessions';
@@ -38,12 +38,9 @@ interface Booking {
  */
 export function RoomsSettings() {
   const { t } = useI18n();
-  const { data: roomData, isLoading } = useRooms({ pageSize: 100 });
-  const rooms = roomData?.items ?? [];
-  const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
-  const { data: courseData } = useCourses({ pageSize: 100 });
-  const courses: CourseDto[] = courseData?.items ?? [];
+  const { data: rooms = [], isLoading } = useAllRooms();
+  const { data: offices = [] } = useAllOffices();
+  const { data: courses = [] } = useAllCourses();
   const refresh = useRefresh(ROOM_KEYS);
 
   const [modalOpen, setModalOpen] = useState(false);

@@ -265,6 +265,8 @@ export function toExpenseDto(e: Expense): ExpenseDto {
     amount: Number(e.amount),
     expenseDate: e.expenseDate,
     vendor: e.vendor,
+    officeId: e.officeId,
+    officeName: e.office?.name ?? null,
     createdAt: e.createdAt?.toISOString?.() ?? String(e.createdAt),
   };
 }

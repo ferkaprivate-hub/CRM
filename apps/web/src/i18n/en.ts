@@ -48,6 +48,8 @@ export const en = {
     pages: 'Pages',
     perPage: 'Per page',
     showing: 'Showing {range} of {total}',
+    nothingFoundTitle: 'Nothing found',
+    nothingFoundBody: 'Nothing matches the search and filters. Change them to see more.',
     perMonth: '/mo',
     firstName: 'First Name',
     lastName: 'Last Name',
@@ -354,6 +356,8 @@ export const en = {
     ofExpected: (pct: number) => `${pct}% of expected`,
     netIncome: 'Net Income',
     inOut: (income: string, spent: string) => `${income} in — ${spent} out`,
+    expensesWithoutOffice: (sum: string) =>
+      `${sum} of this month’s expenses have no office, so they are not counted here. You can give them one under Expenses.`,
     overdueTitle: 'Overdue Payments',
     overdueEmpty: 'No overdue payments. Everything is on track.',
     overdueMore: (n: number) => `and ${n} more on the Debtors page`,
@@ -428,6 +432,9 @@ export const en = {
     alreadyPaid: 'Already Paid',
     remaining: 'Remaining',
     paymentAmountCurrency: 'Payment Amount (so’m)',
+    oneTimeLeft: (sum: string) => `One-time payments still to pay: ${sum}`,
+    totalsNote:
+      'The totals also count months that are owed but have no payment record yet. You can see them under Payment Months.',
   },
 
   activity: {
@@ -1049,6 +1056,8 @@ export const en = {
     title: 'Expenses',
     subtitle: 'Track center expenses to monitor your financial health.',
     add: 'Add Expense',
+    editTitle: 'Edit Expense',
+    searchPlaceholder: 'Search by description or vendor…',
     totalFor: (month: string) => `Total Expenses — ${month}`,
     entryCount: (n: number) => `${n} ${s(n, 'entry', 'entries')}`,
     emptyTitle: 'No expenses this month',

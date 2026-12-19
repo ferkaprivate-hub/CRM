@@ -39,6 +39,7 @@ import { PaymentStops1791800000000 } from './1791800000000-PaymentStops';
 import { MoveStudent1791900000000 } from './1791900000000-MoveStudent';
 import { LessonGrading1792000000000 } from './1792000000000-LessonGrading';
 import { LessonTypes1792100000000 } from './1792100000000-LessonTypes';
+import { ExpenseOffice1792200000000 } from './1792200000000-ExpenseOffice';
 
 export const migrations = [
   Extensions1787900000000,
@@ -76,4 +77,5 @@ export const migrations = [
   MoveStudent1791900000000,
   LessonGrading1792000000000,
   LessonTypes1792100000000,
+  ExpenseOffice1792200000000,
 ];

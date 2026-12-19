@@ -17,6 +17,8 @@ export const qk = {
     detail: (id: string) => ['students', 'detail', id] as const,
     /** A centre student's lessons in a month: inside the family, so money writes refresh it. */
     lessons: (id: string, filters: Record<string, unknown>) => ['students', 'lessons', id, filters] as const,
+    /** What happened to a student: inside the family, so every write about one refreshes it. */
+    activity: (id: string, filters: Record<string, unknown>) => ['students', 'activity', id, filters] as const,
   },
   teachers: {
     all: ['teachers'] as const,
@@ -48,6 +50,7 @@ export const qk = {
     all: ['courses'] as const,
     list: (filters: Record<string, unknown>) => ['courses', 'list', filters] as const,
     detail: (id: string) => ['courses', 'detail', id] as const,
+    activity: (id: string, filters: Record<string, unknown>) => ['courses', 'activity', id, filters] as const,
     // Schedules and lessons live inside the family on purpose: every write that
     // refreshes groups refreshes an open calendar too.
     calendar: (id: string, filters: Record<string, unknown>) => ['courses', 'calendar', id, filters] as const,
@@ -105,6 +108,7 @@ export const qk = {
   expenses: {
     all: ['expenses'] as const,
     list: (filters: Record<string, unknown>) => ['expenses', 'list', filters] as const,
+    summary: (filters: Record<string, unknown>) => ['expenses', 'summary', filters] as const,
   },
   enrollments: {
     all: ['enrollments'] as const,
@@ -116,6 +120,10 @@ export const qk = {
     all: ['payments'] as const,
     list: (filters: Record<string, unknown>) => ['payments', 'list', filters] as const,
     timeline: (filters: Record<string, unknown>) => ['payments', 'timeline', filters] as const,
+    /** Sums the server adds up: a month's records, a student's three totals, a group's expected and collected. */
+    summary: (filters: Record<string, unknown>) => ['payments', 'summary', filters] as const,
+    balance: (studentId: string) => ['payments', 'balance', studentId] as const,
+    group: (courseId: string) => ['payments', 'group', courseId] as const,
   },
   debtors: {
     all: ['debtors'] as const,
@@ -123,8 +131,8 @@ export const qk = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    summary: ['dashboard', 'summary'] as const,
-    revenue: (months: number) => ['dashboard', 'revenue', months] as const,
+    summary: (filters: Record<string, unknown>) => ['dashboard', 'summary', filters] as const,
+    revenue: (filters: Record<string, unknown>) => ['dashboard', 'revenue', filters] as const,
   },
   discounts: {
     all: ['discounts'] as const,
@@ -133,10 +141,6 @@ export const qk = {
   studentDiscounts: {
     all: ['studentDiscounts'] as const,
     list: (filters: Record<string, unknown>) => ['studentDiscounts', 'list', filters] as const,
-  },
-  activity: {
-    all: ['activity'] as const,
-    list: (filters: Record<string, unknown>) => ['activity', 'list', filters] as const,
   },
   settings: ['settings'] as const,
   /** Under `settings` on purpose: whatever refreshes the settings refreshes it. */

@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import { In, IsNull, MoreThanOrEqual, type FindManyOptions } from 'typeorm';
+import { In, IsNull, MoreThanOrEqual, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
 import type { DateOnly, TeacherClassSubjectDto, TeacherGroupDto, TeacherTeachingDto, TeacherTelegramDto } from '@edu/contracts';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { CrudService } from '../../common/services/crud.service';
+import { fullNameContains } from '../../common/services/list-search';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import {
@@ -49,7 +50,7 @@ export class TeachersService extends CrudService<Teacher> {
       repos,
       Teacher,
       'notFound.teacher',
-      ['firstName', 'lastName', 'phone', 'email'],
+      ['phone', 'email'],
       ['firstName', 'lastName', 'status', 'createdAt'],
       { column: 'firstName', dir: 'ASC' },
     );
@@ -82,6 +83,12 @@ export class TeachersService extends CrudService<Teacher> {
       name: linked ? (link?.telegramName ?? null) : null,
       linkedAt: linked && link?.linkedAt ? link.linkedAt.toISOString() : null,
     };
+  }
+
+  protected override readonly thenBy = { lastName: 'ASC' } as const;
+
+  protected override searchWhere(pattern: string): FindOptionsWhere<Teacher>[] {
+    return [{ firstName: fullNameContains(pattern) }, ...super.searchWhere(pattern)];
   }
 
   /** The sign-in account and work periods come along: the list shows login status and the start date. */

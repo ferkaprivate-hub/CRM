@@ -16,7 +16,7 @@ import {
   useSchoolClasses,
   useSchoolSubjects,
 } from '@/queries/school';
-import { useTeachers } from '@/queries/hooks';
+import { useAllTeachers } from '@/queries/hooks';
 import { phoneCardLabels } from '@/lib/phoneCards';
 
 type Tab = 'today' | 'previous' | 'future';
@@ -70,7 +70,7 @@ export function LessonJournal() {
   const yearId = pickDefaultYear(years)?.id;
   const { data: classes } = useSchoolClasses({ academicYearId: isTeacher ? undefined : yearId });
   const { data: subjects } = useSchoolSubjects();
-  const { data: teachers } = useTeachers({ pageSize: 200 });
+  const { data: teachers = [] } = useAllTeachers();
 
   const { data: rows, isLoading } = useLessonJournal({
     from: range.from,
@@ -174,7 +174,7 @@ export function LessonJournal() {
         {!isTeacher && (
           <Select value={teacherId} onChange={(e) => setParam({ teacherId: e.target.value })}>
             <option value="">{t.school.journal.allTeachers}</option>
-            {(teachers?.items ?? []).map((x) => (
+            {teachers.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.firstName} {x.lastName}
               </option>

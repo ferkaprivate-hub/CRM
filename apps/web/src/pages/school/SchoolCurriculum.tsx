@@ -13,7 +13,7 @@ import {
   useSchoolClasses,
   useSchoolSubjects,
 } from '@/queries/school';
-import { useRefresh, useTeachers } from '@/queries/hooks';
+import { useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { lessonTypeLabel } from '@/lib/school';
 import { useCan } from '@/lib/permissions';
@@ -55,8 +55,7 @@ export function SchoolCurriculum() {
   const { data: lessonTypes } = useLessonTypes();
   const { data: classes } = useSchoolClasses({ academicYearId: yearId });
   const { data: subjects } = useSchoolSubjects();
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const teachers = teacherData?.items ?? [];
+  const { data: teachers = [] } = useAllTeachers();
   const refresh = useRefresh(SCHOOL_KEYS);
 
   const [modalOpen, setModalOpen] = useState(false);

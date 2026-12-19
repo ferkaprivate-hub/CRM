@@ -7,7 +7,7 @@ import { ApiError } from '@/api/http';
 import { Button, EmptyState, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { pickDefaultYear, useAcademicYears, useSchoolClasses } from '@/queries/school';
-import { useDebouncedValue, useRefresh, useTeachers } from '@/queries/hooks';
+import { useAllTeachers, useDebouncedValue, useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
 
@@ -32,8 +32,7 @@ export function SchoolClasses() {
     gradeLevel: grade || undefined,
     search: debounced || undefined,
   });
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const teachers = teacherData?.items ?? [];
+  const { data: teachers = [] } = useAllTeachers();
   const refresh = useRefresh(SCHOOL_KEYS);
 
   const [modalOpen, setModalOpen] = useState(false);

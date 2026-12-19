@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { staffApi } from '@/api/resources';
-import { useOffices, useRefresh, useRoles, useStaff } from '@/queries/hooks';
+import { useAllOffices, useAllStaff, useRefresh, useRoles } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Badge, EmptyState, Spinner } from '@/components/ui';
@@ -36,10 +36,8 @@ const emptyForm: StaffForm = {
 export function Staff() {
   const can = useCan();
   const { t } = useI18n();
-  const { data: staffData, isLoading: loading } = useStaff({ pageSize: 100 });
-  const staff = staffData?.items ?? [];
-  const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
+  const { data: staff = [], isLoading: loading } = useAllStaff();
+  const { data: offices = [] } = useAllOffices();
   const { user } = useAuth();
   // Sign-in details, shown once after creating an account or changing its
   // password, and never stored anywhere in readable form.
@@ -200,8 +198,8 @@ export function Staff() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<UserCircle size={32} />}
-            title={t.staff.emptyTitle}
-            description={t.staff.emptyBody}
+            title={staff.length ? t.common.nothingFoundTitle : t.staff.emptyTitle}
+            description={staff.length ? t.common.nothingFoundBody : t.staff.emptyBody}
           />
         ) : (
           <div className="overflow-x-auto">

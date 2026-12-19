@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { formatCurrency, formatMonth } from '@/lib/format';
 import { PageHeader, Spinner, Badge } from '@/components/ui';
 import { Users, BookOpen, Wallet, TrendingUp, AlertCircle, GraduationCap, Building2 } from 'lucide-react';
-import { useDashboard, useOffices, usePayments } from '@/queries/hooks';
+import { useAllOffices, useDashboard, usePayments } from '@/queries/hooks';
 import { useI18n } from '@/i18n';
 
 export function Dashboard() {
@@ -15,19 +15,23 @@ export function Dashboard() {
   const { data: summary, isLoading: loading } = useDashboard(
     officeFilter === 'all' ? undefined : officeFilter,
   );
-  const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
+  const { data: offices = [] } = useAllOffices();
 
   // Just the five rows each preview shows, rather than every payment in the
-  // organization filtered down in the browser.
+  // organization filtered down in the browser, and only the chosen branch's.
   // The overdue months come with the summary, worked out as Debtors does.
-  const { data: pendingData } = usePayments({ status: 'pending', pageSize: 5 });
+  const { data: pendingData } = usePayments({
+    status: 'pending',
+    pageSize: 5,
+    officeId: officeFilter === 'all' ? undefined : officeFilter,
+  });
   const pendingPayments = pendingData?.items ?? [];
 
   if (loading || !summary) return <Spinner />;
 
   const currentMonthKey = summary.monthKey;
-  const totalExpected = summary.finance.billedThisMonth;
+  // Every student's fee this month, whether or not a payment is recorded yet.
+  const totalExpected = summary.finance.expectedThisMonth;
   const totalCollected = summary.finance.collectedThisMonth;
   const totalExpenses = summary.finance.expensesThisMonth;
   const netIncome = summary.finance.netThisMonth;
@@ -94,6 +98,10 @@ export function Dashboard() {
           </div>
           <p className={`mt-3 text-2xl font-bold ${netIncome >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{formatCurrency(netIncome)}</p>
           <p className="mt-1 text-sm text-slate-500">{t.dashboard.inOut(formatCurrency(totalCollected), formatCurrency(totalExpenses))}</p>
+          {/* A branch is charged only its own; what nobody gave a branch is said, so it can be given one. */}
+          {summary.finance.expensesWithoutOffice > 0 && (
+            <p className="mt-2 text-xs text-amber-700">{t.dashboard.expensesWithoutOffice(formatCurrency(summary.finance.expensesWithoutOffice))}</p>
+          )}
         </div>
       </div>
 

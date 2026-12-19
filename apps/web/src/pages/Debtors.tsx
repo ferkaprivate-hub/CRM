@@ -25,7 +25,7 @@ import {
 } from '@/components/ui';
 import { ApiError } from '@/api/http';
 import {
-  useCourses,
+  useAllCourses,
   useDebouncedValue,
   useDebtors,
   useRecordPayment,
@@ -74,7 +74,7 @@ export function Debtors() {
   const [payError, setPayError] = useState<string | null>(null);
 
   const { data: settings } = useSettings();
-  const { data: courseData } = useCourses({ pageSize: 100 });
+  const { data: courseData } = useAllCourses();
   const { data, isLoading } = useDebtors({
     mode,
     month: mode === 'month' ? monthKey : undefined,
@@ -87,7 +87,7 @@ export function Debtors() {
 
   // Ended groups stay in the list: their students can still owe for them.
   const groups = useMemo(
-    () => [...(courseData?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    () => [...(courseData ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
     [courseData],
   );
 
@@ -189,6 +189,7 @@ export function Debtors() {
               setSearch(e.target.value);
               setPage(1);
             }}
+            maxLength={100}
             placeholder={t.debtors.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
@@ -260,12 +261,14 @@ export function Debtors() {
         <Spinner />
       ) : students.length === 0 ? (
         <EmptyState
-          icon={<CheckCircle size={40} />}
-          title={t.debtors.emptyTitle}
+          icon={debouncedSearch.trim() ? <Search size={40} /> : <CheckCircle size={40} />}
+          title={debouncedSearch.trim() ? t.common.nothingFoundTitle : t.debtors.emptyTitle}
           description={
-            mode === 'total'
-              ? t.debtors.emptyTotal
-              : t.debtors.emptyMonth(formatMonth(monthKey))
+            debouncedSearch.trim()
+              ? t.common.nothingFoundBody
+              : mode === 'total'
+                ? t.debtors.emptyTotal
+                : t.debtors.emptyMonth(formatMonth(monthKey))
           }
         />
       ) : mode === 'total' ? (

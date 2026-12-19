@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { enrollmentsApi, studentsApi } from '@/api/resources';
-import { useCourses, useOffices, useRefresh, useSettings, useStudents } from '@/queries/hooks';
+import { useAllCourses, useAllOffices, useDebouncedValue, useRefresh, useSettings, useStudents } from '@/queries/hooks';
 import { FINANCE_KEYS } from '@/queries/keys';
 import { ApiError } from '@/api/http';
 import { PageHeader, Button, Modal, Input, Select, Textarea, Badge, EmptyState, Spinner } from '@/components/ui';
+import { Pagination } from '@/components/Pagination';
+import { usePages, useWithin } from '@/lib/usePages';
 import { UserPlus, Search, Pencil, Trash2, Users, Eye, X } from 'lucide-react';
 import { StudentDetail } from '@/pages/StudentDetail';
 import type { Student, StudentInsert, StudentStatus, Gender } from '@/types/database';
@@ -42,20 +44,18 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   const { t } = useI18n();
   const { organization } = useAuth();
   const isSchool = organization?.type === 'private_school';
-  const { data: studentData, isLoading: loading } = useStudents({ pageSize: 100 });
-  const students = studentData?.items ?? [];
-  const { data: officeData } = useOffices({ pageSize: 100 });
-  const offices = officeData?.items ?? [];
-  const { data: courseData } = useCourses({ pageSize: 100 });
-  const courses = courseData?.items ?? [];
+  const { data: offices = [] } = useAllOffices();
   const { data: settings } = useSettings();
   // Removing a student takes their enrollments and payments with it, so the
   // whole financial family is refreshed, not just the list on this page.
   const refresh = useRefresh(FINANCE_KEYS);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [officeFilter, setOfficeFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
+  // The groups to choose from in the Add window; nothing else here needs them.
+  const { data: courses = [], isLoading: coursesLoading } = useAllCourses(modalOpen && !editing);
   const [form, setForm] = useState<StudentInsert>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,12 +84,23 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   const [selectedCourseId, setSelectedCourseId] = useState('');
   // A centre asks for the day the student starts in the chosen group; billing counts from it.
   const [enrollStart, setEnrollStart] = useState('');
-  const [officeFilter, setOfficeFilter] = useState<string>('all');
 
-
-
-
-
+  // The server searches, filters and pages: a centre has more students than a
+  // browser should load, and only the first 100 of them used to be here.
+  const pages = usePages();
+  const term = useDebouncedValue(search.trim());
+  const filtering = Boolean(term) || statusFilter !== 'all' || officeFilter !== 'all';
+  const { data, isLoading: loading, isPlaceholderData: turning } = useStudents(
+    {
+      page: pages.page,
+      pageSize: pages.perPage,
+      search: term || undefined,
+      status: statusFilter === 'all' ? undefined : statusFilter,
+      officeId: officeFilter === 'all' ? undefined : officeFilter,
+    },
+    !detailId,
+  );
+  useWithin(pages, data?.total);
 
   const openAdd = () => {
     setEditing(null);
@@ -199,17 +210,6 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
     await refresh();
   };
 
-  const filtered = students.filter((s) => {
-    const matchesSearch =
-      !search ||
-      `${s.firstName} ${s.lastName}`.toLowerCase().includes(search.toLowerCase()) ||
-      s.email?.toLowerCase().includes(search.toLowerCase()) ||
-      s.phone?.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-    const matchesOffice = officeFilter === 'all' || s.officeId === officeFilter;
-    return matchesSearch && matchesStatus && matchesOffice;
-  });
-
   // One window for both: over the list, and over a student's own page.
   const editModal = (
     <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.students.editTitle : t.students.add} size="lg">
@@ -240,9 +240,9 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
             ))}
           </Select>
         </div>
-        {!editing && courses.length > 0 && (
+        {!editing && (coursesLoading || courses.length > 0) && (
           <Select label={t.students.assignGroup} value={selectedCourseId} onChange={(e) => handleCourseSelect(e.target.value)}>
-            <option value="">{t.students.noGroupYet}</option>
+            <option value="">{coursesLoading ? t.common.loading : t.students.noGroupYet}</option>
             {courses.map((c) => (
               <option key={c.id} value={c.id}>{c.name}{c.subject ? ` (${c.subject})` : ''}</option>
             ))}
@@ -310,7 +310,8 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
   }
 
   return (
-    <div>
+    // Room below the list from `lg` up, where the support chat button floats over the corner (as on Groups).
+    <div className="lg:pb-20">
       <PageHeader
         title={t.students.title}
         subtitle={t.students.subtitle}
@@ -322,19 +323,26 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
       />
 
       {/* Filters */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+      <div ref={pages.top} className="mb-4 flex scroll-mt-[calc(5rem_+_var(--safe-top))] flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              pages.restart();
+            }}
+            maxLength={100}
             placeholder={t.students.searchPlaceholder}
             className="w-full rounded-lg border border-slate-300 py-2 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
           />
         </div>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            pages.restart();
+          }}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.common.allStatuses}</option>
@@ -344,7 +352,10 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
         </select>
         <select
           value={officeFilter}
-          onChange={(e) => setOfficeFilter(e.target.value)}
+          onChange={(e) => {
+            setOfficeFilter(e.target.value);
+            pages.restart();
+          }}
           className="max-w-[16rem] truncate rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
         >
           <option value="all">{t.common.allOffices}</option>
@@ -356,16 +367,16 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
 
       {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        {loading ? (
+        {loading || !data ? (
           <Spinner />
-        ) : filtered.length === 0 ? (
+        ) : data.total === 0 ? (
           <EmptyState
             icon={<Users size={32} />}
-            title={t.students.emptyTitle}
-            description={t.students.emptyBody}
+            title={filtering ? t.common.nothingFoundTitle : t.students.emptyTitle}
+            description={filtering ? t.common.nothingFoundBody : t.students.emptyBody}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto transition-opacity ${turning ? 'pointer-events-none opacity-50 delay-150' : ''}`}>
             <table className="w-full phone-cards" style={phoneCardLabels([t.common.name, t.common.contact, t.common.subjects, t.common.office, t.common.status, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -378,7 +389,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((s) => (
+                {data.items.map((s) => (
                   <tr key={s.id} className="cursor-pointer transition hover:bg-slate-50/50" onClick={() => openDetail(s.id)}>
                     <td data-phone="title" className="px-6 py-4">
                       <div className="flex items-center gap-3">
@@ -449,6 +460,7 @@ export function Students({ initialDetailId, onDetailConsumed }: StudentsProps = 
             </table>
           </div>
         )}
+        {data && data.total > 0 && <Pagination {...pages} total={data.total} />}
       </div>
 
       {editModal}

@@ -16,7 +16,7 @@ import {
   useSchoolSettings,
   useTimeSlots,
 } from '@/queries/school';
-import { useCourses, useRefresh, useTeachers } from '@/queries/hooks';
+import { useAllCourses, useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
 import { ask } from '@/lib/feedback';
@@ -54,12 +54,10 @@ export function SchoolSchedule() {
   const { data: settings } = useSchoolSettings();
   const { data: lessons, isLoading } = useLessons({ classId }, Boolean(classId));
   const { data: subjects } = useClassSubjects(classId || undefined);
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const teachers = teacherData?.items ?? [];
+  const { data: teachers = [] } = useAllTeachers();
   const refresh = useRefresh(SCHOOL_KEYS);
   const refreshGroups = useRefresh(SCHOOL_GROUP_KEYS);
-  const { data: groupData } = useCourses({ pageSize: 100 });
-  const groups = groupData?.items ?? [];
+  const { data: groups = [] } = useAllCourses();
   const selectedClass = (classes ?? []).find((c) => c.id === classId) ?? null;
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
