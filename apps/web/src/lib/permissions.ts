@@ -19,7 +19,7 @@ export function useCan() {
 }
 
 /** Each organization page and the permission that opens it, in sidebar order. */
-const PAGES: { path: string; perm: OrgPermission; school?: boolean; teacherAccount?: boolean }[] = [
+const PAGES: { path: string; perm: OrgPermission; school?: boolean; centre?: boolean; teacherAccount?: boolean }[] = [
   { path: '/school/home', perm: 'myLessons.view', school: true, teacherAccount: true },
   { path: '/my-lessons', perm: 'myLessons.view', teacherAccount: true },
   { path: '/dashboard', perm: 'dashboard.view' },
@@ -33,6 +33,7 @@ const PAGES: { path: string; perm: OrgPermission; school?: boolean; teacherAccou
   { path: '/finance/payments', perm: 'payments.view' },
   { path: '/finance/debtors', perm: 'debtors.view' },
   { path: '/finance/expenses', perm: 'expenses.view' },
+  { path: '/finance/salaries', perm: 'salaries.view', centre: true },
   { path: '/school/curriculum', perm: 'curriculum.view', school: true },
   { path: '/school/classes', perm: 'classes.view', school: true },
   { path: '/school/schedule', perm: 'schedule.view', school: true },
@@ -49,6 +50,7 @@ const PAGES: { path: string; perm: OrgPermission; school?: boolean; teacherAccou
 export function firstAllowedPath(grants: Grants | undefined, opts: { isSchool: boolean; isTeacherAccount: boolean }): string {
   for (const page of PAGES) {
     if (page.school && !opts.isSchool) continue;
+    if (page.centre && opts.isSchool) continue;
     if (page.teacherAccount && !opts.isTeacherAccount) continue;
     if (can(grants, page.perm)) return page.path;
   }

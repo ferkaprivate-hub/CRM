@@ -9,3 +9,6 @@ Dockerfile           text eol=lf
 .dockerignore        text eol=lf
 apps/web/nginx.conf text eol=lf
 deploy/caddy-site.example text eol=lf
+
+# Shriftlar (attendance jadvali rasmi uchun) ikkilik fayl.
+*.ttf                binary

@@ -17,19 +17,27 @@ const describe = (verb: string) => (c: Course) => ({
 export class CoursesController {
   constructor(private readonly service: CoursesService) {}
 
-  /** Every group carries its phase, which needs today's date. */
+  /** Every group carries its phase, which needs today's date. A new or deleted group holds nobody. */
   private readonly toDto = (c: Course) => toCourseDto(c, this.service.phaseOf(c));
+
+  /** A group with how many students it holds now. */
+  private async withCount(c: Course) {
+    const counts = await this.service.enrolledCounts([c.id]);
+    return toCourseDto(c, this.service.phaseOf(c), counts.get(c.id) ?? 0);
+  }
 
   @Get()
   @Permission('groups.view', 'students.view', 'payments.view', 'debtors.view', 'cameras.view', 'schedule.view')
   async list(@Query() query: PaginationQueryDto) {
-    return mapPage(await this.service.list(query), this.toDto);
+    const page = await this.service.list(query);
+    const counts = await this.service.enrolledCounts(page.items.map((c) => c.id));
+    return mapPage(page, (c) => toCourseDto(c, this.service.phaseOf(c), counts.get(c.id) ?? 0));
   }
 
   @Get(':id')
   @Permission('groups.view', 'students.view', 'payments.view', 'debtors.view', 'cameras.view')
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.toDto(await this.service.findOne(id));
+    return this.withCount(await this.service.findOne(id));
   }
 
   @Post()
@@ -43,7 +51,7 @@ export class CoursesController {
   @Permission('groups.update')
   @AuditLog({ entityType: 'course', action: 'update', describe: describe('Updated') })
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCourseDto) {
-    return this.toDto(await this.service.update(id, dto));
+    return this.withCount(await this.service.update(id, dto));
   }
 
   @Delete(':id')

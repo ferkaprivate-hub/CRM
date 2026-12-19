@@ -11,6 +11,7 @@ import { useAcademicYears } from '@/queries/school';
 import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_GROUP_KEYS } from '@/queries/keys';
 import { ask, notify } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const emptyForm = { name: '', startDate: '', endDate: '', periodType: 'quarter' as PeriodType, status: 'planned' as const };
 
@@ -133,7 +134,7 @@ export function SchoolYearsSettings() {
               </div>
 
               <div className="mt-4 overflow-x-auto rounded-xl border border-slate-100">
-                <table className="w-full">
+                <table className="w-full phone-cards" style={phoneCardLabels([t.school.years.periods, t.school.years.start, t.school.years.end, t.common.actions])}>
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                       <th className="px-4 py-2.5">{t.school.years.periods}</th>
@@ -145,7 +146,7 @@ export function SchoolYearsSettings() {
                   <tbody className="divide-y divide-slate-100">
                     {y.periods.map((p) => (
                       <tr key={p.id}>
-                        <td className="px-4 py-2.5 text-sm font-medium text-slate-800">
+                        <td data-phone="title" className="px-4 py-2.5 text-sm font-medium text-slate-800">
                           {periodLabel(t, p)}
                           {p.locked && <span className="ml-2 text-xs text-slate-400">{t.school.years.lockedNote}</span>}
                         </td>
@@ -165,7 +166,7 @@ export function SchoolYearsSettings() {
                             className="rounded-lg border border-slate-300 px-2 py-1 text-sm text-slate-900"
                           />
                         </td>
-                        <td className="px-4 py-2 text-right">
+                        <td data-phone="actions" className="px-4 py-2 text-right">
                           <Button size="sm" variant="secondary" onClick={() => savePeriod(p, { locked: !p.locked })}>
                             {p.locked ? <LockOpen size={14} /> : <Lock size={14} />}
                             {p.locked ? t.school.years.unlock : t.school.years.lock}

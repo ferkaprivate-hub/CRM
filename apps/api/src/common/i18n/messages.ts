@@ -136,6 +136,16 @@ export const MESSAGES = {
     uz: 'Telegram guruh chat ID raqam bo‘ladi, masalan: -1001234567890.',
     ru: 'ID чата группы Telegram — это число, например -1001234567890.',
   },
+  'downloadLink.badPath': {
+    en: 'This file cannot be downloaded by a link.',
+    uz: 'Bu faylni havola orqali yuklab bo‘lmaydi.',
+    ru: 'Этот файл нельзя скачать по ссылке.',
+  },
+  'downloadLink.expired': {
+    en: 'This download link has expired. Download the file again in EduWay.',
+    uz: 'Bu yuklab olish havolasining muddati o‘tgan. Faylni EduWay’da qaytadan yuklab oling.',
+    ru: 'Срок действия этой ссылки истёк. Скачайте файл в EduWay ещё раз.',
+  },
   'validation.phone': {
     en: 'Enter a valid Uzbek phone number, e.g. +998 90 123 45 67.',
     uz: 'To‘g‘ri telefon raqamini kiriting, masalan: +998 90 123 45 67.',
@@ -291,6 +301,42 @@ export const MESSAGES = {
     en: 'The start date can’t be before the group starts ({date}).',
     uz: 'Boshlanish sanasi guruh boshlanishidan ({date}) oldin bo‘lishi mumkin emas.',
     ru: 'Дата начала не может быть раньше начала группы ({date}).',
+  },
+  // ── Moving a student to another group (course centres, work item #23) ──
+  'move.notActive': {
+    en: 'This student is no longer in this group, so there is nothing to move.',
+    uz: 'Bu o‘quvchi endi bu guruhda emas, ko‘chiradigan narsa yo‘q.',
+    ru: 'Этого ученика уже нет в этой группе, переводить нечего.',
+  },
+  'move.sameGroup': {
+    en: 'Choose a different group: the student is already in this one.',
+    uz: 'Boshqa guruhni tanlang: o‘quvchi allaqachon shu guruhda.',
+    ru: 'Выберите другую группу: ученик уже в этой.',
+  },
+  'move.lastDayFuture': {
+    en: 'The last day in the group can’t be in the future.',
+    uz: 'Guruhdagi oxirgi kun kelajakda bo‘lishi mumkin emas.',
+    ru: 'Последний день в группе не может быть в будущем.',
+  },
+  'move.lastDayBeforeStart': {
+    en: 'The last day can’t be before the student joined this group ({date}).',
+    uz: 'Oxirgi kun o‘quvchi shu guruhga qo‘shilgan kundan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Последний день не может быть раньше дня, когда ученик пришёл в эту группу ({date}).',
+  },
+  'move.markedAfter': {
+    en: 'Attendance is already marked for this student on {date}, after the last day. Choose that day or later as the last day.',
+    uz: 'Bu o‘quvchi uchun {date} kuni, oxirgi kundan keyin, davomat belgilangan. Oxirgi kun qilib shu kunni yoki undan keyingisini tanlang.',
+    ru: 'У этого ученика уже отмечена посещаемость {date}, после последнего дня. Выберите последним днём эту дату или более позднюю.',
+  },
+  'move.groupEnded': {
+    en: 'That group has ended or ends before the student would start ({date}). Choose a group that is still running.',
+    uz: 'Bu guruh tugagan yoki o‘quvchi boshlaydigan kundan ({date}) oldin tugaydi. Hali davom etayotgan guruhni tanlang.',
+    ru: 'Эта группа закончилась или закончится раньше, чем ученик начнёт ({date}). Выберите группу, которая ещё идёт.',
+  },
+  'move.alreadyThere': {
+    en: 'The student is already in the group you chose.',
+    uz: 'O‘quvchi tanlangan guruhda allaqachon o‘qiydi.',
+    ru: 'Ученик уже учится в выбранной группе.',
   },
   'enrollment.hasPayments': {
     en: 'This student has paid for this group, so the enrolment can’t be deleted. Withdraw the student instead.',
@@ -938,6 +984,11 @@ export const MESSAGES = {
     uz: 'Bu topshiriq boshqa odamga berilgan.',
     ru: 'Эта задача назначена другому.',
   },
+  'task.paymentByItself': {
+    en: 'EduWay opens and closes this task by itself. It closes when the student pays everything that is late, is allowed to continue or leaves the group. You can start it or give it to somebody else while it is open.',
+    uz: 'Bu topshiriqni EduWay o‘zi ochadi va yopadi. U o‘quvchi kechikkan to‘lovning hammasini to‘lasa, davom etishiga ruxsat berilsa yoki guruhdan chiqsa yopiladi. Ochiq turganda uni boshlash yoki boshqa xodimga berish mumkin.',
+    ru: 'Эту задачу EduWay открывает и закрывает сам. Она закроется, когда ученик оплатит всё просроченное, получит разрешение продолжить или выйдет из группы. Пока она открыта, её можно начать или передать другому сотруднику.',
+  },
   'task.assignedTitle': {
     en: 'New task',
     uz: 'Yangi topshiriq',
@@ -1097,6 +1148,31 @@ export const MESSAGES = {
     uz: 'Telegram bu tokenni qabul qilmadi: {reason}',
     ru: 'Telegram не принял этот токен: {reason}',
   },
+  'telegram.tokenShape': {
+    en: 'This is not a bot token. It looks like 123456789:ABC… and comes from @BotFather.',
+    uz: 'Bu bot tokeni emas. Token 123456789:ABC… ko‘rinishida bo‘ladi va uni @BotFather beradi.',
+    ru: 'Это не токен бота. Токен выглядит как 123456789:ABC… и его выдаёт @BotFather.',
+  },
+  'telegram.alreadyAdded': {
+    en: '{bot} is already added. Switch its functions on in its card.',
+    uz: '{bot} allaqachon qo‘shilgan. Funksiyalarini uning kartasida yoqing.',
+    ru: '{bot} уже добавлен. Включите его функции в его карточке.',
+  },
+  'telegram.refused': {
+    en: 'Telegram refused: {reason}. Nothing was changed.',
+    uz: 'Telegram rad etdi: {reason}. Hech narsa o‘zgarmadi.',
+    ru: 'Telegram отказал: {reason}. Ничего не изменено.',
+  },
+  'telegram.noAnswer': {
+    en: 'Telegram did not answer, so nothing was changed. Try again.',
+    uz: 'Telegram javob bermadi, shuning uchun hech narsa o‘zgarmadi. Qayta urinib ko‘ring.',
+    ru: 'Telegram не ответил, поэтому ничего не изменено. Попробуйте ещё раз.',
+  },
+  'telegram.botNotFound': {
+    en: 'This bot is no longer here. Refresh the page.',
+    uz: 'Bu bot endi yo‘q. Sahifani yangilang.',
+    ru: 'Этого бота здесь больше нет. Обновите страницу.',
+  },
   'telegramBot.instructions': {
     en:
       'Hello! I am the EduWay debtors bot.\n\n' +
@@ -1122,6 +1198,36 @@ export const MESSAGES = {
       '2. В EduWay откройте окно редактирования группы и введите ID этого чата в поле «ID группы Telegram».\n\n' +
       'Чтобы узнать ID, откройте @userinfobot в Telegram и запустите его. В его кнопках выберите группы, затем выберите нужную группу из списка: бот пришлёт её ID, например -1001234567890. Вводите его вместе со знаком минус.\n\n' +
       'Вы директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram»: здесь вы сможете выбрать время отправки, отправлять список когда угодно и смотреть статистику оплат.',
+  },
+  // Posted in the support group, all three together, when Telegram has made it a supergroup.
+  'supportGroup.moved': {
+    en: 'Telegram gave this group a new ID. EduWay support chat keeps working here. To answer a customer, reply to a message posted after this one.',
+    uz: 'Telegram bu guruhga yangi ID berdi. EduWay qo‘llab-quvvatlash chati shu yerda ishlashda davom etadi. Mijozga javob berish uchun shu xabardan keyin kelgan xabarga «Javob berish» (Reply) orqali yozing.',
+    ru: 'Telegram присвоил этой группе новый ID. Чат поддержки EduWay продолжает работать здесь. Чтобы ответить клиенту, нажмите «Ответить» на сообщении, которое пришло после этого.',
+  },
+  // The Mini App bot. Short descriptions are capped by Telegram at 120 characters.
+  'miniAppBot.greeting': {
+    en:
+      'Hello! This is EduWay, the ERP for education centres and private schools.\n\n' +
+      'Press “Open EduWay” below — or the EduWay button beside the message box — and sign in with your phone number and password, as on the website.',
+    uz:
+      'Assalomu alaykum! Bu EduWay — o‘quv markazlari va xususiy maktablar uchun ERP.\n\n' +
+      'Pastdagi «EduWay’ni ochish» tugmasini — yoki xabar maydoni yonidagi EduWay tugmasini — bosing va saytdagidek telefon raqamingiz va parolingiz bilan kiring.',
+    ru:
+      'Здравствуйте! Это EduWay — ERP для учебных центров и частных школ.\n\n' +
+      'Нажмите «Открыть EduWay» ниже — или кнопку EduWay рядом с полем сообщения — и войдите по номеру телефона и паролю, как на сайте.',
+  },
+  'miniAppBot.open': { en: 'Open EduWay', uz: 'EduWay’ni ochish', ru: 'Открыть EduWay' },
+  'miniAppBot.command': { en: 'Open EduWay', uz: 'EduWay’ni ochish', ru: 'Открыть EduWay' },
+  'miniAppBot.description': {
+    en: 'EduWay inside Telegram: students, groups, payments and debtors of your education centre or school. Open it with the EduWay button and sign in with your phone number and password, as on the website.',
+    uz: 'EduWay Telegram ichida: o‘quv markazingiz yoki maktabingizning o‘quvchilari, guruhlari, to‘lovlari va qarzdorlari. EduWay tugmasi bilan oching va saytdagidek telefon raqamingiz va parolingiz bilan kiring.',
+    ru: 'EduWay в Telegram: ученики, группы, оплаты и должники вашего учебного центра или школы. Откройте кнопкой EduWay и войдите по номеру телефона и паролю, как на сайте.',
+  },
+  'miniAppBot.shortDescription': {
+    en: 'EduWay, the ERP for education centres and schools, inside Telegram.',
+    uz: 'EduWay — o‘quv markazlari va maktablar uchun ERP, Telegram ichida.',
+    ru: 'EduWay — ERP для учебных центров и школ, прямо в Telegram.',
   },
   'debtorsBot.badTime': {
     en: 'Enter the time as HH:MM, for example 09:30.',
@@ -1242,6 +1348,77 @@ export const MESSAGES = {
     en: 'This student was not in the group on that date.',
     uz: 'Bu o‘quvchi o‘sha kuni guruhda bo‘lmagan.',
     ru: 'Этого ученика не было в группе в тот день.',
+  },
+  // ── Grading on a lesson (course centres, work item #26) ────────────────────
+  'notFound.gradingCategory': {
+    en: 'Grading category not found.',
+    uz: 'Baholash toifasi topilmadi.',
+    ru: 'Категория оценивания не найдена.',
+  },
+  'gradingCategory.name': {
+    en: 'Enter a category name of up to 100 characters.',
+    uz: 'Toifa nomini kiriting, ko‘pi bilan 100 ta belgi.',
+    ru: 'Введите название категории, не длиннее 100 символов.',
+  },
+  'gradingCategory.nameTaken': {
+    en: 'A grading category with that name already exists.',
+    uz: 'Shunday nomli baholash toifasi allaqachon bor.',
+    ru: 'Категория оценивания с таким названием уже есть.',
+  },
+  'gradingCategory.maxPoints': {
+    en: 'The most points must be a whole number from 1 to 1000.',
+    uz: 'Eng ko‘p ball 1 dan 1000 gacha butun son bo‘lishi kerak.',
+    ru: 'Максимум баллов должен быть целым числом от 1 до 1000.',
+  },
+  'notFound.centreLessonType': {
+    en: 'Lesson type not found.',
+    uz: 'Dars turi topilmadi.',
+    ru: 'Тип занятия не найден.',
+  },
+  'centreLessonType.name': {
+    en: 'Enter a lesson type name of up to 100 characters.',
+    uz: 'Dars turi nomini kiriting, ko‘pi bilan 100 ta belgi.',
+    ru: 'Введите название типа занятия, не длиннее 100 символов.',
+  },
+  'centreLessonType.nameTaken': {
+    en: 'A lesson type with that name already exists.',
+    uz: 'Shunday nomli dars turi allaqachon bor.',
+    ru: 'Тип занятия с таким названием уже есть.',
+  },
+  'centreLessonType.defaultStays': {
+    en: 'This type can’t be deleted: a lesson has it until another one is chosen. You can rename it.',
+    uz: 'Bu turni o‘chirib bo‘lmaydi: boshqasi tanlanmaguncha har bir dars shu turda bo‘ladi. Nomini o‘zgartirish mumkin.',
+    ru: 'Этот тип нельзя удалить: он у каждого занятия, пока не выбран другой. Его можно переименовать.',
+  },
+  'centreLessonType.deleted': {
+    en: 'This lesson type has been deleted in Settings. Choose another one and save again.',
+    uz: 'Bu dars turi Sozlamalardan o‘chirilgan. Boshqasini tanlab, qayta saqlang.',
+    ru: 'Этот тип занятия удалён в настройках. Выберите другой и сохраните ещё раз.',
+  },
+  'grading.categoryDeleted': {
+    en: '“{category}” has been deleted in Settings. Take it off this lesson and save again.',
+    uz: '«{category}» toifasi Sozlamalardan o‘chirilgan. Uni bu darsdan olib tashlab, qayta saqlang.',
+    ru: 'Категория «{category}» удалена в настройках. Уберите её с этого занятия и сохраните ещё раз.',
+  },
+  'grading.categoryTwice': {
+    en: '“{category}” is on this lesson twice.',
+    uz: '«{category}» toifasi bu darsda ikki marta tanlangan.',
+    ru: 'Категория «{category}» выбрана на этом занятии дважды.',
+  },
+  'grading.studentTwice': {
+    en: '{name} has two grades in “{category}”.',
+    uz: '{name} uchun «{category}» bo‘yicha ikkita baho yuborilgan.',
+    ru: 'У ученика {name} две оценки по категории «{category}».',
+  },
+  'grading.notAtLesson': {
+    en: '{name} was not at the lesson, so they can’t be graded.',
+    uz: '{name} darsda bo‘lmagan, uni baholab bo‘lmaydi.',
+    ru: 'Ученик {name} не был на занятии, оценить его нельзя.',
+  },
+  'grading.outOfRange': {
+    en: '{name}, “{category}”: a grade is a whole number from 0 to {limit}.',
+    uz: '{name}, «{category}»: baho 0 dan {limit} gacha butun son bo‘lishi kerak.',
+    ru: '{name}, «{category}»: оценка — целое число от 0 до {limit}.',
   },
 
   // ── SMS ──────────────────────────────────────────────────────────────────
@@ -1454,6 +1631,315 @@ export const MESSAGES = {
     uz: '{name} yangi izoh qoldirdi',
     ru: 'Новый комментарий от {name}',
   },
+  // ── Teacher salaries (course centres) ──────────────────────────────────────
+  'notFound.salaryTariff': {
+    en: 'Salary tariff not found.',
+    uz: 'Ish haqi tarifi topilmadi.',
+    ru: 'Тариф зарплаты не найден.',
+  },
+  'notFound.salaryPayout': {
+    en: 'Salary payout not found.',
+    uz: 'Ish haqi to‘lovi topilmadi.',
+    ru: 'Выплата зарплаты не найдена.',
+  },
+  'notFound.salaryAdjustment': {
+    en: 'KPI or penalty not found.',
+    uz: 'KPI yoki jarima topilmadi.',
+    ru: 'KPI или штраф не найден.',
+  },
+  'notFound.skippedLesson': {
+    en: 'This teacher has no such skipped lesson.',
+    uz: 'Bu o‘qituvchida davomati olinmagan bunday dars yo‘q.',
+    ru: 'У этого преподавателя нет такого занятия без посещаемости.',
+  },
+  'salaryTariff.nameTaken': {
+    en: 'A tariff of this type with that name already exists.',
+    uz: 'Bu turdagi shunday nomli tarif allaqachon bor.',
+    ru: 'Тариф этого типа с таким названием уже существует.',
+  },
+  'salaryTariff.inUse': {
+    en: '{count} teacher(s) are on this tariff. Give them another tariff first, so their pay doesn’t change without anyone noticing.',
+    uz: 'Bu tarifda {count} ta o‘qituvchi bor. Ish haqlari bilinmasdan o‘zgarmasligi uchun avval ularga boshqa tarif bering.',
+    ru: 'На этом тарифе преподавателей: {count}. Сначала назначьте им другой тариф, чтобы их зарплата не изменилась незаметно.',
+  },
+  'salary.noTariff': {
+    en: 'There is no salary tariff for {month}, so its pay can’t be worked out. A tariff applies from the month it is set.',
+    uz: '{month} uchun ish haqi tarifi yo‘q, shuning uchun ish haqini hisoblab bo‘lmaydi. Tarif belgilangan oyidan boshlab amal qiladi.',
+    ru: 'На {month} тариф зарплаты не назначен, поэтому её нельзя рассчитать. Тариф действует с месяца, в котором он назначен.',
+  },
+  'salary.futureMonth': {
+    en: '{month} hasn’t started yet.',
+    uz: '{month} hali boshlanmagan.',
+    ru: '{month} ещё не начался.',
+  },
+  'salary.amountPositive': {
+    en: 'Enter an amount greater than zero.',
+    uz: 'Noldan katta summa kiriting.',
+    ru: 'Введите сумму больше нуля.',
+  },
+  'salary.exceedsOwed': {
+    en: 'That is more than is owed for {month}. Still owed: {outstanding}.',
+    uz: 'Bu {month} uchun qolgan ish haqidan ko‘p. Qolgan: {outstanding}.',
+    ru: 'Это больше, чем осталось выплатить за {month}. Осталось: {outstanding}.',
+  },
+  'salary.nothingOwed': {
+    en: 'Nothing is owed for {month}.',
+    uz: '{month} uchun to‘lanadigan ish haqi qolmagan.',
+    ru: 'За {month} ничего не осталось выплатить.',
+  },
+  'salary.paidOnFuture': {
+    en: 'The payout date can’t be in the future.',
+    uz: 'To‘lov sanasi kelajakda bo‘lishi mumkin emas.',
+    ru: 'Дата выплаты не может быть в будущем.',
+  },
+  'salary.payoutCancelled': {
+    en: 'This payout is already cancelled.',
+    uz: 'Bu to‘lov allaqachon bekor qilingan.',
+    ru: 'Эта выплата уже отменена.',
+  },
+  'salaryAdjustment.amountWhole': {
+    en: 'Enter a whole amount in so‘m, greater than zero.',
+    uz: 'Summani noldan katta butun so‘mda kiriting.',
+    ru: 'Введите сумму в целых сумах, больше нуля.',
+  },
+  'salaryAdjustment.reasonRequired': {
+    en: 'Write the reason.',
+    uz: 'Sababini yozing.',
+    ru: 'Укажите причину.',
+  },
+  'salaryAdjustment.beforeStart': {
+    en: 'This teacher didn’t work here yet in {month}. If their start date is wrong, correct it first.',
+    uz: 'Bu o‘qituvchi {month} oyida hali bu yerda ishlamagan. Ish boshlagan sanasi noto‘g‘ri bo‘lsa, avval uni to‘g‘rilang.',
+    ru: 'В {month} этот преподаватель здесь ещё не работал. Если дата начала работы неверна, сначала исправьте её.',
+  },
+  'salaryAdjustment.lessonOnlyPenalty': {
+    en: 'Only a penalty can be given for a skipped lesson.',
+    uz: 'Davomati olinmagan dars uchun faqat jarima berish mumkin.',
+    ru: 'За занятие без посещаемости можно назначить только штраф.',
+  },
+  'salaryAdjustment.lessonMonth': {
+    en: 'A penalty for a skipped lesson counts in the month of the lesson: {month}.',
+    uz: 'Davomati olinmagan dars uchun jarima dars bo‘lgan oyga yoziladi: {month}.',
+    ru: 'Штраф за занятие без посещаемости учитывается в месяце этого занятия: {month}.',
+  },
+  'salaryAdjustment.lessonHasPenalty': {
+    en: 'This skipped lesson already has a penalty. Cancel it first to give another.',
+    uz: 'Bu dars uchun jarima allaqachon berilgan. Boshqasini berish uchun avval uni bekor qiling.',
+    ru: 'За это занятие штраф уже назначен. Чтобы назначить другой, сначала отмените его.',
+  },
+  'salaryAdjustment.cancelled': {
+    en: 'This is already cancelled.',
+    uz: 'Bu allaqachon bekor qilingan.',
+    ru: 'Это уже отменено.',
+  },
+  'teacher.hasAdjustments': {
+    // Says "salary records" and not which: whoever may delete a teacher need not be allowed to see them.
+    en: 'This teacher has salary records, so they can’t be deleted. Mark them inactive instead.',
+    uz: 'Bu o‘qituvchining ish haqi bo‘yicha yozuvlari bor, shuning uchun uni o‘chirib bo‘lmaydi. Uning o‘rniga nofaol qiling.',
+    ru: 'У этого преподавателя есть записи о зарплате, поэтому его нельзя удалить. Вместо этого сделайте его неактивным.',
+  },
+  'teacher.hasPayouts': {
+    en: 'This teacher has salary payouts on record, so they can’t be deleted. Mark them inactive instead.',
+    uz: 'Bu o‘qituvchiga ish haqi to‘langan, shuning uchun uni o‘chirib bo‘lmaydi. Uning o‘rniga nofaol qiling.',
+    ru: 'Этому преподавателю выплачивалась зарплата, поэтому его нельзя удалить. Вместо этого сделайте его неактивным.',
+  },
+  'group.hasPaidLessons': {
+    en: 'A teacher has been paid for lessons in this group, so it can’t be deleted. It ends on its own when its lessons end.',
+    uz: 'Bu guruhdagi darslar uchun o‘qituvchiga ish haqi to‘langan, shuning uchun uni o‘chirib bo‘lmaydi. Darslari tugaganda guruh o‘zi yakunlanadi.',
+    ru: 'Преподавателю уже заплатили за занятия этой группы, поэтому её нельзя удалить. Она завершится сама, когда закончатся занятия.',
+  },
+  'teacher.leaveBeforeStart': {
+    en: 'The last working day can’t be before the start date ({date}).',
+    uz: 'Oxirgi ish kuni ish boshlangan sanadan ({date}) oldin bo‘lishi mumkin emas.',
+    ru: 'Последний рабочий день не может быть раньше даты начала ({date}).',
+  },
+  'teacher.leaveInFuture': {
+    en: 'The last working day can’t be in the future.',
+    uz: 'Oxirgi ish kuni kelajakda bo‘lishi mumkin emas.',
+    ru: 'Последний рабочий день не может быть в будущем.',
+  },
+  'teacher.returnBeforeLeave': {
+    en: 'The start date must be after the last working day before it ({date}).',
+    uz: 'Ish boshlangan sana undan oldingi oxirgi ish kunidan ({date}) keyin bo‘lishi kerak.',
+    ru: 'Дата начала должна быть позже предыдущего последнего рабочего дня ({date}).',
+  },
+  // ── Students stopped for an unpaid fee (course centres; the owner's decisions of 2026-12-14) ──
+  'paymentStop.notStopped': {
+    en: 'This student is not stopped in this group any more.',
+    uz: 'Bu o‘quvchi endi bu guruhda to‘xtatilmagan.',
+    ru: 'Этот ученик уже не остановлен в этой группе.',
+  },
+  'paymentStop.extraRange': {
+    en: 'Choose a day from {from} to {to}.',
+    uz: '{from} dan {to} gacha bo‘lgan kunni tanlang.',
+    ru: 'Выберите день с {from} по {to}.',
+  },
+  // The text a payment task is stored with; screens write it from its parts instead.
+  'paymentStop.taskText': {
+    en: '{student}: fee not paid ({group})',
+    uz: '{student}: to‘lov qilinmagan ({group})',
+    ru: '{student}: оплата не внесена ({group})',
+  },
+  'paymentStop.bellTitle': {
+    en: 'Stopped for an unpaid fee: {count}',
+    uz: 'To‘lov qilinmagani uchun to‘xtatildi: {count}',
+    ru: 'Остановлены из-за неоплаты: {count}',
+  },
+  'paymentStop.bellBody': {
+    en: 'There is a task for each student in Tasks.',
+    uz: 'Topshiriqlar bo‘limida har bir o‘quvchi uchun topshiriq bor.',
+    ru: 'В разделе «Задачи» есть задача по каждому ученику.',
+  },
+  'attendance.studentStopped': {
+    en: '{name} is stopped in this group for an unpaid fee and can’t be marked. Open the lesson again.',
+    uz: '{name} to‘lov sababli bu guruhda to‘xtatilgan, uni belgilab bo‘lmaydi. Darsni qaytadan oching.',
+    ru: '{name} остановлен в этой группе из-за оплаты, отметить нельзя. Откройте занятие заново.',
+  },
+  // ── Attendance discipline (course centres; the owner's decisions of 2026-12-12) ──
+  'attendance.closed': {
+    en: 'Attendance for this lesson is closed: a teacher can take or change it until {time} on the lesson’s day. The director or an administrator can still correct it.',
+    uz: 'Bu dars davomati yopilgan: o‘qituvchi uni dars kuni soat {time} gacha olishi yoki o‘zgartirishi mumkin. Direktor yoki administrator hali ham tuzata oladi.',
+    ru: 'Посещаемость этого занятия закрыта: преподаватель может отметить или изменить её до {time} в день занятия. Директор или администратор ещё могут её исправить.',
+  },
+  'teacherBot.notTeacher': {
+    en: 'Only a teacher’s own account can connect Telegram for attendance reminders.',
+    uz: 'Davomat eslatmalari uchun Telegramni faqat o‘qituvchining o‘z hisobi ulay oladi.',
+    ru: 'Подключить Telegram для напоминаний о посещаемости может только аккаунт самого преподавателя.',
+  },
+  'teacherBot.off': {
+    en: 'Attendance reminders in Telegram are switched off at the moment. They come to EduWay’s Notifications.',
+    uz: 'Telegramdagi davomat eslatmalari hozircha o‘chirilgan. Ular EduWay’dagi Bildirishnomalarga keladi.',
+    ru: 'Напоминания о посещаемости в Telegram сейчас выключены. Они приходят в уведомления EduWay.',
+  },
+  // Attendance is on another bot than the one they wrote to.
+  'teacherBot.elsewhere': {
+    en: 'Attendance reminders now come from @{bot}. Open it with the button below and press Start. Until then they come only to EduWay’s Notifications.',
+    uz: 'Davomat eslatmalari endi @{bot} orqali keladi. Uni pastdagi tugma bilan oching va Start tugmasini bosing. Ungacha eslatmalar faqat EduWay’dagi Bildirishnomalarga keladi.',
+    ru: 'Напоминания о посещаемости теперь приходят от @{bot}. Откройте его кнопкой ниже и нажмите Start. До этого они приходят только в уведомления EduWay.',
+  },
+  'teacherBot.open': { en: 'Open @{bot}', uz: '@{bot} ni ochish', ru: 'Открыть @{bot}' },
+  // A bot that does attendance and not debtors.
+  'attendanceBot.instructions': {
+    en:
+      'Hello! I am the EduWay attendance bot for education centres.\n\n' +
+      'I remind teachers to take attendance, send parents’ groups the day’s attendance table at 21:00, and tell the director about lessons without attendance.\n\n' +
+      'Are you a teacher or a centre’s director? Open your profile on the EduWay website (top right) and press “Connect Telegram”.\n\n' +
+      'To send the table to a parents’ group, add me to that Telegram group and enter its ID in the “Parents’ Telegram group ID” field of the group’s edit window in EduWay.',
+    uz:
+      'Assalomu alaykum! Men o‘quv markazlari uchun EduWay davomat botiman.\n\n' +
+      'O‘qituvchilarga davomatni olishni eslataman, soat 21:00 da ota-onalar guruhlariga kunlik davomat jadvalini yuboraman va davomati olinmagan darslar haqida direktorga xabar beraman.\n\n' +
+      'O‘qituvchi yoki markaz direktorimisiz? EduWay saytida profilingizni oching (yuqori o‘ng burchak) va «Telegramni ulash» tugmasini bosing.\n\n' +
+      'Jadval ota-onalar guruhiga borishi uchun meni o‘sha Telegram guruhga qo‘shing va uning ID raqamini EduWay’dagi guruhni tahrirlash oynasida «Ota-onalar Telegram guruhi ID» maydoniga kiriting.',
+    ru:
+      'Здравствуйте! Я бот посещаемости EduWay для учебных центров.\n\n' +
+      'Я напоминаю преподавателям отметить посещаемость, в 21:00 отправляю таблицу за день в группы родителей и сообщаю директору о занятиях без посещаемости.\n\n' +
+      'Вы преподаватель или директор центра? Откройте свой профиль на сайте EduWay (вверху справа) и нажмите «Подключить Telegram».\n\n' +
+      'Чтобы таблица приходила в группу родителей, добавьте меня в эту группу Telegram и введите её ID в поле «ID группы родителей в Telegram» в окне редактирования группы в EduWay.',
+  },
+  'attendanceBot.directorLinked': {
+    en: 'Connected! Lessons without attendance at {centre} will be reported here.',
+    uz: 'Ulandi! {centre} markazidagi davomati olinmagan darslar haqida shu yerga xabar keladi.',
+    ru: 'Подключено! Сюда будут приходить сообщения о занятиях без посещаемости в центре {centre}.',
+  },
+  'attendanceBot.menu': {
+    en: '{centre}\nLessons whose attendance is not taken by {time} are reported here that evening.\n\nWhat would you like to do?',
+    uz: '{centre}\nDavomati soat {time} gacha olinmagan darslar haqida o‘sha kuni kechqurun shu yerga xabar keladi.\n\nNima qilamiz?',
+    ru: '{centre}\nО занятиях, где посещаемость не отмечена к {time}, сюда приходит сообщение в тот же вечер.\n\nЧто сделать?',
+  },
+  'teacherBot.linked': {
+    en: 'Connected! EduWay: {name}, {centre}. Attendance reminders will come here.',
+    uz: 'Ulandi! EduWay: {name}, {centre}. Davomat eslatmalari shu yerga keladi.',
+    ru: 'Подключено! EduWay: {name}, {centre}. Напоминания о посещаемости будут приходить сюда.',
+  },
+  'teacherBot.status': {
+    en: 'This Telegram account gets the attendance reminders of {who}.\n\nTo disconnect it, open your profile on the EduWay website.',
+    uz: 'Bu Telegram hisobiga {who} uchun davomat eslatmalari keladi.\n\nUzish uchun EduWay saytida profilingizni oching.',
+    ru: 'На этот аккаунт Telegram приходят напоминания о посещаемости: {who}.\n\nЧтобы отключить, откройте свой профиль на сайте EduWay.',
+  },
+  'attendance.lessonLine': { en: '• {group}, {time}', uz: '• {group}, {time}', ru: '• {group}, {time}' },
+  'attendance.remindTitle': { en: 'Take attendance', uz: 'Davomatni oling', ru: 'Отметьте посещаемость' },
+  'attendance.remindLesson': {
+    en: 'The lesson is over, and its attendance is not taken yet:\n{lessons}\n\nPlease take it. You can until {time} today.',
+    uz: 'Dars tugadi, lekin uning davomati hali olinmagan:\n{lessons}\n\nIltimos, davomatni oling. Bugun soat {time} gacha olish mumkin.',
+    ru: 'Занятие закончилось, а посещаемость ещё не отмечена:\n{lessons}\n\nПожалуйста, отметьте её. Это можно сделать сегодня до {time}.',
+  },
+  'attendance.remindDay': {
+    en: 'Your lessons for today are over. Attendance is not taken for:\n{lessons}\n\nPlease take it. You can until {time} today.',
+    uz: 'Bugungi darslaringiz tugadi. Quyidagi darslar davomati olinmagan:\n{lessons}\n\nIltimos, davomatni oling. Bugun soat {time} gacha olish mumkin.',
+    ru: 'Ваши занятия на сегодня закончились. Посещаемость не отмечена:\n{lessons}\n\nПожалуйста, отметьте её. Это можно сделать сегодня до {time}.',
+  },
+  'attendance.eveningTitle': { en: 'Attendance closes at {time}', uz: 'Davomat soat {time} da yopiladi', ru: 'Посещаемость закроется в {time}' },
+  'attendance.evening': {
+    en: 'At {time} attendance closes and the reports go to parents. Please take today’s attendance now.',
+    uz: 'Soat {time} da davomat yopiladi va ota-onalarga hisobot yuboriladi. Iltimos, bugungi davomatni hozir oling.',
+    ru: 'В {time} посещаемость закроется, а родителям уйдут отчёты. Пожалуйста, отметьте сегодняшнюю посещаемость сейчас.',
+  },
+  'attendance.eveningOpen': {
+    en: 'Not taken yet:\n{lessons}',
+    uz: 'Hali olinmagan:\n{lessons}',
+    ru: 'Ещё не отмечено:\n{lessons}',
+  },
+  'attendance.eveningDone': {
+    en: 'All of today’s lessons are taken. Thank you!',
+    uz: 'Bugungi barcha darslar davomati olingan. Rahmat!',
+    ru: 'Посещаемость всех сегодняшних занятий отмечена. Спасибо!',
+  },
+  'attendance.skippedTitle': {
+    en: 'Lessons without attendance, {date}',
+    uz: 'Davomati olinmagan darslar, {date}',
+    ru: 'Занятия без посещаемости, {date}',
+  },
+  'attendance.skipped': {
+    en: '{centre}, {date}\nThese lessons had no attendance by {time}:\n{lines}\n\nTheir groups’ parents got no report today.',
+    uz: '{centre}, {date}\nQuyidagi darslar davomati soat {time} gacha olinmadi:\n{lines}\n\nBu guruhlarning ota-onalariga bugun hisobot yuborilmadi.',
+    ru: '{centre}, {date}\nУ этих занятий к {time} не было посещаемости:\n{lines}\n\nРодители этих групп сегодня отчёт не получили.',
+  },
+  'attendance.skippedLine': { en: '• {time} · {group} · {teacher}', uz: '• {time} · {group} · {teacher}', ru: '• {time} · {group} · {teacher}' },
+  'attendance.noTeacher': { en: 'no teacher', uz: 'o‘qituvchisiz', ru: 'без преподавателя' },
+  // The director's monthly report in the bot.
+  'debtorsBot.btnAttendanceAt': { en: '📅 Attendance: @{bot}', uz: '📅 Davomat: @{bot}', ru: '📅 Посещаемость: @{bot}' },
+  'debtorsBot.btnDebtorsAt': { en: '📋 Debtors: @{bot}', uz: '📋 Qarzdorlar: @{bot}', ru: '📋 Должники: @{bot}' },
+  'debtorsBot.btnAttendance': { en: '📅 Attendance report', uz: '📅 Davomat hisoboti', ru: '📅 Отчёт о посещаемости' },
+  'attendanceReport.title': {
+    en: '{centre}\nAttendance report, {month}',
+    uz: '{centre}\nDavomat hisoboti, {month}',
+    ru: '{centre}\nОтчёт о посещаемости, {month}',
+  },
+  'attendanceReport.empty': {
+    en: 'No lesson was closed at 21:00 this month.',
+    uz: 'Bu oyda soat 21:00 da yopilgan dars yo‘q.',
+    ru: 'В этом месяце в 21:00 не закрывалось ни одного занятия.',
+  },
+  'attendanceReport.byTeacher': {
+    en: 'Skipped / lessons, by teacher:',
+    uz: 'O‘qituvchilar bo‘yicha (olinmagan / darslar):',
+    ru: 'По преподавателям (без отметки / занятий):',
+  },
+  'attendanceReport.teacherLine': { en: '{teacher} — {skipped} of {total}', uz: '{teacher} — {total} tadan {skipped} ta', ru: '{teacher} — {skipped} из {total}' },
+  'attendanceReport.details': { en: 'Skipped lessons:', uz: 'Davomati olinmagan darslar:', ru: 'Занятия без отметки:' },
+  'attendanceReport.detailLine': {
+    en: '{date} · {group} · {time} · {teacher}',
+    uz: '{date} · {group} · {time} · {teacher}',
+    ru: '{date} · {group} · {time} · {teacher}',
+  },
+  'attendanceReport.filledLater': { en: ' (filled later)', uz: ' (keyin to‘ldirilgan)', ru: ' (заполнено позже)' },
+  'attendanceReport.noSkips': { en: 'No lesson was skipped.', uz: 'Davomati olinmagan dars yo‘q.', ru: 'Пропущенных отметок нет.' },
+  'attendanceReport.page': { en: 'Page {page} of {pages}', uz: '{pages} sahifadan {page}-sahifa', ru: 'Страница {page} из {pages}' },
+  'attendanceReport.btnOlder': { en: '« Back', uz: '« Oldingi', ru: '« Назад' },
+  'attendanceReport.btnNewer': { en: 'More »', uz: 'Keyingi »', ru: 'Далее »' },
+  // The parents' table, rendered as a picture.
+  'attendanceImage.title': { en: 'Attendance', uz: 'Davomat', ru: 'Посещаемость' },
+  'attendanceImage.student': { en: 'Student', uz: 'O‘quvchi', ru: 'Ученик' },
+  'attendanceImage.present': { en: 'Present', uz: 'Kelgan', ru: 'Был' },
+  'attendanceImage.late': { en: 'Late', uz: 'Kechikkan', ru: 'Опоздал' },
+  'attendanceImage.absent': { en: 'Absent', uz: 'Kelmagan', ru: 'Не был' },
+  'attendanceImage.excused': { en: 'Excused', uz: 'Sababli', ru: 'Уважит.' },
+  'attendanceImage.summary': {
+    en: '{came} of {total} came',
+    uz: '{total} tadan {came} ta keldi',
+    ru: 'Пришли {came} из {total}',
+  },
+  'attendanceImage.caption': { en: '{group}: attendance, {date}', uz: '{group}: davomat, {date}', ru: '{group}: посещаемость, {date}' },
   // Plain ASCII on purpose, Uzbek included: one character outside the GSM-7
   // alphabet (an ‘ or a Cyrillic letter) switches the whole SMS to UCS-2, which
   // cuts a segment from 160 characters to 70. Russian cannot avoid that; the

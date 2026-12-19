@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Video, VideoOff, X } from 'lucide-react';
 import type { LiveRoomDto, RoomDto } from '@edu/contracts';
 import { roomsApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
-import { useCameraLive, useRefresh, useRooms } from '@/queries/hooks';
+import { useAllRooms, useCameraLive, useRefresh } from '@/queries/hooks';
 import { qk } from '@/queries/keys';
 import { CameraView } from '@/components/CameraView';
 import { CameraFormModal } from '@/components/CameraFormModal';
@@ -15,7 +15,8 @@ import { ask, notify } from '@/lib/feedback';
 const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 
 /**
- * Rooms and their cameras: the list on the left, one live picture on the right.
+ * Rooms and their cameras: the list on the left, one live picture on the right
+ * (on a phone the picture comes first, and picking a room scrolls up to it).
  *
  * One picture at a time on purpose. A wall of six streams is six cameras
  * dialled at once over whatever connection the office has, to show five
@@ -29,12 +30,13 @@ const ROOM_KEYS = [qk.rooms.all, qk.cameras.all, qk.courses.all];
 export function Cameras() {
   const can = useCan();
   const { t } = useI18n();
-  const { data: roomData, isLoading } = useRooms({ pageSize: 100 });
-  const rooms = useMemo(() => roomData?.items ?? [], [roomData]);
+  const { data: roomData, isLoading } = useAllRooms();
+  const rooms = useMemo(() => roomData ?? [], [roomData]);
   const { data: live } = useCameraLive();
   const refresh = useRefresh(ROOM_KEYS);
 
   const [selected, setSelected] = useState<string | null>(null);
+  const picture = useRef<HTMLDivElement>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<RoomDto | null>(null);
 
@@ -46,6 +48,14 @@ export function Cameras() {
 
   const byRoom = new Map<string, LiveRoomDto>((live?.rooms ?? []).map((r) => [r.roomId, r]));
   const current = rooms.find((r) => r.id === selected) ?? null;
+
+  const pick = (roomId: string) => {
+    setSelected(roomId);
+    // Below lg the picture is above the list, likely off screen by now.
+    if (window.matchMedia('(max-width: 1023.98px)').matches) {
+      requestAnimationFrame(() => picture.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  };
 
   const openAdd = () => {
     setEditing(null);
@@ -105,7 +115,7 @@ export function Cameras() {
                   className={`flex items-start gap-3 px-4 py-3 transition ${
                     isOpen ? 'bg-sky-50' : 'hover:bg-slate-50'
                   } ${room.hasCamera ? 'cursor-pointer' : ''}`}
-                  onClick={() => room.hasCamera && setSelected(room.id)}
+                  onClick={() => room.hasCamera && pick(room.id)}
                 >
                   <span className={`mt-0.5 ${room.hasCamera ? 'text-sky-600' : 'text-slate-300'}`}>
                     {room.hasCamera ? <Video size={18} /> : <VideoOff size={18} />}
@@ -151,8 +161,8 @@ export function Cameras() {
             })}
           </div>
 
-          {/* The picture */}
-          <div>
+          {/* The picture. On a phone, nothing until there is one: the "pick a room on the left" note would sit above the list. */}
+          <div ref={picture} className={`order-first scroll-mt-24 lg:order-none ${current?.hasCamera ? '' : 'hidden lg:block'}`}>
             {current?.hasCamera ? (
               <>
                 <CameraView roomId={current.id} roomName={current.name} autoPlay />

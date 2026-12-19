@@ -1,7 +1,8 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import type { TeacherStatus } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import type { User } from './user.entity';
+import type { TeacherWorkPeriod } from './salary.entity';
 
 /**
  * The old table carried both a scalar `subject` and a `subjects` array, which
@@ -41,4 +42,11 @@ export class Teacher extends TimestampedOrgOwnedEntity {
   @ManyToOne('User', { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'user_id' })
   user: User | null;
+
+  /**
+   * When the teacher worked here: leaving ends a period, coming back opens a
+   * new one. Kept by `TeachersService`; a monthly salary is pro-rated by them.
+   */
+  @OneToMany('TeacherWorkPeriod', (period: TeacherWorkPeriod) => period.teacher)
+  workPeriods?: TeacherWorkPeriod[];
 }

@@ -21,13 +21,20 @@ export function describeActivity(
   const byEntity = t.activity.entries as Record<string, Record<string, string> | undefined>;
   // A student row can describe a school action (a transfer, a Tabel) as well as
   // an ordinary edit, so those templates live under `<entity>_school`.
-  const template = byEntity[log.entityType]?.[log.action] ?? byEntity[`${log.entityType}_school`]?.[log.action];
+  let template = byEntity[log.entityType]?.[log.action] ?? byEntity[`${log.entityType}_school`]?.[log.action];
   if (!template) return log.description;
 
   const meta = log.metadata ?? {};
   const amount = Number(meta.amount);
+  // A sum the server left out for this reader (a student's move, for someone
+  // who may not see money) has its own sentence without it, `<action>_noSum`.
+  const withoutSum = byEntity[log.entityType]?.[`${log.action}_noSum`];
+  if (withoutSum && template.includes('{amount}') && !Number.isFinite(amount)) template = withoutSum;
   const month = typeof meta.month === 'string' ? meta.month : null;
   const discount = typeof meta.discountName === 'string' ? meta.discountName : null;
+  // Dars and Imtihon are stored by code until a centre renames them.
+  const builtinType = (t.lessonTypes.builtin as Record<string, string | undefined>)[String(meta.lessonTypeCode)];
+  const name = builtinType ?? log.entityName ?? '';
 
   // Anything else the entry stored (class names, dates, a document number) is
   // available to the template as-is.
@@ -37,6 +44,8 @@ export function describeActivity(
     // A date is stored as a date, and weekdays as their numbers, so each reads
     // in the language on screen.
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) extras[key] = formatDayMonth(value);
+    // A KPI or a penalty, in the words the Salaries pages use.
+    if (key === 'kind' && typeof value === 'string') extras[key] = labelOf(t.salaries.adjustments.kinds, value);
     if (key === 'days') extras[key] = String(value).split(',').map((day) => shortDay(t, Number(day))).join(', ');
   }
 
@@ -53,7 +62,7 @@ export function describeActivity(
 
   return interpolate(template, {
     ...extras,
-    name: log.entityName ?? '',
+    name,
     amount: Number.isFinite(amount) ? formatCurrency(amount) : '',
     month: month ? formatMonth(month.slice(0, 7)) : '',
     discount: discount ?? '',

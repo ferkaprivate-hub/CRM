@@ -22,6 +22,7 @@ import { SmsModule } from './modules/integrations/sms/sms.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { CoursesModule } from './modules/courses/courses.module';
 import { CamerasModule } from './modules/cameras/cameras.module';
+import { SalariesModule } from './modules/salaries/salaries.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { CrmModule } from './modules/crm/crm.module';
@@ -29,8 +30,10 @@ import { RolesModule } from './modules/roles/roles.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DebtorsModule } from './modules/debtors/debtors.module';
+import { AttendanceModule } from './modules/attendance/attendance.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { FinanceModule } from './modules/finance/finance.module';
+import { PaymentStopsModule } from './modules/payment-stops/payment-stops.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { SearchModule } from './modules/search/search.module';
 import { DiscountsModule } from './modules/discounts/discounts.module';
@@ -70,6 +73,8 @@ const isProduction = process.env.NODE_ENV === 'production';
     StudentsModule,
     CoursesModule,
     SchedulesModule,
+    AttendanceModule,
+    SalariesModule,
     CamerasModule,
     TasksModule,
     CrmModule,
@@ -80,6 +85,7 @@ const isProduction = process.env.NODE_ENV === 'production';
     ExpensesModule,
     StaffModule,
     PaymentsModule,
+    PaymentStopsModule,
     DebtorsModule,
     DashboardModule,
     SearchModule,

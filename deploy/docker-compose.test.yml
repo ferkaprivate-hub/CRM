@@ -49,6 +49,13 @@ services:
       # CI o'zgaruvchisi EMAS: `env | grep ^APP_ | sed s/^APP_//` renderi
       # APP_TIMEZONE ni TIMEZONE ga aylantirib yuborardi.
       APP_TIMEZONE: Asia/Tashkent
+      # Test'ning o'z kirish cookie'lari (egasining qarori, 2026-12-09): faqat
+      # test.eduway.uz uchun (Domain=eduway.uz EMAS) va access/refresh nomlari
+      # oldida `test_`. Aks holda eduway.uz'ga ham kirgan brauzerda ikkala sayt
+      # bitta sessiyani ulashadi va biri ikkinchisini chiqarib yuboradi. Bular
+      # serverdagi .env'dagi qiymatni bosib o'tadi. Prod fayliga QO'SHILMASIN.
+      COOKIE_DOMAIN: ''
+      COOKIE_NAME_PREFIX: test_
       # Parol bitta joyda yashasin — URL'lar shu yerda yig'iladi.
       DATABASE_URL: postgres://crm_app:${DB_APP_PASSWORD:?set DB_APP_PASSWORD}@db:5432/crm
       DATABASE_ADMIN_URL: postgres://crm_admin:${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD}@db:5432/crm

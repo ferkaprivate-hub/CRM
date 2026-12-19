@@ -29,6 +29,8 @@ import { ChatMessage } from './chat-message.entity';
 import { ChatThread } from './chat-thread.entity';
 import { Course } from './course.entity';
 import { CourseAttendance, CourseLesson } from './course-lesson.entity';
+import { CourseLessonType } from './course-lesson-type.entity';
+import { CourseLessonCategory, CourseLessonGrade, GradingCategory } from './grading.entity';
 import { CourseSchedule } from './course-schedule.entity';
 import { CourseSession } from './course-session.entity';
 import { Discount } from './discount.entity';
@@ -39,6 +41,7 @@ import { Office } from './office.entity';
 import { Organization } from './organization.entity';
 import { PageVisit } from './page-visit.entity';
 import { Payment } from './payment.entity';
+import { PaymentStop, PaymentStopPeriod } from './payment-stop.entity';
 import { RefreshToken } from './refresh-token.entity';
 import { RegistrationRequest } from './registration-request.entity';
 import { Room } from './room.entity';
@@ -51,10 +54,14 @@ import { ContractTemplate, StudentContract } from './contract.entity';
 import { StudentDiscount } from './student-discount.entity';
 import { Teacher } from './teacher.entity';
 import { TelegramSettings } from './telegram-settings.entity';
+import { TelegramBot, TelegramFunctionBot } from './telegram-bot.entity';
 import { DebtorsBotLink } from './debtors-bot-link.entity';
+import { AttendanceCheck, AttendanceNotice, TeacherBotLink } from './attendance-discipline.entity';
+import { SalaryAdjustment, SalaryPayout, SalaryTariff, SalaryTariffRate, TeacherSalaryTerm, TeacherWorkPeriod } from './salary.entity';
 import { User } from './user.entity';
 
 export * from './base.entity';
+export type { AttendanceNoticeKind } from './attendance-discipline.entity';
 export {
   ActionLog,
   AcademicYear,
@@ -63,6 +70,7 @@ export {
   CurriculumItem,
   FinalGrade,
   Grade,
+  GradingCategory,
   GradingPeriod,
   Lesson,
   LessonSession,
@@ -79,6 +87,9 @@ export {
   Course,
   CourseAttendance,
   CourseLesson,
+  CourseLessonCategory,
+  CourseLessonGrade,
+  CourseLessonType,
   CourseSchedule,
   CourseSession,
   Discount,
@@ -89,6 +100,8 @@ export {
   Organization,
   PageVisit,
   Payment,
+  PaymentStop,
+  PaymentStopPeriod,
   RefreshToken,
   RegistrationRequest,
   Room,
@@ -106,7 +119,18 @@ export {
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  TelegramBot,
+  TelegramFunctionBot,
   DebtorsBotLink,
+  TeacherBotLink,
+  AttendanceNotice,
+  AttendanceCheck,
+  SalaryTariff,
+  SalaryTariffRate,
+  TeacherSalaryTerm,
+  SalaryPayout,
+  SalaryAdjustment,
+  TeacherWorkPeriod,
   User,
 };
 
@@ -118,6 +142,7 @@ export const entities = [
   CurriculumItem,
   FinalGrade,
   Grade,
+  GradingCategory,
   GradingPeriod,
   Lesson,
   LessonSession,
@@ -134,6 +159,9 @@ export const entities = [
   Course,
   CourseAttendance,
   CourseLesson,
+  CourseLessonCategory,
+  CourseLessonGrade,
+  CourseLessonType,
   CourseSchedule,
   CourseSession,
   Discount,
@@ -144,6 +172,8 @@ export const entities = [
   Organization,
   PageVisit,
   Payment,
+  PaymentStop,
+  PaymentStopPeriod,
   RefreshToken,
   RegistrationRequest,
   Room,
@@ -161,7 +191,18 @@ export const entities = [
   StudentDiscount,
   Teacher,
   TelegramSettings,
+  TelegramBot,
+  TelegramFunctionBot,
   DebtorsBotLink,
+  TeacherBotLink,
+  AttendanceNotice,
+  AttendanceCheck,
+  SalaryTariff,
+  SalaryTariffRate,
+  TeacherSalaryTerm,
+  SalaryPayout,
+  SalaryAdjustment,
+  TeacherWorkPeriod,
   User,
 ];
 

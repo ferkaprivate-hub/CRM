@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Check } from 'lucide-react';
+import { BookOpen, Check, Lock } from 'lucide-react';
 import type { MyLessonDto, MyLessonsDto } from '@edu/contracts';
 import { AttendanceCalendar } from '@/components/schedule/AttendanceCalendar';
 import { AttendanceWindow } from '@/components/schedule/AttendanceWindow';
@@ -7,6 +7,7 @@ import { Button, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { formatDayMonth } from '@/lib/format';
 import { dotClass } from '@/lib/schedule';
+import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
 import { useMyLessons } from '@/queries/schedules';
 
@@ -21,6 +22,8 @@ export function MyGroupLessons({ home }: { home: MyLessonsDto }) {
   const [chosen, setChosen] = useState<string | null>(home.lessons[0]?.courseId ?? home.groups[0]?.id ?? null);
   const [open, setOpen] = useState<MyLessonDto | null>(null);
   const canMark = can('myLessons.attendance', 'groups.attendance');
+  // Only a teacher account's register closes at 21:00.
+  const isTeacher = useAuth().user?.role === 'teacher';
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(24rem,1.1fr)]">
@@ -41,12 +44,28 @@ export function MyGroupLessons({ home }: { home: MyLessonsDto }) {
                 {[`${lesson.startTime}–${lesson.endTime}`, lesson.roomName].filter(Boolean).join(' · ')}
               </p>
               <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                  {lesson.state === 'taken' ? t.school.attendance.completed : t.schedules.notTaken}
-                </span>
+                {lesson.attendanceClosed && lesson.state !== 'taken' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                    <Lock size={12} /> {t.schedules.my.closed}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                    {lesson.state === 'taken'
+                      ? t.school.attendance.completed
+                      : isTeacher && lesson.attendanceClosesAt
+                        ? t.schedules.my.notTakenUntil(lesson.attendanceClosesAt)
+                        : t.schedules.notTaken}
+                  </span>
+                )}
+                {/* After 21:00 the register opens to be read, not marked (the owner's decision of 2026-12-12). */}
                 {canMark && (
-                  <Button size="sm" variant={lesson.state === 'taken' ? 'secondary' : 'primary'} onClick={() => setOpen(lesson)}>
-                    <Check size={15} /> {lesson.state === 'taken' ? t.schedules.my.openAttendance : t.schedules.my.takeAttendance}
+                  <Button
+                    size="sm"
+                    variant={lesson.state === 'taken' || lesson.attendanceClosed ? 'secondary' : 'primary'}
+                    onClick={() => setOpen(lesson)}
+                  >
+                    {lesson.attendanceClosed ? <Lock size={15} /> : <Check size={15} />}{' '}
+                    {lesson.state === 'taken' || lesson.attendanceClosed ? t.schedules.my.openAttendance : t.schedules.my.takeAttendance}
                   </Button>
                 )}
               </div>

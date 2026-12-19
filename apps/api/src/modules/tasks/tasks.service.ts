@@ -1,15 +1,19 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { In, IsNull, Not } from 'typeorm';
-import { can, OPEN_TASK_STATUSES, type TaskStatus } from '@edu/contracts';
+import { can, OPEN_TASK_STATUSES, type TaskKind, type TaskStatus } from '@edu/contracts';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Task, User } from '../../database/entities';
 import { msg } from '../../common/i18n';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import type { CreateTaskDto, TaskQueryDto, UpdateTaskDto } from './dto/task.dto';
 
 const FINISHED: TaskStatus[] = ['done', 'cancelled'];
+
+/** The most of each kind one list holds, apart, so a night's payment tasks never push ordinary ones out. */
+const MOST: Record<TaskKind, number> = { ordinary: 200, payment: 500 };
 
 @Injectable()
 export class TasksService {
@@ -20,6 +24,7 @@ export class TasksService {
     repos: TenantRepositoryFactory,
     private readonly clock: ClockService,
     private readonly notifications: NotificationsService,
+    private readonly stops: PaymentStopsService,
   ) {
     this.repo = repos.forEntity(Task);
     this.users = repos.forEntity(User);
@@ -43,14 +48,22 @@ export class TasksService {
     else if (query.open === true) where.status = In([...OPEN_TASK_STATUSES]);
     else if (query.open === false) where.status = In(FINISHED);
 
-    return this.repo.find({
-      where,
-      relations: { assignee: true, student: true, createdBy: true },
-      // Soonest deadline first, and tasks with no deadline after those that
-      // have one — a dated task is the one somebody is waiting on.
-      order: { dueDate: { direction: 'ASC', nulls: 'LAST' }, createdAt: 'DESC' },
-      take: 200,
-    });
+    const ofKind = (kind: TaskKind) =>
+      this.repo.find({
+        where: { ...where, kind },
+        relations: { assignee: true, student: true, createdBy: true },
+        // Soonest deadline first, and tasks with no deadline after those that
+        // have one — a dated task is the one somebody is waiting on.
+        order: { dueDate: { direction: 'ASC', nulls: 'LAST' }, createdAt: 'DESC' },
+        take: MOST[kind],
+      });
+    const ordinary = await ofKind('ordinary');
+    const payment = await ofKind('payment');
+    if (payment.length === 0) return ordinary;
+    // A payment task has no deadline, so the two are only mixed among the undated.
+    const dated = ordinary.filter((t) => t.dueDate !== null);
+    const undated = [...ordinary.filter((t) => t.dueDate === null), ...payment];
+    return [...dated, ...undated.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())];
   }
 
   async findOne(id: string): Promise<Task> {
@@ -86,9 +99,13 @@ export class TasksService {
    * The boss owns the task: its wording, its deadline, who does it. The
    * assignee owns only its progress. Letting an assignee rewrite the task
    * they were given would make the record of what was asked worthless.
+   *
+   * A payment task opens and closes with the student it is about
+   * (`PaymentStopsService`): by hand it can only be started, or given to
+   * somebody else, while it is open.
    */
   async update(id: string, dto: UpdateTaskDto, principal: AuthenticatedPrincipal): Promise<Task> {
-    const existing = await this.findOne(id);
+    const existing = await this.findForChange(id);
     // Rewriting a task is the `tasks.update` permission; without it, the
     // assignee may still move their own task along.
     if (!can(principal.grants, 'tasks.update')) {
@@ -96,6 +113,8 @@ export class TasksService {
       const touchesMore = Object.keys(dto).some((key) => key !== 'status');
       if (touchesMore) throw new ForbiddenException(msg('task.statusOnly'));
     }
+
+    if (existing.kind === 'payment') this.assertByHand(existing, dto);
 
     if (dto.assigneeId && dto.assigneeId !== existing.assigneeId) await this.assertAssignable(dto.assigneeId);
 
@@ -125,9 +144,34 @@ export class TasksService {
   }
 
   async remove(id: string): Promise<Task> {
-    const existing = await this.findOne(id);
+    const existing = await this.findForChange(id);
+    // Nobody is stopped without a task; once it is closed it is only history.
+    if (existing.kind === 'payment' && !FINISHED.includes(existing.status)) {
+      throw new ConflictException(msg('task.paymentByItself'));
+    }
     await this.repo.delete(id);
     return existing;
+  }
+
+  /** A payment task is read again under the lock of the payment stops, which can be closing it right now. */
+  private async findForChange(id: string): Promise<Task> {
+    const task = await this.findOne(id);
+    if (task.kind !== 'payment') return task;
+    await this.stops.lock();
+    return this.findOne(id);
+  }
+
+  /** A form that sends back what it was shown changes nothing, so only real changes are refused. */
+  private assertByHand(task: Task, dto: UpdateTaskDto): void {
+    const status = dto.status !== undefined && dto.status !== task.status ? dto.status : null;
+    const assignee = dto.assigneeId !== undefined && dto.assigneeId !== task.assigneeId;
+    const reworded =
+      (dto.description !== undefined && dto.description.trim() !== task.description) ||
+      (dto.dueDate !== undefined && (dto.dueDate || null) !== task.dueDate);
+    const ended = FINISHED.includes(task.status);
+    if (reworded || (status && FINISHED.includes(status)) || (ended && (status || assignee))) {
+      throw new ConflictException(msg('task.paymentByItself'));
+    }
   }
 
   /** Past its deadline and still to do. Never stored — see the entity. */

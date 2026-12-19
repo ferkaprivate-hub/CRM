@@ -17,16 +17,40 @@ export const qk = {
     detail: (id: string) => ['students', 'detail', id] as const,
     /** A centre student's lessons in a month: inside the family, so money writes refresh it. */
     lessons: (id: string, filters: Record<string, unknown>) => ['students', 'lessons', id, filters] as const,
+    /** What happened to a student: inside the family, so every write about one refreshes it. */
+    activity: (id: string, filters: Record<string, unknown>) => ['students', 'activity', id, filters] as const,
   },
   teachers: {
     all: ['teachers'] as const,
     list: (filters: Record<string, unknown>) => ['teachers', 'list', filters] as const,
     detail: (id: string) => ['teachers', 'detail', id] as const,
+    /** A teacher's page: groups, a school's classes and subjects, work periods. */
+    teaching: (id: string) => ['teachers', 'teaching', id] as const,
   },
+  /**
+   * Teacher salaries (course centres). A month is worked out on every read from
+   * lessons, registers, terms and payouts, so anything that moves those
+   * refreshes this family: see SALARY_KEYS, SCHEDULE_KEYS and FINANCE_KEYS.
+   */
+  salaries: {
+    all: ['salaries'] as const,
+    month: (filters: Record<string, unknown>) => ['salaries', 'month', filters] as const,
+    detail: (teacherId: string, filters: Record<string, unknown>) => ['salaries', 'detail', teacherId, filters] as const,
+    terms: (teacherId: string) => ['salaries', 'terms', teacherId] as const,
+    teacherMonths: (teacherId: string) => ['salaries', 'teacherMonths', teacherId] as const,
+  },
+  salaryTariffs: {
+    all: ['salaryTariffs'] as const,
+  },
+  /** Settings → Grading categories, and the attendance window's + menu (course centres). */
+  gradingCategories: ['gradingCategories'] as const,
+  /** Settings → Lesson types, and the choice in the attendance window (course centres). A school's are in `school`. */
+  centreLessonTypes: ['centreLessonTypes'] as const,
   courses: {
     all: ['courses'] as const,
     list: (filters: Record<string, unknown>) => ['courses', 'list', filters] as const,
     detail: (id: string) => ['courses', 'detail', id] as const,
+    activity: (id: string, filters: Record<string, unknown>) => ['courses', 'activity', id, filters] as const,
     // Schedules and lessons live inside the family on purpose: every write that
     // refreshes groups refreshes an open calendar too.
     calendar: (id: string, filters: Record<string, unknown>) => ['courses', 'calendar', id, filters] as const,
@@ -84,15 +108,22 @@ export const qk = {
   expenses: {
     all: ['expenses'] as const,
     list: (filters: Record<string, unknown>) => ['expenses', 'list', filters] as const,
+    summary: (filters: Record<string, unknown>) => ['expenses', 'summary', filters] as const,
   },
   enrollments: {
     all: ['enrollments'] as const,
     list: (filters: Record<string, unknown>) => ['enrollments', 'list', filters] as const,
+    /** The sums of a move to another group, for one enrolment and what the window says. */
+    movePreview: (id: string, input: Record<string, unknown>) => ['enrollments', 'movePreview', id, input] as const,
   },
   payments: {
     all: ['payments'] as const,
     list: (filters: Record<string, unknown>) => ['payments', 'list', filters] as const,
     timeline: (filters: Record<string, unknown>) => ['payments', 'timeline', filters] as const,
+    /** Sums the server adds up: a month's records, a student's three totals, a group's expected and collected. */
+    summary: (filters: Record<string, unknown>) => ['payments', 'summary', filters] as const,
+    balance: (studentId: string) => ['payments', 'balance', studentId] as const,
+    group: (courseId: string) => ['payments', 'group', courseId] as const,
   },
   debtors: {
     all: ['debtors'] as const,
@@ -100,8 +131,8 @@ export const qk = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    summary: ['dashboard', 'summary'] as const,
-    revenue: (months: number) => ['dashboard', 'revenue', months] as const,
+    summary: (filters: Record<string, unknown>) => ['dashboard', 'summary', filters] as const,
+    revenue: (filters: Record<string, unknown>) => ['dashboard', 'revenue', filters] as const,
   },
   discounts: {
     all: ['discounts'] as const,
@@ -111,15 +142,15 @@ export const qk = {
     all: ['studentDiscounts'] as const,
     list: (filters: Record<string, unknown>) => ['studentDiscounts', 'list', filters] as const,
   },
-  activity: {
-    all: ['activity'] as const,
-    list: (filters: Record<string, unknown>) => ['activity', 'list', filters] as const,
-  },
   settings: ['settings'] as const,
+  /** Under `settings` on purpose: whatever refreshes the settings refreshes it. */
+  paymentStopsSettings: ['settings', 'paymentStops'] as const,
   telegram: {
     debtorsBot: ['telegram', 'debtorsBot'] as const,
     /** The director's own link to the bot, and the centre's sending time. */
     director: ['telegram', 'director'] as const,
+    /** A centre teacher's own link, for the attendance reminders. */
+    teacher: ['telegram', 'teacher'] as const,
   },
   search: (term: string) => ['search', term] as const,
   notifications: {
@@ -197,6 +228,12 @@ export const FINANCE_KEYS = [
   qk.courses.all,
   qk.enrollments.all,
   qk.studentDiscounts.all,
+  // Deleting a student or a group takes its register marks with it, which a
+  // teacher's month is counted from.
+  qk.salaries.all,
+  // A fee paid, a discount or a student leaving closes the task about the unpaid
+  // fee by itself (course centres).
+  qk.tasks.all,
 ];
 
 /**
@@ -216,16 +253,25 @@ export const ROLE_KEYS = [qk.roles.all, qk.platformRoles.all, qk.me, qk.staff.al
 /** Anything that changes a lead refreshes the whole CRM, plus the bell. */
 export const CRM_KEYS = [qk.crm.all, qk.notifications.all];
 
-/** A bot saved in the admin panel also changes the link on every group form. */
+/** A bot switched in the admin panel also changes the links on every group form. */
 export const TELEGRAM_KEYS = [qk.admin.telegram, qk.telegram.debtorsBot];
 /** The director's bot panel; the group form's time hint follows the centre's time. */
 export const DIRECTOR_BOT_KEYS = [qk.telegram.director, qk.telegram.debtorsBot];
+/** A teacher's own link; the director sees it on the teacher's page. */
+export const TEACHER_BOT_KEYS = [qk.telegram.teacher, qk.teachers.all];
 
 /**
  * A schedule or a lesson moves more than its own calendar: group cards show the
- * week, and cameras and rooms say who is in each room.
+ * week, cameras and rooms say who is in each room, and a lesson given to
+ * another teacher moves to that teacher's salary.
  */
-export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all];
+export const SCHEDULE_KEYS = [qk.courses.all, qk.cameras.all, qk.rooms.all, qk.salaries.all];
+
+/**
+ * A tariff, a teacher's tariff, a payout, a KPI or a penalty. Teachers come along because their
+ * page shows the tariff and months, and the tariff list counts its teachers.
+ */
+export const SALARY_KEYS = [qk.salaries.all, qk.salaryTariffs.all, qk.teachers.all];
 
 /**
  * Taking a register. In a Kunlik group a missed lesson can lower the month's

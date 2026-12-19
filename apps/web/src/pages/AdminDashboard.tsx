@@ -104,16 +104,17 @@ export function AdminDashboard() {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Top bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <BrandLogo className="h-9 w-9" />
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">{t.admin.title}</h1>
-              <p className="text-xs text-slate-400">{t.admin.tagline}</p>
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white pt-[var(--safe-top)]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-8">
+          {/* On a phone the title takes two lines, then gives way, so sign-out stays on screen. */}
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandLogo className="h-9 w-9 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="line-clamp-2 break-words text-sm font-bold leading-tight text-slate-900 sm:truncate sm:text-lg">{t.admin.title}</h1>
+              <p className="hidden truncate text-xs text-slate-400 sm:block">{t.admin.tagline}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
             <NotificationBell onOpenChat={isOwner ? () => setTab('livechat') : undefined} onNavigate={(link) => { if (link === 'crm') setTab('crm'); }} />
             <LanguageSwitcher />
             <ThemeToggle />
@@ -127,8 +128,8 @@ export function AdminDashboard() {
               )}
               <span className="hidden text-sm font-medium text-slate-700 sm:block">{profile?.fullName ?? t.roles.admin}</span>
             </button>
-            <Button variant="ghost" size="sm" onClick={signOut}>
-              <LogOut size={16} /> {t.admin.signOut}
+            <Button variant="ghost" size="sm" onClick={signOut} aria-label={t.admin.signOut} title={t.admin.signOut}>
+              <LogOut size={16} /> <span className="hidden sm:inline">{t.admin.signOut}</span>
             </Button>
           </div>
         </div>
@@ -195,7 +196,8 @@ export function AdminDashboard() {
 
       <ProfileEditor open={profileOpen} onClose={() => setProfileOpen(false)} />
 
-      {isOwner && <ChatWidget />}
+      {/* Not on a phone, where it covered the tabs' buttons: support is answered from Telegram. */}
+      {isOwner && <ChatWidget buttonOnPhones={false} />}
     </div>
   );
 }
@@ -529,7 +531,7 @@ function OrganizationsTab() {
         )}
         <div className="flex-1 sm:max-w-[8rem]">
           <Select
-            label={t.admin.perPage}
+            label={t.common.perPage}
             value={String(perPage)}
             onChange={(e) => setPerPage(Number(e.target.value))}
           >

@@ -13,11 +13,12 @@ import {
   useSchoolClasses,
   useSchoolSubjects,
 } from '@/queries/school';
-import { useRefresh, useTeachers } from '@/queries/hooks';
+import { useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { lessonTypeLabel } from '@/lib/school';
 import { useCan } from '@/lib/permissions';
 import { ask, notify } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
 
@@ -54,8 +55,7 @@ export function SchoolCurriculum() {
   const { data: lessonTypes } = useLessonTypes();
   const { data: classes } = useSchoolClasses({ academicYearId: yearId });
   const { data: subjects } = useSchoolSubjects();
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const teachers = teacherData?.items ?? [];
+  const { data: teachers = [] } = useAllTeachers();
   const refresh = useRefresh(SCHOOL_KEYS);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -226,7 +226,7 @@ export function SchoolCurriculum() {
           <EmptyState icon={<BookMarked size={32} />} title={t.school.curriculum.empty} description={t.school.curriculum.emptyBody} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full phone-cards" style={phoneCardLabels([t.school.common.grade, t.school.common.subject, t.school.common.weeklyHours, t.school.session.lessonType, t.school.common.teacher, t.school.common.classes, t.common.actions])}>
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-6 py-3">{t.school.common.grade}</th>
@@ -266,7 +266,7 @@ export function SchoolCurriculum() {
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4">
+                    <td data-phone="actions" className="px-6 py-4">
                       <div className="flex justify-end gap-1">
                         {can('curriculum.update') && (
                           <button onClick={() => openEdit(item)} title={t.common.edit} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-sky-600">

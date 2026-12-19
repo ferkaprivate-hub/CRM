@@ -1,4 +1,4 @@
-import type { CourseSessionDto, ScheduleConflictDto, ScheduleDto } from '@edu/contracts';
+import type { CourseSessionDto, ScheduleConflictDto, ScheduleDto, StudentLessonDto, StudentLessonsDto } from '@edu/contracts';
 import type { Dictionary } from '@/i18n/en';
 import { formatDayMonth } from '@/lib/format';
 import { scheduleSummary } from '@/lib/sessions';
@@ -19,6 +19,25 @@ const DOTS = [
 ];
 
 export const dotClass = (color: number): string => DOTS[color % DOTS.length];
+
+/**
+ * The colour each group is drawn in on a student's page. A schedule's own colour
+ * is chosen within its group, so two groups usually share the first one; here the
+ * groups take turns in name order instead, the shades hardest to mix up first: a
+ * group is told by a small dot.
+ */
+const GROUP_SHADES = [0, 1, 7, 5, 6, 2, 3, 4];
+
+export function groupColours(groups: StudentLessonsDto['groups']): Map<string, number> {
+  return new Map(groups.map((group, i) => [group.courseId, GROUP_SHADES[i % GROUP_SHADES.length]]));
+}
+
+/** A missed lesson, which in a Kunlik group is paid for or not. */
+export const isMissed = (lesson: StudentLessonDto): boolean => lesson.status === 'absent' || lesson.status === 'excused';
+
+/** A lesson's identity, which survives a move: its session and the date the plan put it on. */
+export const lessonKey = (lesson: Pick<StudentLessonDto, 'sessionId' | 'originalDate'>): string =>
+  `${lesson.sessionId}|${lesson.originalDate}`;
 
 /** `Dus, Cho, Jum 15:00–16:30`, however many different hours it takes. */
 export const scheduleTitle = (t: Dictionary, slots: CourseSessionDto[]): string =>

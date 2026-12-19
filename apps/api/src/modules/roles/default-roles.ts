@@ -1,4 +1,4 @@
-import { ALL_ORG_PERMISSIONS, CENTRE_ONLY_PERMISSIONS, SCHOOL_MENUS, type OrgType } from '@edu/contracts';
+import { ALL_ORG_PERMISSIONS, isCentreOnlyPermission, SCHOOL_MENUS, type OrgType } from '@edu/contracts';
 
 /**
  * The roles a new organization starts with, matching what the Roles migration
@@ -11,9 +11,18 @@ const TASK_BOSS = ['tasks.create', 'tasks.update', 'tasks.delete', 'tasks.viewAl
 
 /**
  * Switching a centre between Oylik and Kunlik rewrites every student's recorded
- * months at once, so "Staff member" does not get it; "Full access" does.
+ * months at once, so "Staff member" does not get it; "Full access" does. The
+ * same goes for teacher salaries (the owner's decision of 2026-12-08) and for
+ * letting a student stopped for an unpaid fee continue (2026-12-14).
  */
-const STAFF_WITHOUT = [...TASK_BOSS, 'settings.billing'];
+const STAFF_WITHOUT = [
+  ...TASK_BOSS,
+  'settings.billing',
+  'salaries.view',
+  'salaries.pay',
+  'salaries.tariffs',
+  'groups.resume',
+];
 
 /** A centre's teacher has one page: their lessons, and attendance on them. */
 const CENTRE_TEACHER = ['myLessons.view', 'myLessons.attendance'];
@@ -30,7 +39,7 @@ export function defaultRoles(type: OrgType): { name: string; code: string; permi
   const full: string[] = ALL_ORG_PERMISSIONS.filter((p) => {
     const menu = p.split('.')[0];
     if (menu === 'myLessons') return false;
-    if (isSchool) return !(CENTRE_ONLY_PERMISSIONS as readonly string[]).includes(p);
+    if (isSchool) return !isCentreOnlyPermission(p);
     return !(SCHOOL_MENUS as readonly string[]).includes(menu);
   });
   return [

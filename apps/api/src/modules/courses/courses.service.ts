@@ -7,10 +7,12 @@ import { ClockService } from '../../common/services/clock.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepository, TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
-import { Course, CourseSession, Payment, Room } from '../../database/entities';
+import { AttendanceNotice, Course, CourseLesson, CourseSession, Enrollment, Payment, Room } from '../../database/entities';
+import { toNumber } from '../../database/transformers';
 import { msg } from '../../common/i18n';
 import { scheduleStatus } from '../schedules/lesson-dates';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import { GroupAccessService } from './group-access.service';
 import { groupPhase } from './group-phase';
 import type { CreateCourseDto, UpdateCourseDto } from './dto/course.dto';
@@ -21,6 +23,9 @@ export class CoursesService extends CrudService<Course> {
   private readonly sessions: TenantRepository<CourseSession>;
   private readonly rooms: TenantRepository<Room>;
   private readonly payments: TenantRepository<Payment>;
+  private readonly lessons: TenantRepository<CourseLesson>;
+  private readonly notices: TenantRepository<AttendanceNotice>;
+  private readonly enrollments: TenantRepository<Enrollment>;
 
   constructor(
     repos: TenantRepositoryFactory,
@@ -28,6 +33,7 @@ export class CoursesService extends CrudService<Course> {
     private readonly access: GroupAccessService,
     private readonly tenant: TenantContext,
     private readonly timelines: PaymentTimelineService,
+    private readonly stops: PaymentStopsService,
   ) {
     super(repos, Course, 'notFound.group', ['name', 'subject', 'level'], ['name', 'monthlyFee', 'createdAt'], {
       column: 'name',
@@ -36,6 +42,9 @@ export class CoursesService extends CrudService<Course> {
     this.sessions = repos.forEntity(CourseSession);
     this.rooms = repos.forEntity(Room);
     this.payments = repos.forEntity(Payment);
+    this.lessons = repos.forEntity(CourseLesson);
+    this.notices = repos.forEntity(AttendanceNotice);
+    this.enrollments = repos.forEntity(Enrollment);
   }
 
   protected override listRelations(): FindManyOptions<Course>['relations'] {
@@ -61,6 +70,25 @@ export class CoursesService extends CrudService<Course> {
     return this.keepCurrentSessions(await super.findOne(id));
   }
 
+  /**
+   * How many students each group holds: its active enrolments, which is what
+   * the group's own page counts. One query for a whole page of groups. The
+   * Groups page used to count them in the browser from the centre's first 100
+   * enrolments, so a bigger centre saw numbers that were too low.
+   */
+  async enrolledCounts(courseIds: string[]): Promise<Map<string, number>> {
+    if (courseIds.length === 0) return new Map();
+    const rows = await this.enrollments
+      .createQueryBuilder('enrollment')
+      .select('enrollment.courseId', 'courseId')
+      .addSelect('COUNT(*)', 'count')
+      .andWhere('enrollment.courseId IN (:...courseIds)', { courseIds })
+      .andWhere("enrollment.status = 'active'")
+      .groupBy('enrollment.courseId')
+      .getRawMany<{ courseId: string; count: string }>();
+    return new Map(rows.map((row) => [row.courseId, toNumber(row.count)]));
+  }
+
   /** Every group follows its dates: nobody switches one on or off by hand. */
   phaseOf(course: Course): GroupPhase {
     return groupPhase(course.startDate, course.endDate, this.clock.today());
@@ -81,12 +109,19 @@ export class CoursesService extends CrudService<Course> {
   private formFields<T extends UpdateCourseDto>(dto: T): T {
     const { endDate: _endDate, isActive: _isActive, ...kept } = dto;
     if (this.isSchool) {
-      const { billingWeekdays: _billingWeekdays, telegramChatId: _telegramChatId, ...rest } = kept;
+      const {
+        billingWeekdays: _billingWeekdays,
+        telegramChatId: _telegramChatId,
+        parentsChatId: _parentsChatId,
+        reportLanguage: _reportLanguage,
+        ...rest
+      } = kept;
       return rest as T;
     }
     const out = { ...kept } as T;
     if (out.billingWeekdays) out.billingWeekdays = [...new Set(out.billingWeekdays)].sort((a, b) => a - b);
     if (out.telegramChatId !== undefined) out.telegramChatId = out.telegramChatId?.trim() || null;
+    if (out.parentsChatId !== undefined) out.parentsChatId = out.parentsChatId?.trim() || null;
     return out;
   }
 
@@ -156,12 +191,19 @@ export class CoursesService extends CrudService<Course> {
     if (fields.telegramChatId !== undefined && (fields.telegramChatId ?? null) !== (before.telegramChatId ?? null)) {
       await this.repo.update(id, { telegramDebtorsSentOn: null });
     }
+    // A parents' chat set or corrected after 21:00 still gets today's table.
+    if (fields.parentsChatId !== undefined && (fields.parentsChatId ?? null) !== (before.parentsChatId ?? null)) {
+      const sent = await this.notices.findOne({ where: { key: `parents:${id}:${this.clock.today()}` } });
+      if (sent) await this.notices.delete(sent.id);
+    }
     if (dto.officeId && dto.officeId !== before.officeId) await this.clearRoomsOutside(updated, dto.officeId);
     if (await this.billingMoved(before, updated)) {
       // A Kunlik month already recorded is worked out again from this month on,
       // so its difference against what was paid shows (the owner's decision).
       await this.timelines.recalculate({ courseId: id }, { fromMonth: this.clock.currentMonthKey() });
     }
+    // A new fee, start date or lesson days can leave a stopped student owing nothing late.
+    await this.stops.refresh({ courseId: id });
     return this.findOne(id);
   }
 
@@ -201,6 +243,22 @@ export class CoursesService extends CrudService<Course> {
     if (await this.payments.exists({ courseId: id, amountPaid: MoreThan(0) })) {
       throw new ConflictException(msg('group.hasPayments'));
     }
+    // Deleting the group would cascade its lessons away and shrink a teacher's
+    // month that was already paid (a payout not cancelled), so it is refused.
+    const paidLessons = await this.lessons
+      .createQueryBuilder('l')
+      .andWhere('l.course_id = :id', { id })
+      .andWhere('l.attendance_completed_at IS NOT NULL')
+      .andWhere(
+        `EXISTS (SELECT 1 FROM salary_payouts p
+                 WHERE p.organization_id = l.organization_id
+                   AND p.teacher_id = l.teacher_id
+                   AND p.month = date_trunc('month', l.date)::date
+                   AND p.cancelled_at IS NULL)`,
+      )
+      .getExists();
+    if (paidLessons) throw new ConflictException(msg('group.hasPaidLessons'));
+    await this.stops.leave({ courseId: id });
     return super.remove(id);
   }
 }

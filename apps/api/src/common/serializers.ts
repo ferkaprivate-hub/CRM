@@ -8,6 +8,7 @@ import type {
   OrganizationDto,
   Paginated,
   PaymentDto,
+  PaymentTaskDto,
   RoomDto,
   TaskDto,
   SettingsDto,
@@ -86,8 +87,19 @@ export function toTeacherDto(t: Teacher): TeacherDto {
     userId: t.userId ?? null,
     loginPhone: t.user?.phone ?? null,
     loginStatus: t.user?.status ?? null,
+    startedOn: latestPeriod(t)?.startedOn ?? null,
+    leftOn: latestPeriod(t)?.endedOn ?? null,
     createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
   };
+}
+
+/** The teacher's latest work period, when the relation was loaded. */
+function latestPeriod(t: Teacher): { startedOn: string; endedOn: string | null } | null {
+  const periods = t.workPeriods ?? [];
+  return periods.reduce<(typeof periods)[number] | null>(
+    (latest, p) => (latest === null || p.startedOn > latest.startedOn ? p : latest),
+    null,
+  );
 }
 
 export function toCourseDto(c: Course, phase: GroupPhase, enrolledCount = 0): CourseDto {
@@ -122,6 +134,8 @@ export function toCourseDto(c: Course, phase: GroupPhase, enrolledCount = 0): Co
     phase,
     billingWeekdays: c.billingWeekdays ?? [],
     telegramChatId: c.telegramChatId ?? null,
+    parentsChatId: c.parentsChatId ?? null,
+    reportLanguage: c.reportLanguage ?? 'uz',
     officeId: c.officeId,
     officeName: c.office?.name ?? null,
     enrolledCount,
@@ -166,8 +180,10 @@ export function toRoomDto(r: Room): RoomDto {
 /**
  * `overdue` is passed in rather than worked out here: it depends on today in
  * the organization's zone, which a pure serializer has no business knowing.
+ * `payment` is a payment task's facts (`PaymentStopsReader.forTasks`); an
+ * ordinary task has none.
  */
-export function toTaskDto(t: Task, overdue: boolean): TaskDto {
+export function toTaskDto(t: Task, overdue: boolean, payment: PaymentTaskDto | null = null): TaskDto {
   return {
     id: t.id,
     description: t.description,
@@ -182,6 +198,8 @@ export function toTaskDto(t: Task, overdue: boolean): TaskDto {
     overdue,
     completedAt: t.completedAt?.toISOString?.() ?? null,
     createdAt: t.createdAt?.toISOString?.() ?? String(t.createdAt),
+    kind: t.kind,
+    payment,
   };
 }
 
@@ -212,6 +230,10 @@ export function toEnrollmentDto(e: Enrollment): EnrollmentDto {
         ? null
         : Number(e.individualMonthlyFee),
     createdAt: e.createdAt?.toISOString?.() ?? String(e.createdAt),
+    endedOn: e.endedOn ?? null,
+    endedByMove: Boolean(e.endedByMove),
+    movedToCourseName: e.endedByMove ? (e.movedToCourse?.name ?? null) : null,
+    startedByMove: Boolean(e.startedByMove),
   };
 }
 
@@ -243,6 +265,8 @@ export function toExpenseDto(e: Expense): ExpenseDto {
     amount: Number(e.amount),
     expenseDate: e.expenseDate,
     vendor: e.vendor,
+    officeId: e.officeId,
+    officeName: e.office?.name ?? null,
     createdAt: e.createdAt?.toISOString?.() ?? String(e.createdAt),
   };
 }

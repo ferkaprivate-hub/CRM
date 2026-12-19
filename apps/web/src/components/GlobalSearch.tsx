@@ -28,7 +28,8 @@ const routeFor: Record<EntityType, (id: string) => string> = {
   staff: () => '/staff',
 };
 
-export function GlobalSearch() {
+/** `onPick` runs after a result is opened: the phone menu closes itself with it. */
+export function GlobalSearch({ onPick }: { onPick?: () => void } = {}) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [query, setQuery] = useState('');
@@ -83,6 +84,7 @@ export function GlobalSearch() {
     navigate(routeFor[r.type](r.id));
     setOpen(false);
     setQuery('');
+    onPick?.();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

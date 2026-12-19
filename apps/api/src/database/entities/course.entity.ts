@@ -1,4 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import type { Language } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { NumericTransformer } from '../transformers';
 import type { CourseSession } from './course-session.entity';
@@ -79,6 +80,18 @@ export class Course extends TimestampedOrgOwnedEntity {
    */
   @Column({ type: 'date', nullable: true })
   telegramDebtorsSentOn: string | null;
+
+  /**
+   * The parents' Telegram chat, separate from `telegramChatId`: at 21:00 the
+   * centre bot posts the day's attendance table there, once every lesson of the
+   * day is taken (`AttendanceSweep`). A course centre's only.
+   */
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  parentsChatId: string | null;
+
+  /** The language of that table: `uz` (the default), `ru` or `en`. */
+  @Column({ type: 'varchar', length: 2, default: 'uz' })
+  reportLanguage: Language;
 
   @Column({ type: 'date', nullable: true })
   startDate: string | null;

@@ -9,7 +9,8 @@ import { User } from './user.entity';
  *
  * The code is stored hashed and lives 10 minutes; once used it is cleared, so
  * an old or leaked code opens nothing. `chatId` is the director's private chat
- * with the bot (Telegram's user id), unique across centres.
+ * with the bot (Telegram's user id, the same for every bot), unique across
+ * centres. The attendance bot writes to it too, whichever bot that is.
  */
 @Entity('debtors_bot_links')
 export class DebtorsBotLink extends TimestampedOrgOwnedEntity {
@@ -31,6 +32,14 @@ export class DebtorsBotLink extends TimestampedOrgOwnedEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   linkedAt: Date | null;
+
+  /**
+   * The bots this Telegram account has started, by their Telegram ids: a bot
+   * can write only to someone who started it. A function that moves to a bot
+   * not in here waits until the person opens it.
+   */
+  @Column({ type: 'varchar', length: 20, array: true, default: () => "'{}'" })
+  botIds: string[];
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   codeHash: string | null;

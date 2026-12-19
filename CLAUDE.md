@@ -16,10 +16,16 @@ pnpm --filter @edu/api migration:revert # roll back one
 pnpm --filter @edu/api migration:generate src/database/migrations/<Name>
 pnpm --filter @edu/api seed             # TWO organizations — see below
 pnpm --filter @edu/web dev              # SPA on :5173, proxying /api to :3000
+pnpm --filter @edu/api check:sessions   # session renewal, against a running API (Identity)
 ```
 
-There is no test runner. Before finishing a change run `pnpm turbo run build lint typecheck`;
-all 15 tasks must pass. Postgres must be up (`pnpm db:up`) for anything touching the API.
+Before finishing a change run `pnpm turbo run build lint typecheck`; all 15 tasks must
+pass. Postgres must be up (`pnpm db:up`) for anything touching the API. The only tests are
+`@edu/finance`'s and `@edu/core`'s, on Node's own runner (`node --test`, no framework, files in
+`packages/{finance,core}/test/*.test.mjs` against the built `dist`): `pnpm test` runs them
+through turbo after a build, `pnpm --filter @edu/finance test` one package alone. A pure rule
+gets a test there, in finance when it is about money and in core otherwise; nothing else has a
+runner.
 
 ## Layout
 
@@ -30,7 +36,7 @@ pnpm workspaces + Turborepo.
 | `apps/api` | NestJS + TypeORM. Owns all data access and business logic. |
 | `apps/web` | React 18 + Vite SPA. Talks only to `/api`. |
 | `packages/contracts` | `@edu/contracts` — wire types, enums, error codes. Zero runtime deps. |
-| `packages/core` | `@edu/core` — phone + month helpers shared by both sides. |
+| `packages/core` | `@edu/core` — phone + month helpers, the grading rules and a centre's lesson type names, shared by both sides. |
 | `packages/finance` | `@edu/finance` — the pure billing engine. |
 | `packages/tsconfig`, `packages/eslint-config` | shared config |
 
@@ -124,7 +130,38 @@ Access + refresh JWTs live in httpOnly cookies. Refresh rotation is persisted wi
 detection and a 10-second grace window; the client's single-flight refresh in
 `apps/web/src/api/http.ts` is the other half, and both are required — without them a
 burst of parallel 401s looks like a stolen-token replay and logs the user out.
-`tokenVersion` is the only way to kill a live access token before it expires.
+**The window is counted from the rotation** (the successor's `created_at`), not from the
+presented token's own creation: a real token is always older than ten seconds when it is
+used, so until 2026-12-09 two tabs renewing together revoked the whole session.
+`pnpm --filter @edu/api check:sessions` (against a running API with the seed) checks both
+halves: two renewals 100 ms apart both succeed, and a replay after the window still
+revokes the family. `tokenVersion` is the only way to kill a live access token before it
+expires.
+
+**Each deployment has its own session cookies** (the owner's decision of 2026-12-09). Test
+used to set its cookies on `Domain=eduway.uz` under production's names, so a browser
+signed in to both held one session, and signing in, or a refused renewal, on either ended
+the other — the owner's "401 when adding a teacher". `COOKIE_NAME_PREFIX` goes before the
+access and refresh names (`test_access_token`, `test_refresh_token` on test, which also
+sets its cookies on its own host); production has none and keeps its names and domain.
+Read them only through `CookieService` (`readAccess`, `readRefresh`,
+`readAccessFromHeader` for the socket), never by a literal name. The CSRF cookie keeps the
+name `csrf_token`, because the web and mobile clients read it by name, so on test a
+browser can send production's beside test's; `CsrfGuard` therefore accepts the header if
+it matches **any** `csrf_token` in the raw `Cookie` header, which keeps the check's
+meaning (a cross-site page can read none of them).
+
+**A download link is a session for one file, for five minutes** (2026-12-10, for the
+Telegram Mini App, whose webview cannot save a file: Telegram or the phone's browser
+fetches it, with none of the webview's cookies). `POST /download-links { path }`
+(`@AnyUser()`) signs the account (`sub`, `actor`, `orgId`, `ver`) and the one API path
+with a key derived from `JWT_ACCESS_SECRET` (`DownloadLinkService`), so a link is never
+an access token nor the reverse. `JwtAuthGuard` accepts it as `?dl=` only on GET routes
+marked `@DownloadLink()` (the contract files today), only for the address it names, and
+in place of the cookie; then it loads the account exactly as for a cookie, so the route's
+permission, the tenant and RLS apply, and `tokenVersion` (signing out everywhere) kills
+it. A link for any other route is ignored, so it can open nothing the account could not
+download itself.
 
 ## Money
 
@@ -154,8 +191,39 @@ which rolls back a day east of UTC — every due date was one day early.
   timetable lesson) that has not ended. Each refusal says what to do instead. The same
   discount can't be given twice on one student and group, and an old enrolment can't be
   brought back while a newer one is active — both used to bill twice.
+- **A student is in a group once, whatever arrives at the same moment.** Everything that makes
+  an enrolment active (`create`, bringing one back, a move) calls `lockEnrolment` for the
+  student and group **before** asking whether he is there; asking first let two clicks enrol
+  him twice. No unique index: production may already hold doubles, and it would fail on them.
+- **"Is it late" is one function**, `isLate` in `@edu/finance` (`balance.ts`): something is
+  still owed and the due date has passed (a month with no due date: its last day). Debtors,
+  the dashboard, a student's page, the warnings, the Telegram lists and the payment stops all
+  ask it. Never write a second one.
 - The dashboard's "overdue" is Debtors' (owed after the due date, every month), not the
   rows whose saved status says so; a partly paid month keeps "partial" past its due date.
+- **A student's three sums never come from adding up payment rows**: a month nobody has
+  recorded has no row, so a student who had never paid used to owe nothing. `GET
+  /payments/balance` (and `balance` on each timeline, `balanceOf`) says: **outstanding** is
+  what is late, exactly his line on Debtors → Jami; **paid** is everything handed over, months
+  ahead and groups he has left included; **billed** is what has fallen due plus what was paid
+  ahead. So billed = paid + outstanding + unpaid one-time − overpaid, and the last two are
+  written under the sums when there are any. The foot of Payment History shows the same three.
+- **"Expected" counts every student's fee, recorded or not** (the owner's decision of
+  2026-12-19): the payment records as they are, plus what the timeline says the months
+  without a record cost (`unrecordedFees`). A recorded month counts once, also one of a student
+  who has left, so collected does not pass expected only because somebody left; one-time
+  payments count. The dashboard asks it for this month, a group's page (`GET
+  /payments/group-summary`) for every month up to this one plus later ones already recorded.
+  `billedThisMonth`, `/payments/summary` (the Payments cards) and `revenue-trend` are still the
+  records alone.
+- **An expense may belong to a branch** (`expenses.office_id`, the owner's decision of
+  2026-12-19), optional, offered only where the organization has branches. Deleting a branch
+  leaves its expenses with none. Expenses → "No office" finds those, to fill them in.
+- **A branch on the dashboard is that branch in every number**: the student's own branch for
+  students, enrolments, expected, collected, overdue, pending and debts (wherever the group
+  is), the group's for groups and the teachers of its running groups, the expense's for
+  expenses. What has no branch counts only under "All offices", so the branches and "no
+  branch" always add up to it, and the screen says how much of this month's expenses that is.
 - A month that costs nothing (a group fee of 0, a full scholarship, a 100% discount) is
   `free` — *To'lov yo'q* — never "unpaid"; it is not a debt and the bot's statistics
   leave it out. A group's "this month" column reads the timeline, not payment rows.
@@ -183,8 +251,8 @@ lessons" are counted on the group's lesson days (`courses.billing_weekdays`), bo
 the group form used **only for money** — deliberately not the group's schedules (the
 owner's decision, knowing the two can disagree). The form asks for them **whatever the
 type**, so a later switch has something to count; a group made before that has none and
-bills the whole month even under Kunlik, marked *Dars kunlari tanlanmagan* on its card
-and page. A group bills by lessons only when both hold (`BillingTypeService`, which the
+bills the whole month even under Kunlik, marked *Dars kunlari tanlanmagan* in its row on
+Groups and on its page. A group bills by lessons only when both hold (`BillingTypeService`, which the
 loader, the register and payments all ask). A percent discount is taken of that share;
 a fixed sum comes off in full. A student who left a group billed by lessons is still
 billed up to the day they left, so the loader includes that enrolment; a monthly
@@ -207,6 +275,12 @@ student in (`GroupFullNote`; the owner's decision).
 - A centre's fee falls due on the **5th** (`CENTRE_DUE_DAY`) and a month still unpaid
   after it is `overdue`; a school's falls due on the last day and is never marked so.
   The engine takes `dueDay`/`today` as options and stays pure.
+- **A centre's monthly payment saved with no due date is due on that month's normal day**
+  (the owner's decision of 2026-12-15): the 5th, or after the 3rd lesson in a late starter's
+  first month. A date staff typed counts as typed. Worked out when reading, in
+  `@edu/finance`'s `timeline.ts`, so Debtors, the Telegram lists, the month's status and the
+  stops below all agree; the row keeps its empty date. Schools and one-time payments have no
+  such day.
 - **A recorded Kunlik month follows its inputs.** A *to'lanmaydi* mark, a student leaving
   or returning, or a fee/lesson-day change rewrites the payment row's `amount`
   (`PaymentTimelineService.recalculate`) and keeps `amount_paid`, so the difference
@@ -235,6 +309,25 @@ httpOnly, and "am I signed in" is whether `GET /auth/me` succeeds.
 Query keys live in `src/queries/keys.ts` with the **filter object always last**, so a
 prefix invalidation catches every page and `keepPreviousData` gives flicker-free
 pagination.
+
+**No list stops at 100 rows.** The API gives at most `MAX_PAGE_SIZE` (100) rows a page,
+whatever is asked for, so `pageSize: 500` quietly loses the rest, and a sum over one page is
+wrong. Two ways, never a third:
+
+- A picker or a list that stays short is loaded whole: `useAllStudents`, `useAllCourses`,
+  `useAllTeachers`, `useAllStaff`, `useAllRooms`, `useAllOffices`, `useAllDiscounts`
+  (`queries/loadAll.ts`, page after page, five at a time). Pass `enabled` so a window's picker
+  loads only when it opens.
+- What grows without end is **paged, searched and filtered by the server**: Students, Payments,
+  Expenses, a group's payments, activity. `usePages` + `useWithin` + `Pagination`, a debounced
+  term, `restart()` on every change of search or filter. Sums come from the server too
+  (`/payments/summary`, `/expenses/summary`), never from the rows on screen.
+
+A search or filter that finds nothing says `t.common.nothingFoundTitle`, never "add your
+first". On the server a list's order always ends with the id (`CrudService.thenBy`), or equal
+rows could come twice on one page and never on another; and `?search=` goes through
+`common/services/list-search.ts`, because the databases have the C locale, where `ILIKE` does
+not ignore case in Cyrillic.
 
 **Nothing on screen may need a manual reload.** Every write goes through
 `useRefresh(KEYS)` with a module-level key list — `FINANCE_KEYS` for anything that
@@ -275,6 +368,23 @@ original fell back to "the most recently active conversation", which sent
 ordinary group chatter to whichever school wrote last. The widget draws a sent
 message at once and `settle()` swaps it for the real one when it arrives over
 the socket; without that match every message showed twice.
+**An edited reply corrects the message already saved** (2026-12-12, work item #17): the
+same row and time, pushed under the same id so the open chat changes its text, with no
+new bell or unread count; a repeated delivery changes nothing, and an edit that now
+points at another conversation is ignored, so one school never reads another's words.
+**Answers come only from the support group** (2026-12-12, work item #18): the chat live
+chat posts to (`telegram_settings.group_chat_id`, else `TELEGRAM_GROUP_CHAT_ID`), checked
+in `TelegramController.receive` after the centres' and Mini App handlers. A school reads an
+answer as EduWay's own words, and anybody can write to the bot or add it to a group, where
+`/reply` used to work. No group set means nobody can answer. What looks like an answer from
+elsewhere is logged with the two chat ids, never its text. `/reply` keeps its text as typed,
+line breaks included.
+**A support group that becomes a supergroup gets a new id, and live chat follows it**
+(`TelegramService.followGroup`), told by Telegram's service message (`migrate_to_chat_id`)
+or by its refusal of a visitor's message, which is then sent once more; a site that shares
+its bot may only ever get the second. The call that changed the id posts one note there in
+the three languages, because a message from before can no longer be answered by replying to
+it. Every other post to a group follows it too: see **Telegram bots**.
 
 **A conversation is private to the person who opened it — the platform owner
 included.** `ChatService.assertAccess` and the socket's `subscribe:thread`
@@ -304,6 +414,18 @@ server refusal nothing caught shows as a red popup (`unhandledrejection`).
 `signOut` writes `null` into the session query before dropping the rest of the cache.
 `queryClient.clear()` alone does not notify components already observing a query, so
 the route guard kept seeing a signed-in user and stayed on the page.
+
+**A session that ends under the person takes them to sign-in** (the owner's decision of
+2026-12-09). When a request is refused and the shared refresh is refused too (401/403,
+not a dropped connection), `http.ts` tells `onSessionEnded` listeners once per refresh;
+`AuthProvider` ends the session on screen as `signOut` does, the guard sends them to
+`/login` with the page they were on (`state.from`, which `Login` returns them to), and the
+sign-in page says the session ended (`sessionEndedNote`, read once). It acts only when
+this tab had a session, so a signed-out visitor's refused renewal on a public page or the
+sign-in page changes nothing. Before, the page stayed up from the cache and the next save
+failed with a bare 401. A 401 from `/auth/me` is renewed like any other request (the other
+`/auth/*` endpoints answer for the session and are not): it used to send everyone whose
+15-minute access cookie had expired to sign in on their next reload.
 
 `/` is the public marketing page (`pages/Landing.tsx`; `pages/PrivateSchools.tsx`
 beside it), deliberately outside every route guard so a signed-in customer can
@@ -359,6 +481,86 @@ public page — the `MARKETING_ROUTES`, `/login`, `/register`, `/apply`. Never o
 never inside the app, so Google does not see customers using their own data (the
 owner's decision). It is loaded from code, not pasted into `index.html`, so the page
 list cannot drift from `MARKETING_ROUTES`.
+
+**The website runs as a Telegram Mini App** (the owner's decisions of 2026-12-10; the
+bot is under **Telegram bots**). `lib/telegram.ts` decides once, before the first render
+(`startTelegram` in `main.tsx`): a visit is Telegram's only when the address it opened
+carries Telegram's launch parameters (`#tgWebAppVersion=…`), remembered for the tab in
+sessionStorage because the first navigation drops the `#…`. Only then is
+`telegram.org/js/telegram-web-app.js` fetched — an ordinary visitor pays nothing — and
+the first render waits for it at most four seconds. Inside Telegram the app calls
+`ready()` and `expand()`, turns off vertical swipes (a list scrolled to its top must not
+pull the app shut), paints Telegram's bar and background in the app's own light or dark
+colours (`CHROME`; Telegram's own theme is not followed), opens links to other sites with
+`openLink` and t.me links with `openTelegramLink`, and puts `tg` on `<html>`, where
+`--safe-top`/`--safe-bottom` become the `--tg-*` safe areas Telegram's script writes
+(0 everywhere else, so the layout always adds them). **Telegram's Back button**
+(`TelegramBridge`, at the router's root) shows while "back" has somewhere to go: an open
+dialog, the phone menu or a confirmation card first (`useCloseOnBack` in
+`lib/backStack.ts`, newest first), then the visit's earlier pages (`history.state.idx`).
+**Telegram Web (web.telegram.org) is not supported** (Boss's assumption): it frames the
+app on its own site, where our `SameSite=Lax` cookies are not sent, so in a frame the app
+does not start and `TelegramWebNote` offers "Open in browser". nginx lets only our own
+pages and `https://web.telegram.org` frame the site (`frame-ancestors`, which also ends
+framing by anyone else); the Telegram apps open it unframed. The Google Ads tag never
+loads in the Mini App.
+
+**Files save through `downloadFile` (`lib/download.ts`), never `saveFile` directly.** A
+webview has no save dialog, so in the Mini App the page asks `POST /download-links` for
+a link to that one file and hands it to Telegram's `downloadFile` (8.0+) or the phone's
+browser (`openLink`); in a browser it fetches the file as before. See **Identity** for
+what the link is. A new file route gets `@DownloadLink()`.
+
+**Printing goes through `usePrint()` (`lib/print.ts`), never `window.print()`.** Telegram's
+webview cannot print and `window.print()` there does nothing, so in the Mini App the page
+opens in the phone's browser (`openLink`) with a note that it may ask the person to sign
+in first. In a browser it prints as before.
+
+**A phone gets the same app, laid out for a phone** (the owner's "Yes, fix them" of
+2026-12-10, #13; 360–430 px, in Telegram and in a phone's browser). Desktop is unchanged.
+- **A list table is cards below 640 px.** Put `phone-cards` on the `<table>` and
+  `style={phoneCardLabels([...])}` (`lib/phoneCards.ts`) with the header's own texts, one
+  per column. Each row becomes a card and each cell a line, with its column's name on the
+  left. On a cell, `data-phone` is `title` (the row's name, first), `actions` (the buttons,
+  last), `wide` (label above a long value) or `hide`. A totals row names its cells with
+  `data-label`, because a cell spanning columns throws the count off. The CSS is in
+  `index.css`, and from 640 px up none of it applies. A new list table gets the class.
+  Grids whose columns are the point stay tables that scroll sideways: the timetable, a
+  week, the register, the journal, the monitoring matrices, a period's marks, the Tabel.
+- **The support chat has no corner button below `lg` in the panel**, because it sat on
+  top of buttons ("Manage schedules", a row's delete). It is *Support chat* in the phone
+  menu, with the unread count, and the menu button shows a red dot when support has
+  answered. `ChatWidget`'s `buttonOnPhones={false}` turns the corner button off; the
+  screen then opens the chat itself. On the admin dashboard the owner's button is
+  desktop-only, since support is answered from Telegram. Telegram's Back closes the chat.
+- **The phone top bar** shows the organization's name on two lines. Below 640 px the
+  language and theme move to the foot of the phone menu, and the language list there
+  opens upwards (`placement="above"`).
+
+**Groups is one table, at centres and schools alike** (Boss's decisions of 2026-12-18, #24;
+`pages/Courses.tsx`): no cards and no switch, `phone-cards` below 640 px. It loads **every**
+group (`useAllCourses`, page after page in the API's name order) because its search and
+branch filter run in the browser. A
+group's student count is `CourseDto.enrolledCount`, its active enrolments counted on the
+server (`CoursesService.enrolledCounts`, one query per page), as its own page counts them;
+never count in the browser from a page of enrolments, which at a bigger centre missed the
+older ones. A school shows the lesson-times column only while one of its groups still has
+something for it (an old `schedule` note), since its lessons are the timetable's.
+
+**Groups shows a page at a time** (#25: the owner asked for "per page and pagination";
+the rest is Boss's). 10, 25, 50 or 100 a page, 25 at first, cut in the browser **after**
+search and the branch filter, so both still look through every group and the count is
+what they found. Changing the search, the branch or the size goes back to page 1;
+opening a group or editing one keeps the page; when the last page goes (its groups
+deleted), the last one left is shown. The foot of the list is
+`components/Pagination.tsx`, shared with Students, Payments, Expenses, a group's payments and
+the activity logs: the screen keeps `page` and `perPage` (`lib/usePages.ts`), and gives it the
+search row as `top` (with a scroll margin for the sticky top bar), which it brings back into
+view at every turn. Previous and Next appear only with
+more than one page; on the first and the last one the button in use is switched off, so
+the page number between them takes the keyboard's focus. From `lg` up a screen with it
+leaves room at its end (`lg:pb-20`), or the support chat button covers the last row's
+buttons and the controls.
 
 **App screens load on first use** (`router/lazyPage.ts`), so the public pages do not
 download the whole app. A tab left open across a deploy asks for chunk files the new
@@ -465,7 +667,8 @@ because the audit row has to be written from the same transaction as the change.
 it and carry a `code` the interface translates, and a school's own additions have `code`
 null and show as typed. The type is chosen on the **curriculum** and inherited by the
 timetable, the session and every mark given in it, so reports can group by it. A built-in
-can be renamed or hidden but never deleted — marks already given still name it.
+can be renamed or hidden but never deleted — marks already given still name it. A course
+centre's types are another table with other rules: see **The type of a lesson**.
 
 Rooms stay free text and a double booking is **reported, not refused**
 (`GET /school/lessons/room-conflicts`, asked while typing): schools share and split rooms,
@@ -493,8 +696,8 @@ organization's today on every read, at a school and a centre alike (a centre's e
 last schedule's — see **Group schedules and attendance**): the dashboard counts by dates,
 and Payments offers any group that has not ended, so a group can be paid for before it
 starts. The API drops `endDate` and `isActive` from every group form; `is_active` is no
-longer read anywhere and is kept true. A school's card shows a badge only when the group
-is not running; a centre's always does, *Faol* included (the owner's decision).
+longer read anywhere and is kept true. A school's group shows a badge on Groups only when
+it is not running; a centre's always does, *Faol* included (the owner's decision).
 
 **A week of lessons on a group's page and a student's** (`SchoolWeekService`). A group is
 what parents pay through and a timetable belongs to a class, so `classes.course_id` says
@@ -639,14 +842,42 @@ missed lesson is *to'lanadi* or *to'lanmaydi* (`course_attendance.charged`): Kel
 defaults to the first, Sababli to the second, and only staff with `groups.attendance`
 may switch it — a teacher account marks the lesson and the default stands (the owner's
 decision). It is switched in the register, on its summary (`PUT …/charge`), or on the
-student's own Davomat tab (`GET /students/:id/lessons`). The marks are the school
+student's own page, in the day's window (`GET /students/:id/lessons`). The marks are the school
 journal's (came, absent, late, excused). The register is who was in the group that day:
 `enrollment_date` and `enrollments.ended_on`, which is set when someone leaves, plus
 anyone already marked. The month's percentage is came (late included) over everyone
-marked. Attendance is refused on a future lesson, and a lesson with attendance cannot be
+marked. Attendance is refused on a future lesson (and, for a teacher account, once it has
+closed — see **Attendance discipline**), and a lesson with attendance cannot be
 moved, since it happened on that date. A lesson dated before its schedule existed is
 `unrecorded` rather than `notTaken`: nobody could have marked it, and otherwise every
 group would have opened on a month of red squares on the day this shipped.
+
+**A centre student's page opens in two halves** (the owner's design of 2026-12-19, #28,
+`board/designs/student-page-halves.html`; he asked first for a calendar, #14, and then for a
+smaller one): the details on the left and the attendance calendar on the right, above the tabs
+and as tall as each other from 1280 px up, one under the other below that. There is no
+Attendance tab and no list of lessons any more. `StudentLessonsCard` loads
+`GET /students/:id/lessons` (`students.view`, as the page itself), `StudentLessonCalendar` draws
+it. A school's page keeps its own card and never asks for it.
+
+- **Every day is one line** (his "if I can see the number and letter, that's enough"): the number
+  and the mark as a letter, 34 px high, 32 px on a phone. A dash is not marked, an upcoming lesson
+  is only a bordered box with a bold number, a moved one is drawn as on the group's calendar
+  (crossed out where it was, an arrow and the day). Only a day with several lessons grows. The
+  words are in the counts, the hover text and the day's window.
+- **A group's dot shows only when the month has two or more groups**, on the corner of the mark,
+  where it takes no width; an upcoming lesson has the dot alone. The colour is the student's own
+  (`groupColours` in `lib/schedule.ts`, the groups in name order), not its schedule's: a
+  schedule's colour is chosen within its group, so two groups nearly always shared the first one.
+- **Sizes follow the card's width, not the screen's**: `box-mid:` (from 400 px) and `box-wide:`
+  (from 704 px, where the counts stand beside the days) in `tailwind.config.js` are container
+  queries for a box with `[container-type:inline-size]`. Keep a `Modal` or anything else `fixed`
+  outside such a box: some browsers place it inside the box instead of over the screen.
+- **The page under it does not jump**: an empty month keeps its faded days, six weeks always have
+  room beside the details, and the month before stays, dimmed, until the next one has loaded.
+- **The day's window is the only place** on this page with a lesson's time, its reason and the
+  charge switch, so nothing about a lesson may be left out of it. It is a `Modal`, so Telegram's
+  Back closes it.
 
 **Teacher accounts reach this through `myLessons.*`, not `groups.view`.** `groups.view`
 also opens the student and teacher lists, because pickers read them, and a teacher has no
@@ -661,6 +892,107 @@ and one room (`WeeklyPlanInput`): an exception is one lesson moved afterwards, a
 different pattern is another schedule. One that already differs from day to day, as a group
 converted from the old list can, keeps the row editor. Everything here sits in the `courses`
 query family and refreshes through `SCHEDULE_KEYS`, which adds cameras and rooms.
+
+## Teacher salaries
+
+**Course centres only, web only** (the owner's scope of 2026-12-08). `@CentreOnly()` on
+every salary route, so a school gets 403 `school.onlyCentres`, and a school sees no menu,
+no Settings tab and nothing in its role editor: `CENTRE_MENUS = ['salaries']` in
+`@edu/contracts` is applied like `SCHOOL_MENUS` (`default-roles.ts`, `RolesService.knownHere`,
+`Permissions.tsx`, via `isCentreOnlyPermission`), and the web's menu, route and
+`firstAllowedPath` check the organization's kind as well, because a school's director has
+`grants.all`. Permissions: `salaries.view` (the Salaries page, the tariff list, a teacher's
+salary tabs), `salaries.pay` (record and cancel payouts, KPI and penalties),
+`salaries.tariffs` (tariffs and a teacher's tariff). "Full access" holds all three and "Staff member" none. Mobile and the
+teacher's own pay come later; nothing is in `board/contracts/mobile-api.md`.
+
+**Three types, chosen by the tariff** (the owner's decisions): `per_lesson` (each lesson
+the teacher taught with attendance saved), `per_student` (each student marked came or late
+in such a lesson) and `monthly` (the month's amount × days worked ÷ the month's days). A
+lesson counts for the teacher **on its `course_lessons` row** (a substitute is paid for the
+lesson they took), and only once its register is saved; the page says how many lessons
+still have none. A centre names its own tariffs in Settings → Salary tariffs; a teacher
+holds one, and its type is theirs. `TeacherDto` carries no salary fields, because
+`GET /teachers` is open to `groups.view`.
+
+**Everything is dated by month and nothing is reworked backwards.** A tariff's amount
+(`salary_tariff_rates`) and a teacher's tariff (`teacher_salary_terms`) each apply from the
+month they are set in; setting either twice in one month overwrites that month's row, and
+setting it back to last month's deletes it. **A tariff applies from the month it is set,
+with no reaching back** (the owner's decision Q1, 2026-12-08), so earlier months keep what
+they were worked out with. A tariff's type never changes. Deleting a tariff a teacher is on
+this month is refused (`salaryTariff.inUse`); one only past months name is archived, not
+deleted, so those months still show its name.
+
+**A month's pay is never stored.** `salaryForMonth` in `@edu/finance` works it out on every
+read from the lessons and register, the terms and the work periods, so a corrected register
+moves the month at once. **A running month shows the whole month and can be paid up to it**
+(Q2, 2026-12-08): lesson pay is marked *so far*, and a monthly salary counts an open work
+period to the month's end, marked *for the whole month*. **Pay below what was paid shows "Overpaid"**, settled by hand (Q3, 2026-12-08): the status
+(`salaryStatus`, never sent) is `noTariff`, `none`, `unpaid`, `partial`, `paid` or `overpaid`.
+A teacher with a work period, a counted lesson, a payout, a KPI or a penalty in a month is
+listed for it.
+
+**Payouts are their own ledger, apart from Expenses** (the owner's decision): no Expenses
+row and no change to the dashboard's profit. `POST /salaries/:teacherId/payouts` locks the
+teacher row (`SELECT … FOR UPDATE`) before working the month out, exactly as recording a
+payment does, because two clerks paying the same month at once would otherwise both pass
+the "not more than owed" check. It refuses a future month, a payout of 0, a date in the
+future, a payment method not in Settings, a month with no tariff, nothing owed and more than
+owed. A payout is never edited or deleted: `POST /salaries/payouts/:id/cancel` takes a reason
+and keeps the row struck through. Because money depends on them, a teacher with a payout
+(`teacher.hasPayouts`) and a group with a lesson in a paid month (`group.hasPaidLessons`)
+cannot be deleted.
+
+**Work periods** (`teacher_work_periods`) are when a teacher worked here, for the monthly
+type's days: adding a teacher opens one (the start date, today unless typed), setting them
+inactive ends it (the leaving date), and setting them active again opens a new one after the
+last. One open period per teacher is a partial unique index. The same code runs at a school,
+which never sees the dates.
+
+**A teacher account reads at most its own row and changes nothing** (`SalaryAccessService`),
+whatever menus its role opens; no default role gives it salaries.
+
+**KPI and penalties** (the owner's decisions of 2026-12-12, work item #19,
+`board/designs/teacher-kpi-penalties.md`). Both are given by hand for a teacher's month: whole
+so'm above 0 and a reason, nothing automatic. **The month's pay is salary + KPI − penalties,
+never below 0** (`salaryTotal` in `@edu/finance`), still worked out on every read; what
+penalties could not take is not carried into another month. `SalaryRowDto.total` is that pay,
+and `salary`, `kpi` and `penalties` beside it are the parts, so every total on screen can be
+explained. Status, owed, overpaid and "pay everything still owed" follow `total`. With no
+tariff the pay is KPI − penalties, and `salary` stays null (shown as *No tariff set*, with
+the link to set one); the month is `noTariff` only while it has neither. A KPI paid out and
+then cancelled in a month with no tariff shows as overpaid, never as nothing.
+
+**They are a ledger like payouts** (`salary_adjustments`): never edited or deleted, a mistake
+is cancelled (`POST /salaries/adjustments/:id/cancel`) and given again, and giving or
+cancelling locks the teacher's row as a payout does, since all of them change what is owed. A
+month may be any from the one the teacher started in (`earliestMonth`) to the current one. A
+teacher with any on record cannot be deleted (`teacher.hasAdjustments`, worded "salary
+records" because whoever deletes teachers may not be allowed to see them).
+
+**A penalty may name one skipped lesson**: the teacher's own `attendance_checks` row with
+`on_time = false`, the same rows as the director's monthly report, so a substitute's skip is
+theirs. It counts in the month of the lesson, and a lesson has at most one penalty that is not
+cancelled (the partial unique index `ux_salary_adjustments_check`). Filling the register in
+later changes neither the skip nor the penalty. The lesson's date, time and group name are
+copied onto the row, because deleting a group takes its checks with it: the penalty then
+keeps its money and its words, and only `check_id` becomes null.
+
+**The teacher is told nothing** (the owner's decision): no Telegram message, no bell, and a
+teacher account's own salary, where a director's role opens it, is worked out without them.
+`GET /activity` names sums and is open to anyone who can see students or groups, so it leaves
+out every entry about pay (payouts and tariffs too) for an account without `salaries.view`,
+and always for a teacher account. A new entry about pay joins `SALARY_ENTITIES` there.
+
+**On the web:** Finance → Salaries (`/finance/salaries`), Settings → Salary tariffs
+(`/settings/salaryTariffs`), and the teacher's page (`/teachers/:id`, both kinds of
+organization), which at a centre adds the Salary, KPI and penalties, and Salary months tabs.
+The breakdown, the payout and cancel dialogs and the tariff picker are one set of components
+(`components/salaries/SalaryParts.tsx`, with `Adjustments.tsx` for KPI and penalties) used by
+both screens, refreshed through `SALARY_KEYS`. The KPI tab reads the same
+`GET /salaries/:teacherId?month=` as the breakdown. A teacher's tariff is set when they are added or from their page's Salary
+tab (with its history and the "applies from" note), not in the edit window.
 
 ## Tasks
 
@@ -696,6 +1028,11 @@ transaction exactly as a request does.
 A finished task drops out of the band at the top of a student's profile and
 appears in the Task history tab; nothing is deleted to make that happen, and
 reopening brings it back.
+
+**A task of kind `payment` belongs to a stopped student** (see **Payment stops**):
+EduWay makes it and closes it, so by hand it can only be started, put back to "to
+do", given to somebody else, and deleted once closed (409 for the rest). The stored
+`description` is a plain fallback; the web writes it from `TaskDto.payment`.
 
 ## Roles and permissions
 
@@ -840,8 +1177,9 @@ make a customer see an error. New leads notify every owner in-app and post
 plain text (never Markdown: a stranger's `_` makes Telegram reject the whole
 message) to the leads group — `telegram_settings.leads_chat_id`, set by the owner
 on the Telegram tab (`TELEGRAM_LEADS_CHAT_ID` is only the fallback), with the
-leads bot (see **Telegram bots**). The support webhook ignores anything said in
-that group. **A website sign-up (`POST /api/registrations`) is posted to the same
+bot *New leads* is on (see **Telegram bots**). Nothing said in that group reaches a customer;
+if live chat posts there too, a reply to a visitor's message does and a reply to a lead still
+does not. **A website sign-up (`POST /api/registrations`) is posted to the same
 group** (the owner's request of 2026-11-28), though it stays a registration
 request and does not become a lead. Both messages are built in
 `integrations/telegram/leads-group.messages.ts` and open with a `Source:` line:
@@ -850,32 +1188,84 @@ the advert and campaign, or "Website sign-up form", plus the site it arrived on
 
 ## Telegram bots
 
-**One bot per job, managed only by the owner** on the admin dashboard's
-*Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform routes,
-so no role can be given it). The jobs (`TELEGRAM_JOBS`): **support** (live chat to
-a group, answered by reply), **leads** (new leads to a group; with no token of its
-own it uses the support bot) and **debtors**. Tokens are write-only and AES-256-GCM
-encrypted in `telegram_settings`; saving one asks Telegram's `getMe` first, so a
-typo is refused with Telegram's reason, and keeps the bot's @name. The same token
-may sit in several slots and that one bot then does each job.
+**A bot is added once and switched on for what it is for** (the owner's design of
+2026-12-12, work item #16, `board/designs/telegram-bots-page.md`), by the owner alone, on the
+admin dashboard's *Telegram botlar* tab (`pages/admin/TelegramBots.tsx`; undeclared platform
+routes, so no role can be given it). A bot is a row of `telegram_bots`: its token, pasted once,
+write-only and AES-256-GCM encrypted, checked with Telegram's `getMe` before it is kept, and its
+@name. No endpoint ever returns a token. `telegram_functions` says which bot each of the five
+functions (`TELEGRAM_FUNCTIONS`) is on — **one bot at a time**, and one bot may do several:
+**support** (live chat to a group, answered by reply), **leads** (new leads to a group),
+**debtors**, **attendance** and **miniapp** (below). A row with no bot is switched off; *no row*
+means nobody ever decided, and then support and leads use `TELEGRAM_BOT_TOKEN` (the page calls
+that bot `env`; the first change on the page saves it as a real one, `adoptEnv`, and the variable
+is not read again). The group IDs belong to the function, in `telegram_settings`, and stay when
+it moves. Adding a bot that is here already is refused, unless the token is new (the old one
+revoked in @BotFather): then it replaces the old one and the functions stay on.
+
+**A switch is true in Telegram before it is saved** (`TelegramBotsService.setFunction`). A
+function that receives messages (all but leads) points the bot's webhook at the host the owner is
+using; the Mini App sets the menu button; off, moved or removed undoes both, the webhook only
+once nothing left on that bot receives, and **only if they point at this site**. Telegram not
+answering, or refusing, changes nothing here. **Whatever a switch would take from somebody comes
+back as a warning first** (`TelegramSwitchWarningDto`), and nothing happens until the request is
+repeated with each of its `needs` in `confirmed`: `move` (it leaves another bot), `reconnect`
+(people are connected to another bot), `webhook` and `menuButton` (another site has them). A
+change that takes something new from somebody adds a `need`; it never just happens.
 
 **A bot has one webhook, `/api/integrations/telegram/webhook/<bot id>`** (the id is
-the token's part before the colon), so one handler tells the bots apart and routes
-an update to every job its bot does; the bare `/webhook` is where the live-chat bot
-was registered before slots. Saving a support or debtors token registers the
-webhook on the host the owner is using, with the shared secret. **Test and
-production share @eduwayerpbot** (the owner's decision), and Telegram delivers a
-bot's updates to one address only, so the slot shows where the bot receives —
-"this server" or another — and saving the token moves it. Sending works from
-both regardless. `TELEGRAM_API_URL` exists only to point local tests at a fake
-Telegram.
+the token's part before the colon), with the shared secret, so one handler tells the bots apart
+and offers an update to everything its bot does; the bare `/webhook` is where the live-chat bot
+was registered before there were several. **Test and production share @eduwayerpbot** (the owner's
+decision) and have separate databases, so each site's page shows its own bots, and the card says
+whether the messages arrive on this site or which other one, with *Connect to this site* to take
+them. Sending works from both regardless. `TELEGRAM_API_URL` exists only to point local tests at
+a fake Telegram.
+
+**A bot cannot write to someone who never started it**, so each linked director and teacher has
+`bot_ids`: the bots (Telegram's numeric ids) that Telegram account has started
+(`TelegramService.started`, on any private message to a centres' bot). **Debtors and attendance
+may be two bots, and the link is still one.** On one bot nothing differs from before. When a
+function goes to a bot somebody has not started, the page warns the owner first with how many
+teachers, directors and group chats it concerns; that person's profile window says which bot now
+does what, with a button that opens it, and pressing Start there is all it takes — no new code;
+until then their attendance news comes to the EduWay bell alone, never to nowhere. The old bot
+answers a linked teacher, and a teacher's code, with a button to the attendance bot; a director's
+menu holds what that bot does and a button to the other. The group chats cannot be asked: the new
+bot has to be added to each, and the warning says so. Moving a function back needs nobody to
+reconnect.
+
+**A Telegram message number means nothing on its own**: a supergroup counts its own, and in a
+small group each bot does, so `chat_messages` keeps it with whose it is (`telegram_source`,
+`TelegramService.sourceOf`). A staff reply is matched on both; on the number alone, live chat
+moved to another bot or group would sooner or later answer the wrong school. The column is never
+selected: those rows go to the visitor as they are.
+
+**Every post to a group follows it when it becomes a supergroup** (2026-12-14, work item
+#20): live chat, new leads and sign-ups, the debtors lists and the parents' tables. Telegram
+refuses the old id and names the new one; the new id is saved and the refused post sent once
+more, never twice (`TelegramService.post`). It is saved only while the old id is still the
+one set, and the post goes to whatever is set by then, so a group somebody has just chosen
+stays. Live chat and leads move together when they share the group, whichever hears of it
+first, and only the support group gets the note. A centre's group posts through
+`CourseChatsService.post`: every group **of that centre** with the old id moves at once, in
+both columns (`telegram_chat_id`, `parents_chat_id`), and another centre's follows on its own
+refused post. Only the refused part of a long list or table is repeated. It never goes
+through `CoursesService.update`, which takes a changed chat for a new one and would send the
+day's list or table again. For the same reason the group form sends a chat id only when it was
+changed there: a form opened before the group moved would put the old id back. A new kind of
+post to a group uses one of these two, never `send` on its own.
+
+The old one-slot-per-job columns of `telegram_settings` (`legacy…` in the entity) are still there,
+unread, because the migration runs while the previous version is still serving; removing a bot
+clears its copy. The next migration in this area should drop them.
 
 **The debtors bot.** Anything said to it privately gets three language buttons;
 a press gets the setup steps in that language (`telegramBot.instructions`): add the
 bot to the group's Telegram chat and type that chat's id — found with @userinfobot
 (start it, choose groups, pick the group; the owner's choice) — into *Telegram guruh ID*
 on the group form, where a blue *Botni ishga tushirish* button opens the bot —
-@eduwayerpbot (`DEFAULT_DEBTORS_BOT`) until a debtors bot is saved, so it is always
+@eduwayerpbot (`DEFAULT_DEBTORS_BOT`) while debtors is off, so it is always
 there. In
 groups it says nothing. **Every day at the centre's time (`settings.debtors_time`, 10:00 until its director changes it, `APP_TIMEZONE`)**
 `DebtorsTelegramSweep` posts each centre group's `GET /debtors/warnings` list to its
@@ -906,7 +1296,321 @@ come, and not at all while switched off); and statistics — a month (this one f
 stepping back) by student: paid in full, partly, not at all, with billed, collected and
 owed sums from the timeline engine, plus "so far": what Debtors' Jami shows. The bot
 registers these controls with `TelegramBotsService.useDirectorControls`, which sees a
-private message or a `d:` button first; everyone else still gets the language buttons.
+private message or a `d:` button first; then a linked teacher's controls (`useTeacherControls`,
+see **Attendance discipline**, which also adds the director's *Davomat hisoboti* button);
+everyone else still gets the language buttons (a bot that does attendance and not debtors
+then explains itself with `attendanceBot.instructions`).
+
+**The Mini App bot opens the website inside Telegram** (the owner's decisions of
+2026-12-10). **Test and production each have a bot of their own**, which the owner makes
+in @BotFather and adds on that site's dashboard; agents never handle the tokens.
+Switching *Mini App* on registers the webhook as the other functions do, and sets the
+bot's menu button (`setChatMenuButton`, `web_app`, labelled "EduWay") to
+`https://<the host the owner is using>/login` (`MINI_APP_PATH`): sign-in, which sends
+someone already signed in on to their first page — the root is the public front page,
+an advert and an extra tap away from work. It also sets `/start` and the bot's
+descriptions in Uzbek (the default), Russian and English, best effort. The card shows
+the menu button as Telegram reports it (`getChatMenuButton`), "this site" or another,
+like the webhook line. Anything said to the bot privately gets a short greeting with an
+"Open EduWay" `web_app` button (the menu button's own address) in the language the
+person's Telegram is in, Uzbek for any other, and buttons (`m:lang:`) to read it in the
+other two; in groups it says nothing. The webhook offers an update to debtors and
+attendance first, then the Mini App, then live chat, so one bot given both debtors and the
+Mini App answers private messages as the debtors bot (its menu button still opens the
+site). **Sign-in is phone and password, as on the website** (the owner's decision): no
+Telegram-account linking, and `initData` is never used to sign anyone in. The Mini App
+is the website, with the same accounts and permissions.
+
+## Attendance discipline
+
+**Course centres only** (the owner's scope of 2026-12-12, work item #15: "this all changes are
+for centers part for now"). Reminders, the 21:00 lock, the parents' tables, the director's
+skipped list and the monthly report never touch a school: the sweep picks only active
+`course_center` organizations, `/my-telegram` is `@CentreOnly()`, a school's group form drops
+the two new fields, and a teacher's page shows no Telegram line there. The times are fixed
+for every centre (`ATTENDANCE_EVENING_AT` 20:30, `ATTENDANCE_CLOSES_AT` 21:00,
+`ATTENDANCE_REMIND_AFTER_MINUTES` 10 in `@edu/contracts/schedules.ts`).
+
+**The 21:00 lock is for teacher accounts only** (`users.role === 'teacher'`;
+`schedules/attendance-close.ts`). A lesson's register closes at 21:00 on its own date, and
+every earlier day is closed; a lesson that **starts** at 21:00 or later closes at 24:00 and is
+left out of the 21:00 close, the parents' table and the skipped list (one that only ends
+after 21:00 still closes at 21:00). The director, "Full access" and every other staff
+account can still take or correct any day — there is no permission for it, the rule is the
+account's kind. `CourseLessonsService.saveAttendance` refuses with 403 `attendance.closed`
+(inside the clash lock, after resolving the lesson), and the lesson detail and
+`/my-lessons` carry `attendanceClosesAt` and `attendanceClosed` so the web (and the mobile
+app, see `board/contracts/mobile-api.md`) can show the lock without its own clock.
+
+**Reminders** (`attendance/attendance-reminders.ts`, pure): a lesson not taken 10 minutes
+after its end gets one reminder, except the day's last lesson, whose reminder is the day
+reminder listing everything still untaken (so a one-lesson day gets one message); from 20:30
+to 21:00 one evening notice to every teacher with lessons replaces both (it says "all taken"
+when they are). Who taught is the lesson's own teacher from `LessonCalendarService`, so a
+moved lesson or a substitute is reminded on the right day to the right person. Each goes to
+the EduWay bell always (`attendance.*` notifications, linking `/my-lessons`) and to Telegram
+when the teacher linked it and started the attendance bot, with an "Open EduWay" button when
+this site's Mini App is on. **Attendance is a bot function of its own** (see **Telegram bots**):
+with it off, everything here comes to the bell alone and no picture goes to parents.
+
+**At 21:00 the day closes** (`AttendanceDayService.close`, under the clash lock, once per
+date): every lesson that closes with the day is written to `attendance_checks` as on time
+(its register taken by then) or skipped. Then each group whose lessons that day were all on
+time and which has a parents' chat (`courses.parents_chat_id`, *Ota-onalar Telegram guruhi
+ID*, beside *Hisobot tili* `courses.report_language` on the centre's group form) gets its
+table as a PNG in its report language; then the director gets the skipped list, in the
+attendance bot if linked and started, and in the bell. A skipped lesson saved later stays skipped and gains
+`filled_at`/`filled_by_*`, shown as "filled later". A day is only closed on its own date: a
+server down from 21:00 to midnight never closes that day.
+
+**Everything that goes out is stamped** in `attendance_notices` (`UNIQUE (organization_id,
+key)`: `lesson:<session>:<originalDate>`, `day:<teacher>:<date>`, `evening:<teacher>:<date>`,
+`close:<date>`, `parents:<course>:<date>`, `director:<date>`), so a restart never sends twice
+and a server back the same evening catches up. As with the debtors lists, a message counts
+once Telegram answered, even with a refusal; one that got no answer (and its bell) is tried
+on the next tick. Changing a group's parents' chat drops that day's `parents:` stamp.
+`AttendanceSweep` looks 10 s after start and then every `ATTENDANCE_TICK_MS` (a minute), and
+works each centre through `TenantJobRunner`.
+
+**The table picture is drawn on the server without a browser**: `@napi-rs/canvas` (prebuilt
+for Windows and for `node:22-alpine`'s musl) with the bundled Noto Sans in
+`apps/api/src/assets/fonts/` (OFL; Latin, Cyrillic and `‘`/`’`), copied to `dist/assets` by
+`nest-cli.json`'s `assets`. Do not rely on system fonts: the Alpine image has none.
+`attendance-report.image.ts` draws 30 students a picture; `columnsFor` is where a readiness
+column goes later.
+
+**A teacher links Telegram with a one-time code** (`TeacherBotService`, `/my-telegram`,
+`myLessons.view`, the profile window's `TeacherBotPanel`), exactly as the director links the
+debtors bot: 8 characters, 10 minutes, stored hashed in `teacher_bot_links`, dead once used,
+`t.me/<bot>?start=<code>` to fill it in. One Telegram account per teacher (linking again
+replaces it); one Telegram account may serve several teacher accounts (someone teaching at
+two centres), and its status reply names them all. Checked on every message — still an
+active teacher account of an active centre with an active teacher record — or the chat is
+anyone's again. The bot is the one attendance is on; its webhook offers a message to the
+director's controls, then the teacher's (`useTeacherControls`), then the language buttons.
+While attendance is off there is no code to take (409 `teacherBot.off`), and the window says why.
+A linked teacher's message gets their status; replies are in their EduWay language, else
+their Telegram's. The director sees each teacher's link on the teacher's page.
+
+**The director's monthly report** is the attendance bot's *📅 Davomat hisoboti* button (`d:att`):
+per teacher, lessons closed and skipped that month, then each skipped lesson with "filled
+later", paged under Telegram's limit, stepping back by month.
+
+**Local checks drive a day with a fake clock**: `DEV_CLOCK_FILE` (refused in production) is a
+file holding one ISO instant that `ClockService.now()` returns while it exists, and
+`ATTENDANCE_TICK_MS=2000` makes the sweep quick; `TELEGRAM_API_URL` points the bots at a fake
+Telegram. The seed does not reset `telegram_settings`, `telegram_bots` or `telegram_functions`:
+clear any fake bot after.
+
+## Payment stops
+
+**Course centres only** (the owner's decisions of 2026-12-14, work item #21). A student with a
+late fee is **stopped in that group**: tagged in its list, left off its register, with a task
+for staff. He studies again once everything late is paid, when staff let him continue without
+paying, or for some days of extra time. Fees go on as before, and the debt stays in Debtors.
+
+**Who is late is exactly the Debtors rule**: `lateMonths` (`finance/late-months.ts`), which is
+`isLate` from `@edu/finance` (see **Money**). Never write a second one. A part payment is still late; older months count too. Only
+an active enrolment in a group running today stops anyone (`groupPhase`).
+
+- **A case** (`payment_stops`) is one student in one group from the first stop to its end, and
+  one task (`tasks.kind = 'payment'`); at most one is open per enrolment. `outcome`: `paid`
+  (nothing late any more, whatever the reason), `continued`, `left`, `off`. It keeps the
+  group's name, the teachers and what was owed, so a closed task still says it after the group
+  is gone. "Extra time" is no state of its own: a case whose student is not stopped now.
+- **The days** are `payment_stop_periods` (`stopped_on`, `resumed_on`: that day he studies).
+  A register asks them for **its own date**, so an old lesson keeps its students.
+- **Continue** sets `enrollments.stops_forgiven_month` to the newest late month. Months up to
+  it never stop him in that enrolment again; a later one does. It is cleared when he leaves.
+- **Extra time** runs through the chosen day (today to 60 days ahead) and covers whatever falls
+  late meanwhile. Then the same case and task stop him again, and the task's holder is told.
+
+**Stopping happens once a day, in the night; letting back happens at once.** `PaymentStopsSweep`
+looks 15 s after start and then every `PAYMENT_STOPS_TICK_MS` (5 minutes), and works each active
+centre through `TenantJobRunner`. The day is stamped in `settings.payment_stops_checked_on`, so
+a restart does not do it twice and a server that was down does it once. A centre's first stop
+day (`payment_stops_from`) is the day after the next 5th after the release, or after switching it
+on again. The other ticks only let back. Each person with new tasks gets one bell message a
+night with the number (`task.payment_stops`); the night writes no activity lines.
+
+**A new way of clearing a debt must call `PaymentStopsService.refresh(scope)`** in the same
+transaction, after its own rows are written. Today: payments, discounts, an enrolment or a group
+changed, a group's dates following its schedules, lessons worked out again or a missed one's
+charge, the Oylik/Kunlik switch. `leave(scope)` goes before an enrolment's or a group's rows are
+deleted. A forgotten call is healed by the next tick, so it shows as a few minutes' delay.
+`refresh` never stops anyone.
+
+**Lock order**: the settings row, then payment, clash or enrolment rows, then the centre's
+advisory lock (`payment_stops:<org>`, taken inside the service), then cases and tasks. Take
+nothing from an earlier step while holding a later one.
+
+**The register** lists them apart (`LessonDetailDto.stoppedStudents`, not `students`). A
+save that names one is refused (400, with the name), and nobody is written absent for him, so he
+is not in the parents' table and a teacher paid per student gets nothing for him. An unmarked
+lesson on a stopped day reads "Stopped" in his calendar.
+
+**Access.** Both buttons need `groups.resume` ("Full access" has it, "Staff member" does not;
+never offered in a school's editor). The switch and the person who gets the tasks (the director
+while nobody is picked) are `/settings/payment-stops`, under `settings.billing`. What is owed
+and for which months goes out only to someone with `payments.view` or `debtors.view`
+(`sees-money.ts`): the web writes it when it came and never works it out. Lists carry at most
+200 ordinary and 500 payment tasks, so a night's tasks never push out the rest.
+
+**The web** keeps all of it in `components/payment-stops/` and `lib/paymentStops.ts`: the tag
+(reason on hover, focus and tap; written under it below 640 px), the two dialogs, which belong
+to the page because the row goes away, the task row and the Settings card. `FINANCE_KEYS`
+includes the tasks, so a payment anywhere clears the tag and the task. Every field is optional
+to the web: an older API sends none of them.
+
+**Local checks** use the fake clock (`DEV_CLOCK_FILE`) and `PAYMENT_STOPS_TICK_MS=2000`.
+
+## Moving a student
+
+**Course centres only, web only** (the owner's decisions of 2026-12-17, work item #23,
+`board/designs/move-student.md`). "Move to another group" in a student row's ⋮ menu on the
+group page, for whoever may add and remove students (`groups.enroll`; no permission of its
+own). `POST /enrollments/:id/move/preview` gives the window's sums and changes nothing;
+`POST /enrollments/:id/move` does it (`MoveStudentService`, `@CentreOnly()`), both with
+`MoveStudentInput` (`lastDay`, `courseId`, `discountIds`, `keepOwnFee`). Several students at
+once, and moves planned for later, are not offered.
+
+**What it does, in one transaction.** The old enrolment ends on the last day (`withdrawn`,
+`ended_on`, `ended_by_move`, `moved_to_course_id`), a new one starts the next day or when the
+new group starts (`started_by_move`), the ticked discounts and own fee come along, the money
+moves, the old group's payment stop ends as `left`, and `refresh` lets him back where paid.
+Locks, in the **Payment stops** order: the clash lock (no register is saved for him
+meanwhile), his enrolment `FOR UPDATE`, his place in the new group (`lockEnrolment`), both
+groups' payment rows `FOR UPDATE`, then the stops. `record()` holds his enrolment rows `FOR SHARE` on its insert path, so a payment and a
+move never cross. One activity entry on the student (`move_group`), also shown on both groups'
+pages (`GET /activity` matches `metadata.fromCourseId`/`toCourseId`); its `amount` is removed
+for a reader without `seesMoney`, and the web then uses the `move_group_noSum` sentence.
+
+**Refused, keyed, in three languages:** a last day in the future or before he joined; a lesson
+in the old group already marked for him after the last day (the error names the first one);
+the same group; a group that has ended or ends before his start; a group he is already in; an
+enrolment no longer active. A full group only warns (`GroupFullNote`).
+
+**The month of the move is split by lessons** (decision 1): the group's price per lesson (fee ÷
+its lessons that month) × its lessons up to and including the last day for the old group,
+and from his first day for the new one. Lessons count whether he came or not, less those
+marked *to'lanmaydi*, and are the group's lesson days, else its real lessons
+(`LessonCalendarService`, passed to the engine as `lessonDates`), else every day of the
+month (`splitLessonDates`). In Oylik only the moved student's split month is like this
+(`moveSplit`, read from the two flags): a new student joining mid-month still pays the
+whole month, and an Oylik old share counts from the month's start even if he joined that
+month. Kunlik already counts this way.
+
+**Where the money goes** is `planMove` in `@edu/finance` (pure, tested): the old group keeps
+its share of the month of the move and the rest moves (paid less than the share, nothing
+moves and the rest stays owed); every month paid after it moves whole and its old row is
+deleted. **Each sum starts at its own month and only goes forward** (decision 3, Boss's
+"forward only"): a month paid ahead never pays an earlier month's gap, and nothing ever pays
+an older debt. From there it fills the new group's months in order, each up to what it
+costs; the rest goes to the next month (decision 4), and never further than 12 months ahead,
+where what is left stays overpaid. Nothing is created or lost, and each sum keeps its
+method and its date (`paid_at`, else the row's last change). A new row's first month has no
+due date, so it falls due as a late starter's.
+
+**Old debts stay** (decision 5): a student who left by a move is billed in the old group up
+to his last day in Oylik too, so the loader includes that enrolment (the latest departure
+per pair, when it is Kunlik or by a move) and its owed months can still be paid there
+(`record()` accepts a departed enrolment when the group is Kunlik **or** it ended by a move).
+Bringing the old enrolment back clears the move flags; the money stays where it went.
+
+**Discounts carried** are copied to the new group from his first month there. A fixed sum
+the old group already took off its share of the month of the move starts there a month
+later, so it comes off that month once; a percent covers both shares. One for a month
+already over, or one he already holds in the new group, stays behind.
+
+## Grading on a lesson
+
+**Course centres only, web only for now** (the owner asked for it on 2026-12-18, work item #26,
+`board/designs/lesson-grading.md`; what is marked *Boss's* there is not his decision). While
+taking attendance, whoever takes it also grades each student by **categories the centre makes**
+in Settings → Grading categories (*Baholash toifalari*, after the group levels): a name and the
+most points, a whole number from 1 to 1000. Percent is always out of 100. A school has marks 1–5
+in its journal, so `@CentreOnly()` refuses it and it sees none of this.
+
+**Grades are part of the register.** They come in the same request as the marks
+(`PUT …/lessons/:sessionId/:date/attendance`, `grading`), are saved in the same transaction by
+`LessonGradesService`, which only `CourseLessonsService` calls, and so have every rule
+attendance has: who may, the 21:00 close, no future lesson, stopped students, the clash lock.
+A refused grade refuses the whole save. Whoever can read the lesson's register can read its
+grades, and they show **nowhere else yet**: not on the student's page, in Telegram, the parents'
+picture or the activity log. They change no money, salary or debt.
+
+- **`grading` left out means "nothing said about grades"**: categories and grades stay, except
+  that a student now absent or excused loses theirs. The Teacher app and pages opened before
+  the deploy save like that. A list is the whole of the lesson's grading, so `[]` clears it. The
+  web sends it only when its window has, or had, a category, so a window opened before a
+  colleague graded the lesson does not wipe that.
+- **The type is the lesson's, per category**: points or percent, for everyone. Grades are stored
+  as given (18 of 20, or 88%), never converted on the server.
+- **Came and late are graded, absent and excused never** (`canBeGraded`). An empty field is no
+  row; 0 is a grade.
+- **A lesson keeps what it was graded with**: `course_lesson_categories` copies the category's
+  name and most points when it is put on the lesson, and corrections are judged by that copy.
+  Editing a category in Settings changes new lessons only. Deleting one always archives it
+  (`archived_at`): it leaves Settings and the + menu, its name is free again, and lessons that
+  have it still show it and can be corrected, but it cannot be put on another lesson.
+
+**The rules are in `@edu/core`'s `grading.ts`** (limit, whole numbers, who is graded,
+conversion), with tests, and the API and the window both use them. Converting loses (333 of 500
+is 67%, and 67% of 500 is 335), so the window keeps every grade as it was typed, with its type,
+and only shows it converted (`gradeAs`): switching back gives the typed number.
+
+**Who reads the list.** `GET /grading-categories` is open to `settings.view` and to whoever takes
+attendance (`groups.attendance`, `myLessons.attendance`), because the + button needs it; changing
+it is `settings.update`. Names are compared without case in the service, under an advisory lock,
+because the database's `lower()` depends on its locale and may leave Cyrillic alone; the partial
+unique index is the last guard. With no category yet, only someone with `settings.update` sees
+the + button.
+
+**The window** (`AttendanceWindow`) is the ordinary one until a lesson has a category. Then it is
+1024 px wide and `GradingRegister` draws a table, one column per category; below 640 px the same
+table lays each student's fields under the marks. Saved, `GradedSummary` lists everyone. Marks
+and their details are one set of components for both registers (`schedule/marks.tsx`). A refused
+save says why in the window's foot, beside the button, where it is seen however long the group is.
+
+## The type of a lesson
+
+**Course centres only, web only for now** (the owner asked for it on 2026-12-18, work item #27,
+`board/designs/lesson-types.md`, which keeps his decisions apart from Boss's). Whoever takes
+attendance chooses the lesson's type. Every centre starts with two, **Dars** and **Imtihon**; Dars
+is the default; more are added only in Settings → Lesson types (*Dars turlari*, after Grading
+categories), with `settings.update`. A type is only a label: it changes no money, salary, debt or
+grade, and shows only in the attendance window.
+
+**`course_lesson_types` is not the schools' `lesson_types`.** That table keeps a hidden type's name
+and code taken, and a school's list makes its six types whenever it finds the table empty for that
+organization, so a centre's rows do not belong in it. The routes are apart too: `/lesson-types` is
+`@CentreOnly()`, `/school/lesson-types` is `@SchoolOnly()`.
+
+- **The two are made the first time a centre's list is needed** (`LessonTypesService.load`), not by
+  the migration or when an organization is created. Dars is in every list that has been made, so an
+  Imtihon deleted since is not made again.
+- **`name` is null until one of the two is renamed**, and then it shows in the reader's language.
+  `code` says which of the two a row is and never changes; `CentreLessonTypeDto.code` is set only
+  while the name is still the built-in one.
+- **Dars on a lesson is `course_lessons.lesson_type_id` = null**, so lessons from before, from the
+  Teacher app or only moved need nothing filled in. It cannot be deleted (the database refuses it
+  too), only renamed.
+- **A lesson refers to its type and copies nothing** (unlike a grading category), so a new name
+  shows on past lessons. Deleting archives: lessons that have the type show it and can still be
+  saved with it, and no other lesson can take it.
+- **Names** (`packages/core/src/lesson-types.ts`, with tests) are compared without case, and a type
+  never renamed is taken by its name in all three languages: "Exam" is refused while Imtihon is
+  there. Adding a deleted type's name brings that type back, its old lessons included.
+
+**It is saved with the register** (`lessonTypeId` on `PUT …/attendance`), in the same transaction
+and under the same rules. **Left out, the lesson's type stays**: the Teacher app and pages opened
+before the deploy save like that, and the web sends it only when somebody picked a type in that
+window, so a window opened before a colleague changed the type does not change it back. The choice
+(`LessonTypeChoice`) is hidden while the lesson's own type is the only one there is.
+
+`FloatingMenu` is what a button in that window opens, for the types and for the grading
+categories: drawn over the page, kept inside the screen, driven by the arrows and closed by
+Escape, a tap outside or Telegram's Back.
 
 ## Deployment
 
@@ -932,9 +1636,24 @@ containers without shipping code. The deploy job refuses to start a stack whose
 `.env` lacks `JWT_ACCESS_SECRET` or `ENCRYPTION_KEY`, because those arrive via
 `env_file` where compose's own `:?` guards cannot see them.
 
+**The web image's nginx sets `Content-Security-Policy: frame-ancestors 'self'
+https://web.telegram.org`** on every page (and `X-Content-Type-Options: nosniff`): no
+other site may frame EduWay, and Telegram Web may, so its "Open in browser" note can show
+(see **Frontend**). It is the only CSP: scripts are not restricted, because the Google Ads
+tag and Telegram's script load from their own hosts. `deploy/smoke-test.sh` checks it.
+
 Migrations run as their own stage before deploy, from compiled output inside the API
 image (`npm run migration:run:prod`); the ts-node `migration:run` works only in
-development.
+development. The command prints every query **with its parameters** into the job's log, so a
+migration never passes a secret as one, not even an encrypted one: let Postgres copy it from
+column to column.
+
+**Test's cookies are set in its compose file**, not its `.env`: `deploy/docker-compose.test.yml`
+gives the API `COOKIE_DOMAIN: ''` (test.eduway.uz alone) and `COOKIE_NAME_PREFIX: test_`,
+which override the server's `.env`; CI copies the compose file to the server on every
+deploy. Production's `.env` keeps `COOKIE_DOMAIN=eduway.uz` and no prefix. Never add the
+two lines to the prod compose file: everyone on production would be signed out (see
+**Identity**).
 
 Full runbook, including the CI variable list and first-time setup: `deploy/README.md`.
 

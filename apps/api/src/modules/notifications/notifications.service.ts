@@ -1,10 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, IsNull } from 'typeorm';
+import { DataSource, type EntityManager, IsNull } from 'typeorm';
 import type { ActorType, Paginated } from '@edu/contracts';
 import { paginate } from '../../common/dto/pagination.dto';
 import { Notification } from '../../database/entities';
 import { AppGateway } from '../realtime/app.gateway';
+
+export interface NewNotification {
+  actorType: ActorType;
+  actorId: string;
+  type: string;
+  title: string;
+  body?: string | null;
+  link?: string | null;
+}
 
 @Injectable()
 export class NotificationsService {
@@ -20,16 +29,20 @@ export class NotificationsService {
   }
 
   /** Persist first, then push. A dropped socket must not lose the record. */
-  async create(params: {
-    actorType: ActorType;
-    actorId: string;
-    type: string;
-    title: string;
-    body?: string | null;
-    link?: string | null;
-  }): Promise<Notification> {
-    const saved = await this.repo.save(
-      this.repo.create({
+  async create(params: NewNotification): Promise<Notification> {
+    const saved = await this.write(params, this.ds.manager);
+    this.push(saved);
+    return saved;
+  }
+
+  /**
+   * Only persist, with the caller's own transaction: work that must not tell
+   * anybody about something it then rolls back. Call `push` once it committed.
+   */
+  write(params: NewNotification, manager: EntityManager): Promise<Notification> {
+    const repo = manager.getRepository(Notification);
+    return repo.save(
+      repo.create({
         actorType: params.actorType,
         actorId: params.actorId,
         type: params.type,
@@ -38,8 +51,11 @@ export class NotificationsService {
         link: params.link ?? null,
       }),
     );
-    this.gateway.emitToUser(params.actorType, params.actorId, 'notification:new', saved);
-    return saved;
+  }
+
+  /** Show a saved notification on the person's open pages. */
+  push(saved: Notification): void {
+    this.gateway.emitToUser(saved.actorType, saved.actorId, 'notification:new', saved);
   }
 
   async list(

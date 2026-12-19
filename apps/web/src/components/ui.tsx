@@ -1,5 +1,6 @@
 import { type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { X } from 'lucide-react';
+import { useCloseOnBack } from '@/lib/backStack';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
 
@@ -9,8 +10,8 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** `full` nearly fills the screen and leaves scrolling to its contents. */
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
+  /** `lg` is 768 px and `wide` 1024. `full` nearly fills the screen and leaves scrolling to its contents. */
+  size?: 'sm' | 'md' | 'lg' | 'wide' | 'xl' | 'full';
   subtitle?: string;
   /** Beside the title: a coloured dot, say. */
   leading?: ReactNode;
@@ -18,17 +19,21 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, size = 'md', subtitle, leading, badge }: ModalProps) {
+  useCloseOnBack(open, onClose);
   if (!open) return null;
-  const maxWidth = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-7xl' : 'max-w-xl';
+  const maxWidth = size === 'sm' ? 'max-w-md' : size === 'lg' ? 'max-w-3xl' : size === 'wide' ? 'max-w-5xl' : size === 'xl' ? 'max-w-7xl' : 'max-w-xl';
   const full = size === 'full';
 
+  // `!m-0`: inside a `space-y-*` parent it would get that gap as a margin, and a strip of the page would stay undimmed.
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center ${full ? 'sm:p-4' : 'p-4'}`}>
+    <div className={`fixed inset-0 z-50 !m-0 flex items-center justify-center ${full ? 'sm:p-4' : 'p-4'}`}>
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
       />
       <div
+        role="dialog"
+        aria-modal="true"
         className={
           full
             ? 'relative flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[94vh] sm:max-w-[1500px] sm:rounded-2xl'
@@ -89,6 +94,8 @@ const badgeColors: Record<string, string> = {
   overdue: 'bg-rose-50 text-rose-700 ring-rose-600/20',
   free: 'bg-slate-100 text-slate-600 ring-slate-500/20',
   unpaid: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+  overpaid: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  noTariff: 'bg-slate-100 text-slate-600 ring-slate-500/20',
   inactive: 'bg-slate-100 text-slate-600 ring-slate-500/20',
   notStarted: 'bg-sky-50 text-sky-700 ring-sky-600/20',
   ended: 'bg-slate-100 text-slate-600 ring-slate-500/20',
@@ -170,6 +177,33 @@ export function Textarea({ label, error, className = '', ...props }: TextareaPro
       />
       {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
     </div>
+  );
+}
+
+// ---------- Switch ----------
+interface SwitchProps {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}
+
+/** On or off, at once: what it switches is done when it is pressed, not on a save. */
+export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-sky-600' : 'bg-slate-300'
+      }`}
+    >
+      <span className={`inline-block h-5 w-5 rounded-full bg-[#fff] shadow transition ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+    </button>
   );
 }
 

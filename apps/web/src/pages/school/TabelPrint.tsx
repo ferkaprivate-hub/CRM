@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 import { formatDate } from '@/lib/format';
 import { gradeTone, overallLabel, studentNumber } from '@/lib/school';
 import { useTranscript } from '@/queries/school';
+import { usePrint } from '@/lib/print';
 
 /**
  * The Tabel as an A4 page, ready to print or save as PDF from the browser.
@@ -14,6 +15,7 @@ import { useTranscript } from '@/queries/school';
  */
 export function TabelPrint() {
   const { t } = useI18n();
+  const print = usePrint();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { data: transcript, isLoading } = useTranscript(id);
@@ -31,7 +33,7 @@ export function TabelPrint() {
         <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900">
           <ArrowLeft size={16} /> {t.school.tabel.close}
         </button>
-        <Button onClick={() => window.print()}>
+        <Button onClick={print}>
           <Printer size={16} /> {t.school.tabel.print}
         </Button>
       </div>

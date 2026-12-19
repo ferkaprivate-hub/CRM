@@ -35,3 +35,190 @@
     background: #fff;
   }
 }
+
+/*
+ * The Telegram Mini App (`lib/telegram.ts` puts `tg` on <html>). Telegram's
+ * script writes the phone's safe areas, and those of its own bar in full
+ * screen, as --tg-* properties on <html>; --safe-top and --safe-bottom are
+ * their sums, and 0 everywhere else, so the layout can always add them.
+ */
+:root {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+}
+
+html.tg {
+  --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
+  /* No pull-to-refresh or rubber band under the app: Telegram's own gestures own the edges. */
+  overscroll-behavior: none;
+}
+
+/*
+ * A list table on a phone (`phone-cards` on the <table>): below 640 px every row
+ * becomes a card and every cell a line, its column's name on the left and the
+ * value on the right, so nothing has to scroll sideways. From 640 px up nothing
+ * here applies and the table is the table it always was.
+ *
+ * The names come from the table: `style={phoneCardLabels([...])}`
+ * (`lib/phoneCards.ts`) sets one `--pc-N` per column, the header's own words.
+ * On a cell, `data-phone`:
+ *   title    the row's name, full width, no label
+ *   actions  the buttons, right-aligned, no label
+ *   wide     the label above a full-width value (a list of chips, long text)
+ *   hide     not shown on a phone
+ * A cell spanning columns (an empty row, a total) stays one block, an empty
+ * cell is not shown, and `data-label` on a cell names it instead of its column
+ * (a totals row needs it).
+ */
+@media (max-width: 639.98px) {
+  table.phone-cards,
+  table.phone-cards > tbody,
+  table.phone-cards > tfoot,
+  table.phone-cards > * > tr {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  table.phone-cards > thead {
+    display: none;
+  }
+
+  table.phone-cards > * > tr {
+    padding: 0.75rem 1rem;
+  }
+
+  table.phone-cards > * > tr > td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 0.75rem;
+    align-items: center;
+    padding: 0.25rem 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    text-align: right;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  table.phone-cards > * > tr > td::before {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    padding-top: 0.125rem;
+    text-align: left;
+    overflow-wrap: normal;
+    @apply text-xs font-medium text-slate-500;
+  }
+
+  table.phone-cards > * > tr > td:nth-child(1)::before {
+    content: var(--pc-1, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(2)::before {
+    content: var(--pc-2, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(3)::before {
+    content: var(--pc-3, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(4)::before {
+    content: var(--pc-4, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(5)::before {
+    content: var(--pc-5, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(6)::before {
+    content: var(--pc-6, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(7)::before {
+    content: var(--pc-7, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(8)::before {
+    content: var(--pc-8, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(9)::before {
+    content: var(--pc-9, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(10)::before {
+    content: var(--pc-10, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(11)::before {
+    content: var(--pc-11, none);
+  }
+
+  table.phone-cards > * > tr > td:nth-child(12)::before {
+    content: var(--pc-12, none);
+  }
+
+  /* A footer (totals) names its own cells, since one spanning columns throws
+     the count off: `data-label` on the cell, which any cell may also use. */
+  table.phone-cards > tfoot > tr > td:not([data-label])::before {
+    content: none;
+  }
+
+  table.phone-cards > * > tr > td[data-label]::before {
+    content: attr(data-label);
+  }
+
+  table.phone-cards > * > tr > td > * {
+    grid-column: 2;
+    justify-self: end;
+    max-width: 100%;
+  }
+
+  /* After the column names, so these win. */
+  table.phone-cards > * > tr > td[data-phone='title'],
+  table.phone-cards > * > tr > td[data-phone='actions'],
+  table.phone-cards > * > tr > td[data-phone='wide'],
+  table.phone-cards > * > tr > td[colspan] {
+    display: block;
+    text-align: left;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='title'] > *,
+  table.phone-cards > * > tr > td[data-phone='wide'] > *,
+  table.phone-cards > * > tr > td[colspan] > * {
+    justify-self: auto;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='title']::before,
+  table.phone-cards > * > tr > td[data-phone='actions']::before,
+  table.phone-cards > * > tr > td[colspan]::before {
+    content: none;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='wide']::before {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='title'] {
+    padding-bottom: 0.5rem;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='actions'] {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='actions'] > * {
+    justify-content: flex-end;
+  }
+
+  table.phone-cards > * > tr > td[data-phone='hide'],
+  table.phone-cards > * > tr > td:empty {
+    display: none;
+  }
+}

@@ -6,15 +6,20 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { ACCESS_COOKIE } from '../../modules/auth/cookie.service';
+import { CookieService } from '../../modules/auth/cookie.service';
 import { AuthService } from '../../modules/auth/auth.service';
+import { DownloadLinkService, LINK_PARAM } from '../../modules/auth/download-link.service';
+import type { AccessTokenPayload } from '../../modules/auth/jwt.types';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { DOWNLOAD_LINK_KEY } from '../decorators/download-link.decorator';
 import { TenantContext } from '../tenant/tenant-context';
 import { msg } from '../i18n';
 
 /**
  * Reads the access token from its httpOnly cookie, verifies it, and binds the
- * request to a tenant.
+ * request to a tenant. A file route marked `@DownloadLink()` also takes a
+ * download link (`?dl=`) in its place, for the Telegram Mini App: verified for
+ * that one address, then the account is loaded exactly as for a cookie.
  *
  * Runs before the transaction interceptor on purpose: the interceptor reads the
  * organization from tenant context to decide what `app.org_id` to set, so
@@ -26,6 +31,8 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly auth: AuthService,
     private readonly tenant: TenantContext,
+    private readonly cookies: CookieService,
+    private readonly links: DownloadLinkService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +44,16 @@ export class JwtAuthGuard implements CanActivate {
     ]);
 
     const request = context.switchToHttp().getRequest<Request & { principal?: unknown }>();
-    const token = request.cookies?.[ACCESS_COOKIE];
+
+    // A link names its account and its one address, and is used instead of
+    // the cookie: the phone's browser may hold a stale one of its own.
+    const link = this.downloadLink(context, request);
+    if (link !== undefined) {
+      if (!link) throw new UnauthorizedException(msg('downloadLink.expired'));
+      return this.bind(request, link, false);
+    }
+
+    const token = this.cookies.readAccess(request);
 
     // A public route still identifies its caller when a valid cookie is
     // present — it just does not require one. Returning early here instead
@@ -58,6 +74,25 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException(msg('auth.sessionExpired'));
     }
 
+    return this.bind(request, payload, isPublic);
+  }
+
+  /**
+   * The download link a request carries: undefined when it carries none or the
+   * route takes none, null when it carries one that is no good here.
+   */
+  private downloadLink(context: ExecutionContext, request: Request): AccessTokenPayload | null | undefined {
+    if (request.method !== 'GET') return undefined;
+    const token = request.query?.[LINK_PARAM];
+    if (typeof token !== 'string' || !token) return undefined;
+    const takesLinks = this.reflector.getAllAndOverride<boolean>(DOWNLOAD_LINK_KEY, [context.getHandler(), context.getClass()]);
+    if (!takesLinks) return undefined;
+    // Gone before validation, which refuses a query parameter the route does not declare.
+    delete (request.query as Record<string, unknown>)[LINK_PARAM];
+    return this.links.verify(token, request.originalUrl);
+  }
+
+  private async bind(request: Request & { principal?: unknown }, payload: AccessTokenPayload, isPublic: boolean): Promise<boolean> {
     // The token is self-contained and lives 15 minutes, so this counter is the
     // only way a suspension or password change takes effect before it expires.
     const principal = await this.auth.loadPrincipal(payload.actor, payload.sub);

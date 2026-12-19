@@ -30,6 +30,16 @@ import { CentreBillingSetting1790900000000 } from './1790900000000-CentreBilling
 import { CentreGroupsFollowSchedules1791000000000 } from './1791000000000-CentreGroupsFollowSchedules';
 import { TelegramBots1791100000000 } from './1791100000000-TelegramBots';
 import { DebtorsBotDirector1791200000000 } from './1791200000000-DebtorsBotDirector';
+import { TeacherSalaries1791300000000 } from './1791300000000-TeacherSalaries';
+import { TelegramMiniApp1791400000000 } from './1791400000000-TelegramMiniApp';
+import { AttendanceDiscipline1791500000000 } from './1791500000000-AttendanceDiscipline';
+import { TelegramBotFunctions1791600000000 } from './1791600000000-TelegramBotFunctions';
+import { SalaryAdjustments1791700000000 } from './1791700000000-SalaryAdjustments';
+import { PaymentStops1791800000000 } from './1791800000000-PaymentStops';
+import { MoveStudent1791900000000 } from './1791900000000-MoveStudent';
+import { LessonGrading1792000000000 } from './1792000000000-LessonGrading';
+import { LessonTypes1792100000000 } from './1792100000000-LessonTypes';
+import { ExpenseOffice1792200000000 } from './1792200000000-ExpenseOffice';
 
 export const migrations = [
   Extensions1787900000000,
@@ -58,4 +68,14 @@ export const migrations = [
   CentreGroupsFollowSchedules1791000000000,
   TelegramBots1791100000000,
   DebtorsBotDirector1791200000000,
+  TeacherSalaries1791300000000,
+  TelegramMiniApp1791400000000,
+  AttendanceDiscipline1791500000000,
+  TelegramBotFunctions1791600000000,
+  SalaryAdjustments1791700000000,
+  PaymentStops1791800000000,
+  MoveStudent1791900000000,
+  LessonGrading1792000000000,
+  LessonTypes1792100000000,
+  ExpenseOffice1792200000000,
 ];

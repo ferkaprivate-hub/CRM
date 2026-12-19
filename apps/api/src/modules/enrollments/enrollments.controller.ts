@@ -3,8 +3,11 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { AuditLog } from '../../common/audit/audit.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
-import { mapPage, toEnrollmentDto } from '../../common/serializers';
-import type { EnrollmentDto } from '@edu/contracts';
+import { toEnrollmentDto } from '../../common/serializers';
+import type { EnrollmentDto, Paginated } from '@edu/contracts';
+import type { Enrollment } from '../../database/entities';
+import { PaymentStopsReader } from '../payment-stops/payment-stops.reader';
+import { seesMoney } from '../payment-stops/sees-money';
 import { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
 import { EnrollmentsService } from './enrollments.service';
@@ -20,18 +23,32 @@ const describe = (verb: string) => (e: EnrollmentDto) => ({
 
 @Controller('enrollments')
 export class EnrollmentsController {
-  constructor(private readonly service: EnrollmentsService) {}
+  constructor(
+    private readonly service: EnrollmentsService,
+    private readonly stops: PaymentStopsReader,
+  ) {}
 
   @Get()
   @Permission('groups.view', 'students.view', 'payments.view')
-  async list(@Query() query: EnrollmentListQueryDto) {
-    return mapPage(await this.service.list(query), toEnrollmentDto);
+  async list(
+    @Query() query: EnrollmentListQueryDto,
+    @CurrentUser() who: AuthenticatedPrincipal,
+  ): Promise<Paginated<EnrollmentDto>> {
+    const page = await this.service.list(query);
+    return { ...page, items: await this.withStops(page.items, who) };
   }
 
   @Get(':id')
   @Permission('groups.view', 'students.view', 'payments.view')
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return toEnrollmentDto(await this.service.findOne(id));
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() who: AuthenticatedPrincipal) {
+    const [enrollment] = await this.withStops([await this.service.findOne(id)], who);
+    return enrollment;
+  }
+
+  /** Everyone who may open a group sees who is stopped; the sum only those who may see money. */
+  private async withStops(enrollments: Enrollment[], who: AuthenticatedPrincipal): Promise<EnrollmentDto[]> {
+    const stops = await this.stops.forEnrollments(enrollments, seesMoney(who));
+    return enrollments.map((e) => ({ ...toEnrollmentDto(e), paymentStop: stops.get(e.id) ?? null }));
   }
 
   @Post()

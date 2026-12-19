@@ -9,11 +9,12 @@ import { useI18n, type Dictionary } from '@/i18n';
 import { formatDayMonth, formatMonth } from '@/lib/format';
 import { dateRange, dotClass, roomsOf, scheduleSubtitle, scheduleTitle, weekdayOf } from '@/lib/schedule';
 import { shortDay } from '@/lib/sessions';
-import { useRefresh, useRooms, useTeachers } from '@/queries/hooks';
+import { useAllRooms, useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHEDULE_KEYS } from '@/queries/keys';
 import { useCalendar, useSchedules } from '@/queries/schedules';
 import { ChangeScheduleForm, MoveLessonForm, ScheduleForm } from './ScheduleForms';
 import { ask } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 export type ManagerIntent = { kind: 'list' } | { kind: 'add' } | { kind: 'move'; lesson: CalendarLessonDto };
 
@@ -192,7 +193,7 @@ function ScheduleDetail({
         ) : lessons.length === 0 ? (
           <p className="py-10 text-center text-sm text-slate-500">{t.schedules.noLessonsInMonth}</p>
         ) : (
-          <table className="w-full min-w-[32rem]">
+          <table className="w-full min-w-[32rem] phone-cards" style={phoneCardLabels([t.schedules.table.date, t.schedules.table.time, t.schedules.table.room, t.schedules.table.attendance, null])}>
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="px-4 py-2.5">{t.schedules.table.date}</th>
@@ -211,7 +212,7 @@ function ScheduleDetail({
                   !taken && (schedule.status === 'running' || (schedule.status === 'ended' && lesson.date >= today));
                 return (
                   <tr key={`${lesson.sessionId}|${lesson.originalDate}`} className={isToday ? 'bg-sky-50' : ''}>
-                    <td className="px-4 py-2.5 text-sm text-slate-900">
+                    <td data-phone="title" className="px-4 py-2.5 text-sm text-slate-900">
                       {shortDay(t, weekdayOf(lesson.date))}, {formatDayMonth(lesson.date)}
                       {lesson.originalDate !== lesson.date && (
                         <span className="ml-2 text-xs text-violet-700">{t.schedules.movedFromShort(formatDayMonth(lesson.originalDate))}</span>
@@ -229,7 +230,7 @@ function ScheduleDetail({
                         )}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-right">
+                    <td data-phone="actions" className="px-4 py-2 text-right">
                       {taken ? (
                         <Lock size={15} className="ml-auto text-slate-400" aria-label={t.schedules.window.locked} />
                       ) : canMove ? (
@@ -263,10 +264,10 @@ interface Props {
 export function ScheduleManager({ course, intent, onClose }: Props) {
   const { t } = useI18n();
   const { data, isLoading } = useSchedules(course.id);
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const { data: roomData } = useRooms({ pageSize: 200 });
-  const teachers = (teacherData?.items ?? []).filter((teacher) => teacher.status === 'active');
-  const rooms = (roomData?.items ?? []).filter((room) => room.isActive);
+  const { data: teacherData = [] } = useAllTeachers();
+  const { data: roomData = [] } = useAllRooms();
+  const teachers = teacherData.filter((teacher) => teacher.status === 'active');
+  const rooms = roomData.filter((room) => room.isActive);
 
   const [view, setView] = useState<View>(() =>
     intent.kind === 'add' ? { kind: 'add' } : intent.kind === 'move' ? { kind: 'move', lesson: intent.lesson } : { kind: 'empty' },

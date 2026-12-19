@@ -1,5 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import type { TaskStatus } from '@edu/contracts';
+import type { TaskKind, TaskStatus } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { Student } from './student.entity';
 import { User } from './user.entity';
@@ -19,8 +19,16 @@ import { User } from './user.entity';
 @Index(['organizationId', 'assigneeId', 'status'])
 @Index(['organizationId', 'studentId'])
 export class Task extends TimestampedOrgOwnedEntity {
+  /**
+   * On a `payment` task, a plain fallback for a reader that knows nothing of
+   * them: its facts are on its case (`PaymentStop`).
+   */
   @Column({ type: 'text' })
   description: string;
+
+  /** `payment`: made and closed by the payment stops (`PaymentStopsService`), never by hand. */
+  @Column({ type: 'varchar', length: 20, default: 'ordinary' })
+  kind: TaskKind;
 
   @Column({ type: 'date', nullable: true })
   dueDate: string | null;

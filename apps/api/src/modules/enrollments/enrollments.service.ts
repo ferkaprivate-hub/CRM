@@ -9,8 +9,10 @@ import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Discount, Enrollment, Payment, Student, StudentDiscount } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import type { CreateEnrollmentDto, UpdateEnrollmentDto } from './dto/enrollment.dto';
 import type { EnrollmentListQueryDto } from './dto/enrollment-query.dto';
+import { lockEnrolment } from './enrollment-lock';
 import { msg } from '../../common/i18n';
 
 @Injectable()
@@ -26,6 +28,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     private readonly clock: ClockService,
     private readonly tenant: TenantContext,
     private readonly timelines: PaymentTimelineService,
+    private readonly stops: PaymentStopsService,
   ) {
     super(repos, Enrollment, 'notFound.enrollment', [], ['enrollmentDate', 'createdAt'], {
       column: 'enrollmentDate',
@@ -48,7 +51,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
   }
 
   protected override listRelations(): FindManyOptions<Enrollment>['relations'] {
-    return { student: true, course: true };
+    return { student: true, course: true, movedToCourse: true };
   }
 
   override async create(dto: CreateEnrollmentDto, grants?: Grants): Promise<Enrollment> {
@@ -62,6 +65,8 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     const course = await this.courses.findOneById(dto.courseId);
     if (!course) throw new NotFoundException(msg('notFound.group'));
 
+    // Locked before it is asked, so of two requests at once the second sees the first.
+    await lockEnrolment(this.repo, student.id, course.id);
     const existing = await this.repo.findOne({
       where: { studentId: dto.studentId, courseId: dto.courseId, status: 'active' },
     });
@@ -119,12 +124,17 @@ export class EnrollmentsService extends CrudService<Enrollment> {
    * for past dates, and a status alone only says who is in it now.
    */
   override async update(id: string, dto: UpdateEnrollmentDto): Promise<Enrollment> {
+    // FOR UPDATE, as moving the student takes it: one decision about the
+    // enrolment at a time, or a withdrawal read before a move commits would
+    // overwrite the move's last day with today's.
+    await this.repo.createQueryBuilder('e').setLock('pessimistic_write').andWhere('e.id = :id', { id }).getOne();
     const before = await this.findOne(id);
     const left = dto.status !== undefined && dto.status !== 'active' && before.status === 'active';
     const returned = dto.status === 'active' && before.status !== 'active';
     // Bringing an old enrolment back while the student is in the group again
     // under a newer one would bill them twice; creating one already refuses it.
     if (returned) {
+      await lockEnrolment(this.repo, before.studentId, before.courseId);
       const other = await this.repo.findOne({
         where: { studentId: before.studentId, courseId: before.courseId, status: 'active' },
       });
@@ -137,7 +147,10 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     const updated = await super.update(id, {
       ...dto,
       ...(left ? { endedOn: this.clock.today() } : {}),
-      ...(returned ? { endedOn: null } : {}),
+      // Back in the group: whatever move took him away is over, and he is billed as anyone here.
+      ...(returned ? { endedOn: null, endedByMove: false, movedToCourseId: null } : {}),
+      // Someone who comes back starts clean: "Continue studies" was for then.
+      ...(left || returned ? { stopsForgivenMonth: null } : {}),
     });
 
     // A Kunlik month already recorded follows who was there and at what fee.
@@ -149,6 +162,8 @@ export class EnrollmentsService extends CrudService<Enrollment> {
     else if (left || returned || feeMoved) {
       await this.timelines.recalculate(pair, { fromMonth: this.clock.currentMonthKey() });
     }
+    // Leaving ends a payment stop; a new fee or start date can clear what is late.
+    await this.stops.refresh(pair);
     return updated;
   }
 
@@ -176,6 +191,7 @@ export class EnrollmentsService extends CrudService<Enrollment> {
       amountPaid: MoreThan(0),
     });
     if (paid) throw new ConflictException(msg('enrollment.hasPayments'));
+    await this.stops.leave({ enrollmentId: id });
     return super.remove(id);
   }
 }

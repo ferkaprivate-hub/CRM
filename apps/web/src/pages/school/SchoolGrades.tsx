@@ -23,6 +23,7 @@ import { useRefresh } from '@/queries/hooks';
 import { SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
 import { ask, notify } from '@/lib/feedback';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const YEAR = 'year';
 
@@ -242,7 +243,7 @@ export function SchoolGrades() {
             !yearJournal ? (
               <Spinner />
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -298,11 +299,11 @@ export function SchoolGrades() {
                   </div>
                 </div>
               )}
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
                 {journal.rows.length === 0 ? (
                   <EmptyState icon={<ClipboardList size={32} />} title={t.school.grades.empty} description={t.school.classes.membersEmptyBody} />
                 ) : (
-                  <table className="w-full">
+                  <table className="w-full phone-cards" style={phoneCardLabels([t.common.student, t.school.grades.title, t.school.grades.suggested, t.school.grades.periodFinal])}>
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <th className="px-6 py-3">{t.common.student}</th>
@@ -314,7 +315,7 @@ export function SchoolGrades() {
                     <tbody className="divide-y divide-slate-100">
                       {journal.rows.map((row) => (
                         <tr key={row.studentId}>
-                          <td className="px-6 py-3">
+                          <td data-phone="title" className="px-6 py-3">
                             <p className="text-sm font-medium text-slate-900">{row.fullName}</p>
                             <p className="text-xs text-slate-400">{studentNumber(row.studentNumber)}</p>
                           </td>

@@ -1,23 +1,34 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { IsNull, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
+import { type DeepPartial, IsNull, type FindManyOptions, type FindOptionsWhere } from 'typeorm';
 import { msg } from '../../common/i18n';
 import { firstDayOfMonth } from '@edu/core';
 import { CrudService } from '../../common/services/crud.service';
 import type { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Discount, StudentDiscount } from '../../database/entities';
+import { PaymentStopsService } from '../payment-stops/payment-stops.service';
 import type { CreateStudentDiscountDto, StudentDiscountListQueryDto } from './dto/discount.dto';
 
 @Injectable()
 export class DiscountsService extends CrudService<Discount> {
   private readonly held;
 
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly stops: PaymentStopsService,
+  ) {
     super(repos, Discount, 'notFound.discount', ['name', 'description'], ['name', 'value', 'createdAt'], {
       column: 'name',
       dir: 'ASC',
     });
     this.held = repos.forEntity(StudentDiscount);
+  }
+
+  /** A bigger discount can clear what a stopped student owes, whoever holds it. */
+  override async update(id: string, data: DeepPartial<Discount>): Promise<Discount> {
+    const updated = await super.update(id, data);
+    await this.stops.refresh();
+    return updated;
   }
 
   /**
@@ -35,7 +46,10 @@ export class DiscountsService extends CrudService<Discount> {
 
 @Injectable()
 export class StudentDiscountsService extends CrudService<StudentDiscount> {
-  constructor(repos: TenantRepositoryFactory) {
+  constructor(
+    repos: TenantRepositoryFactory,
+    private readonly stops: PaymentStopsService,
+  ) {
     super(repos, StudentDiscount, 'notFound.studentDiscount', [], ['createdAt']);
   }
 
@@ -65,6 +79,14 @@ export class StudentDiscountsService extends CrudService<StudentDiscount> {
       targetMonth: targetMonth ?? IsNull(),
     });
     if (twice) throw new ConflictException(msg('discount.alreadyGiven'));
-    return super.create({ ...dto, targetMonth });
+    const given = await super.create({ ...dto, targetMonth });
+    await this.stops.refresh({ studentId: given.studentId, courseId: given.courseId });
+    return given;
+  }
+
+  override async remove(id: string): Promise<StudentDiscount> {
+    const taken = await super.remove(id);
+    await this.stops.refresh({ studentId: taken.studentId, courseId: taken.courseId });
+    return taken;
   }
 }

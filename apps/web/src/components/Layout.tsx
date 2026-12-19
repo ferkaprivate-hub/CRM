@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useRef, useEffect } from 'react';
-import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, FileSignature, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
+import { Activity, AlertTriangle, BookMarked, BookOpen, CalendarCheck, CalendarDays, CheckSquare, ChevronDown, ClipboardList, GraduationCap, HandCoins, LayoutDashboard, LogOut, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, Receipt, ShieldCheck, FileSignature, Settings as SettingsIcon, UserCircle, UserCircle as StaffIcon, UserCog, Users, Video, Wallet, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { useCan } from '@/lib/permissions';
@@ -13,11 +13,12 @@ import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { OrgLogo } from '@/components/BrandLogo';
+import { useCloseOnBack } from '@/lib/backStack';
 
 /** Route paths, so the sidebar and the router cannot disagree. */
 export type PageKey =
   | '/dashboard' | '/students' | '/teachers' | '/groups' | '/staff' | '/cameras' | '/tasks'
-  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/settings'
+  | '/finance/payments' | '/finance/expenses' | '/finance/debtors' | '/finance/salaries' | '/settings'
   | '/school/home' | '/school/grades' | '/school/curriculum' | '/school/classes' | '/school/schedule'
   | '/school/journal' | '/school/monitoring' | '/permissions' | '/contracts' | '/my-lessons';
 
@@ -26,12 +27,14 @@ interface SidebarProps {
 }
 
 /** Which permission opens each finance page. */
-const FINANCE_PERM = { payments: 'payments.view', debtors: 'debtors.view', expenses: 'expenses.view' } as const;
+const FINANCE_PERM = { payments: 'payments.view', debtors: 'debtors.view', expenses: 'expenses.view', salaries: 'salaries.view' } as const;
 
-const financeItems: { key: PageKey; label: 'payments' | 'debtors' | 'expenses'; icon: ReactNode }[] = [
+/** Salaries are a course centre's: a school's director holds every permission and still never sees them. */
+const financeItems: { key: PageKey; label: 'payments' | 'debtors' | 'expenses' | 'salaries'; icon: ReactNode; centreOnly?: boolean }[] = [
   { key: '/finance/payments', label: 'payments', icon: <Wallet size={20} /> },
   { key: '/finance/debtors', label: 'debtors', icon: <AlertTriangle size={20} /> },
   { key: '/finance/expenses', label: 'expenses', icon: <Receipt size={20} /> },
+  { key: '/finance/salaries', label: 'salaries', icon: <HandCoins size={20} />, centreOnly: true },
 ];
 
 function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null; onOpenProfile: () => void; onSignOut: () => void }) {
@@ -65,7 +68,7 @@ function ProfileMenu({ profile, onOpenProfile, onSignOut }: { profile: Me | null
             {profile?.fullName?.charAt(0) ?? '?'}
           </div>
         )}
-        <ChevronDown size={16} className="text-slate-400" />
+        <ChevronDown size={16} className="hidden text-slate-400 sm:block" />
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
@@ -99,7 +102,7 @@ export function Layout({ children }: SidebarProps) {
   const isSchool = organization?.type === 'private_school';
   const isTeacher = user?.role === 'teacher';
   const can = useCan();
-  const visibleFinance = financeItems.filter((item) => can(FINANCE_PERM[item.label]));
+  const visibleFinance = financeItems.filter((item) => can(FINANCE_PERM[item.label]) && !(item.centreOnly && isSchool));
   const schoolItems = [
     { path: '/school/curriculum', match: ['/school/curriculum'], perm: 'curriculum.view', icon: <BookMarked size={20} />, label: t.nav.curriculum },
     { path: '/school/classes', match: ['/school/classes'], perm: 'classes.view', icon: <GraduationCap size={20} />, label: t.nav.schoolClasses },
@@ -110,6 +113,12 @@ export function Layout({ children }: SidebarProps) {
   ].filter((item) => can(item.perm as OrgPermission));
   const navigate = useNavigate();
   const location = useLocation();
+  // A notification's link inside the panel (`/my-lessons` from an attendance reminder).
+  const openLink = (link: string) => {
+    // Tasks' notifications carry the page's name, not its address.
+    if (link === 'tasks') navigate('/tasks');
+    else if (link.startsWith('/')) navigate(link);
+  };
   // The active item comes from the URL rather than a prop, so a deep link or a
   // back-button press highlights the right thing without anyone syncing state.
   const current = location.pathname as PageKey;
@@ -118,6 +127,9 @@ export function Layout({ children }: SidebarProps) {
   const [financeOpen, setFinanceOpen] = useState(location.pathname.startsWith('/finance'));
   const [profileOpen, setProfileOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatUnread, setChatUnread] = useState(0);
+  // The phone menu closes on "back" in the Telegram Mini App, before the page changes.
+  useCloseOnBack(mobileOpen, () => setMobileOpen(false));
 
   const handleNav = (page: PageKey) => {
     navigate(page);
@@ -129,21 +141,36 @@ export function Layout({ children }: SidebarProps) {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Mobile top bar */}
-      {/* The name gives way (truncates) before the icons do: on a phone the
-          menu button is the only way to navigate, so it must never be pushed
-          off the edge. */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+      {/* The name has two lines before it gives way, and on a phone the
+          language and theme move into the menu to leave it room; the menu
+          button must never be pushed off the edge, since it is the only way
+          to navigate. */}
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 pb-3 pt-[calc(0.75rem_+_var(--safe-top))] lg:hidden">
         <div className="flex min-w-0 items-center gap-2">
-          <OrgLogo organization={organization} className="h-9 w-9" />
-          <span className="truncate text-lg font-bold text-slate-900">{organization?.name ?? 'EduWay'}</span>
+          <OrgLogo organization={organization} className="h-9 w-9 shrink-0" />
+          <span className="line-clamp-2 break-words text-base font-bold leading-tight text-slate-900 sm:text-lg">{organization?.name ?? 'EduWay'}</span>
         </div>
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
-          <LanguageSwitcher />
-          <ThemeToggle />
-          <NotificationBell onOpenChat={() => setChatOpen(true)} />
+          <div className="hidden items-center gap-2 sm:flex">
+            <LanguageSwitcher />
+            <ThemeToggle />
+          </div>
+          <NotificationBell onOpenChat={() => setChatOpen(true)} onNavigate={openLink} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
-          <button onClick={() => setMobileOpen(!mobileOpen)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label={mobileOpen ? t.nav.closeMenu : t.nav.openMenu}
+            aria-expanded={mobileOpen}
+            className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+          >
             {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+            {/* Support has answered: the chat is in the menu now. */}
+            {!mobileOpen && chatUnread > 0 && (
+              <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white">
+                <span className="sr-only">{t.nav.unreadChat(chatUnread)}</span>
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -154,14 +181,14 @@ export function Layout({ children }: SidebarProps) {
         <div className="flex shrink-0 items-center gap-2 pl-4">
           <LanguageSwitcher />
           <ThemeToggle />
-          <NotificationBell onOpenChat={() => setChatOpen(true)} />
+          <NotificationBell onOpenChat={() => setChatOpen(true)} onNavigate={openLink} />
           <ProfileMenu profile={user} onOpenProfile={() => setProfileOpen(true)} onSignOut={signOut} />
         </div>
       </div>
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 transform border-r border-slate-200 bg-white transition-all duration-200 lg:translate-x-0 ${sidebarWidth} ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 transform border-r border-slate-200 bg-white pb-[var(--safe-bottom)] pt-[var(--safe-top)] transition-all duration-200 lg:translate-x-0 ${sidebarWidth} ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -176,6 +203,12 @@ export function Layout({ children }: SidebarProps) {
               </div>
             )}
           </div>
+          {/* Search, which a phone has nowhere else: the desktop top bar holds it. */}
+          {mobileOpen && can('students.view', 'teachers.view', 'groups.view') && (
+            <div className="px-3 pt-3 lg:hidden">
+              <GlobalSearch onPick={() => setMobileOpen(false)} />
+            </div>
+          )}
           {/* Nav */}
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
             {/* Every item is the role's to open. The director holds all of them. */}
@@ -267,10 +300,34 @@ export function Layout({ children }: SidebarProps) {
 
             {can('settings.view') && <NavButton active={current.startsWith('/settings')} onClick={() => handleNav('/settings')} icon={<SettingsIcon size={20} />} label={t.nav.settings} collapsed={desktopCollapsed} />}
             {user?.isDirector && <NavButton active={current.startsWith('/permissions')} onClick={() => handleNav('/permissions')} icon={<ShieldCheck size={20} />} label={t.nav.permissions} collapsed={desktopCollapsed} />}
+
+            {/* Below lg the chat has no corner button (it covered the pages), so it is here. */}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setChatOpen(true);
+              }}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:hidden"
+            >
+              <span className="text-slate-400"><MessageCircle size={20} /></span>
+              {t.chat.title}
+              {chatUnread > 0 && (
+                <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white" aria-label={t.nav.unreadChat(chatUnread)}>
+                  {chatUnread > 9 ? '9+' : chatUnread}
+                </span>
+              )}
+            </button>
           </nav>
 
-          {/* Collapse button at bottom */}
-          <div className={`border-t border-slate-100 ${desktopCollapsed ? 'px-2' : 'px-6'} py-3`}>
+          {/* A phone's language and theme: its top bar has no room for them. */}
+          <div className="flex items-center gap-1 border-t border-slate-100 px-4 py-3 sm:hidden">
+            <LanguageSwitcher placement="above" />
+            <ThemeToggle />
+          </div>
+
+          {/* Collapse button at bottom: a desktop's, since below lg the menu is a drawer. */}
+          <div className={`hidden border-t border-slate-100 lg:block ${desktopCollapsed ? 'px-2' : 'px-6'} py-3`}>
             <button
               onClick={() => setDesktopCollapsed(!desktopCollapsed)}
               className={`flex items-center rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 ${desktopCollapsed ? 'mx-auto' : 'w-full justify-start gap-2 text-xs font-medium'}`}
@@ -290,12 +347,12 @@ export function Layout({ children }: SidebarProps) {
 
       {/* Main content */}
       <div className={`transition-all duration-200 ${desktopCollapsed ? 'lg:ml-16' : 'lg:ml-64'}`}>
-        <main className="min-h-screen px-6 py-6">
+        <main className="min-h-screen px-4 pb-[calc(1.5rem_+_var(--safe-bottom))] pt-5 sm:px-6 sm:pt-6">
           {children}
         </main>
       </div>
 
-      <ChatWidget open={chatOpen} onOpenChange={setChatOpen} />
+      <ChatWidget open={chatOpen} onOpenChange={setChatOpen} buttonOnPhones={false} onUnreadChange={setChatUnread} />
     </div>
   );
 }

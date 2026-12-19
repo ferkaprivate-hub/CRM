@@ -20,7 +20,7 @@
  */
 
 /** A success the interface words itself, in the reader's language. */
-export type DoneKey = 'saved' | 'added' | 'deleted' | 'paid' | 'passwordReset' | 'approved' | 'rejected';
+export type DoneKey = 'saved' | 'added' | 'deleted' | 'paid' | 'passwordReset' | 'approved' | 'rejected' | 'moved';
 
 export type ToastKind = 'success' | 'error' | 'info';
 

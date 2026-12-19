@@ -9,13 +9,17 @@ export interface AuditLogOptions<T = unknown> {
    * Builds the entry from whatever the handler returned. `description` is the
    * English sentence; `metadata` holds the values it was built from (amount,
    * month…) so the client can render the same entry in the reader's language.
+   *
+   * `action` replaces the one above where one request can do different things
+   * (a switch turned on or off). Null writes no entry: nothing changed.
    */
   describe: (result: T) => {
+    action?: string;
     entityId: string | null;
     entityName: string | null;
     description: string;
     metadata?: Record<string, unknown>;
-  };
+  } | null;
 }
 
 /**

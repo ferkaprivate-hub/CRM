@@ -122,6 +122,17 @@ variant.
 
 `APP_TIMEZONE` `.env` ga **yozilmaydi** — u compose'ning `environment` blokida.
 
+**Kirish cookie'lari har muhitda alohida** (egasining qarori, 2026-12-09). Prod
+`.env` dagi `COOKIE_DOMAIN=eduway.uz` bilan oddiy nomlarni (`access_token`,
+`refresh_token`, `csrf_token`) ishlatadi. Test esa `docker-compose.test.yml` ning
+`environment` blokida `COOKIE_DOMAIN: ''` (faqat test.eduway.uz) va
+`COOKIE_NAME_PREFIX: test_` (`test_access_token`, `test_refresh_token`) oladi —
+bular test serveridagi `.env` ni bosib o'tadi. Ilgari test ham `Domain=eduway.uz`
+va o'sha nomlar bilan yozardi, shuning uchun ikkalasiga kirgan brauzerda bitta
+sessiya bo'lib, biriga kirish yoki undan chiqish ikkinchisini o'chirib yuborardi.
+Prod faylga bu ikki qatorni qo'shmang: prod'dagi hamma qayta kirishga majbur
+bo'ladi.
+
 ### Nima uchun deploy job tekshiradi
 
 `deploy` job ko'tarishdan oldin `.env` da `JWT_ACCESS_SECRET` va
@@ -182,6 +193,76 @@ bosing.
 Domenlar repoda saqlanmaydi — ular markaziy Caddyfile'ning bir qismi. DNS
 A-yozuvini serverga qarating, markaziy Caddyfile'dagi blokni tahrirlang,
 `caddy reload`. CI o'zgarishi shart emas.
+
+## Telegram botlar
+
+Botlarni faqat sayt egasi (owner) boshqaradi: Admin panel → *Telegram botlar*.
+Bot bir marta, @BotFather bergan tokeni bilan qo'shiladi, keyin nima uchun
+kerakligi kalitlar bilan yoqiladi: qo'llab-quvvatlash chati, yangi lidlar,
+qarzdorlar, davomat, Mini App. Har bir funksiya bir vaqtda faqat bitta botda
+ishlaydi; boshqa botda yoqilsa, o'shanga o'tadi (sahifa avval ogohlantiradi).
+Test va prod bazalari alohida, shuning uchun har bir saytda faqat o'z botlari
+ko'rinadi.
+
+- `TelegramBotFunctions1791600000000` migratsiyasi eski kataklardagi tokenlarni
+  botlarga ko'chiradi. Tokenlarni solishtirish uchun ularni xotirada ochadi, ya'ni
+  migrate bosqichida API'ning o'z `ENCRYPTION_KEY` i bo'lishi shart (serverdagi
+  `.env` da bor). Kalit noto'g'ri bo'lsa migratsiya bekor bo'ladi va eski versiya
+  ishlashda davom etadi. Telegram'ga hech qanday so'rov yuborilmaydi.
+- `TELEGRAM_BOT_TOKEN` va `TELEGRAM_GROUP_CHAT_ID` faqat zaxira: egasi sahifada
+  chat yoki lidlarni biror marta o'zgartirmaguncha ishlatiladi. Qo'llab-quvvatlash
+  guruhi superguruhga aylansa, Telegram unga yangi ID beradi: sayt uni bazaga o'zi
+  saqlaydi va `TELEGRAM_GROUP_CHAT_ID` shundan keyin o'qilmaydi.
+- Mijozlarga javob faqat shu guruhdan qabul qilinadi. Guruh belgilanmagan bo'lsa,
+  hech qayerdan javob berib bo'lmaydi.
+- Bot xabarlarini faqat bitta saytga yetkazadi. Bot boshqa saytga ulangan bo'lsa,
+  sahifa qaysi sayt ekanini yozadi va so'ramasdan uni tortib olmaydi.
+
+## Telegram Mini App (har muhitga o'z boti)
+
+Sayt Telegram ichida bot menyusidagi "EduWay" tugmasi orqali ochiladi. Serverda
+hech narsa sozlanmaydi: `.env`, compose va Caddy o'zgarmaydi. Har bir muhit
+(test va prod) uchun **alohida bot** kerak:
+
+1. @BotFather → `/newbot` → bot nomi va `username` (masalan `EduWayTestBot`).
+   BotFather bergan tokenni nusxalang.
+2. Shu muhitning saytiga (test.eduway.uz yoki eduway.uz) egasi (owner) sifatida
+   kiring → Admin panel → *Telegram botlar* → *Bot qo'shish* → tokenni qo'ying →
+   *Botni ulash* (server `getMe` bilan tekshiradi). Keyin bot kartasida **Mini
+   App** kalitini yoqing: webhook shu saytga ulanadi va bot menyusi tugmasi
+   `https://<sayt>/login` ga qaratiladi.
+3. Kartada "Menyu tugmasi https://<sayt>/login ni ochadi" yozuvi chiqadi.
+   *Sinab ko'rish* tugmasi botni va tugmani tekshiradi.
+
+Mini App uchun bitta botni ikkala muhitda yoqmang: botning menyu tugmasi va
+webhook'i bittadan, oxirgi yoqqan sayt ularni o'ziga oladi (avval so'raydi). Telegram Web (web.telegram.org) qo'llab-quvvatlanmaydi — u yerda
+"Brauzerda ochish" eslatmasi chiqadi.
+
+## Davomat intizomi (faqat o'quv markazlari)
+
+Eslatmalar, soat 21:00 dagi qulf, ota-onalarga jadval rasmi va direktorga
+o'tkazib yuborilgan darslar ro'yxati. Serverda hech narsa sozlanmaydi: `.env`,
+compose va Caddy o'zgarmaydi; `AttendanceDiscipline1791500000000` migratsiyasi
+odatdagi migrate bosqichida ishlaydi.
+
+- **Jadval rasmi API ichida, brauzersiz chiziladi**: `@napi-rs/canvas` (Alpine/musl
+  uchun tayyor binar, `pnpm install` o'zi tanlaydi) va repodagi Noto Sans shrifti
+  (`apps/api/src/assets/fonts`, build paytida `dist/assets` ga ko'chadi). Image'ga
+  `apk` paket yoki tizim shrifti qo'shish shart emas.
+- **Xabarlarni *Davomat* funksiyasi yoqilgan bot yuboradi** (Admin panel →
+  *Telegram botlar*). Odatda bu qarzdorlar boti, lekin boshqa bot ham bo'lishi
+  mumkin: unda o'qituvchi va direktorlar yangi botni bir marta ochib, Start
+  bosishi kerak (profil oynasida tugmasi bor), botni esa ota-onalar guruhlariga
+  qo'shish kerak. Funksiya o'chiq bo'lsa eslatmalar faqat EduWay
+  bildirishnomalariga keladi, Telegram'ga hech narsa ketmaydi. Xabardagi
+  "Open EduWay" tugmasi shu saytda Mini App yoqilgan bo'lsagina chiqadi.
+- Test va prod bitta @eduwayerpbot'ni ulashgani uchun o'qituvchi yuborgan ulanish
+  kodi faqat botning webhook'i turgan serverda ishlaydi (kartadagi "Xabarlar shu
+  saytga keladi").
+- Vaqtlar (20:30, 21:00) `APP_TIMEZONE` bo'yicha, hamma markaz uchun bir xil.
+  `ATTENDANCE_TICK_MS` (standart 60000 ms) va `PAYMENT_STOPS_TICK_MS` (to'lovi
+  kechikkan o'quvchilarni to'xtatish, standart 300000 ms) ixtiyoriy. `DEV_CLOCK_FILE` faqat lokal
+  tekshiruv uchun: production'da u bo'lsa API ishga tushmaydi.
 
 ## Yangi serverga ko'chish
 

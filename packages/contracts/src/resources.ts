@@ -1,4 +1,5 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
+import type { PaymentStopDto } from './payment-stops';
 import type { CourseSessionDto } from './rooms';
 import type {
   ActorType,
@@ -147,6 +148,16 @@ export interface SettingsDto {
    * private school. Changed only through `PUT /settings/billing-type`.
    */
   billingType: BillingType;
+  /**
+   * A course centre: whether students with a late fee are stopped in their
+   * group, the first day that can happen (null while it has not been worked
+   * out yet), and who is given the tasks (null = the director). Changed only
+   * through `PUT /settings/payment-stops`. Added 2026-12-14; absent from older
+   * servers.
+   */
+  paymentStopsEnabled?: boolean;
+  paymentStopsFrom?: DateOnly | null;
+  paymentStopsAssigneeId?: string | null;
   updatedAt: Timestamp;
 }
 
@@ -230,6 +241,10 @@ export interface TeacherDto {
   userId: string | null;
   loginPhone: string | null;
   loginStatus: UserStatus | null;
+  /** The start of the teacher's latest work period (`teacher_work_periods`). */
+  startedOn: DateOnly | null;
+  /** The last working day of that period; null while it is open. */
+  leftOn: DateOnly | null;
   createdAt: Timestamp;
 }
 
@@ -241,9 +256,68 @@ export interface CreateTeacherDto {
   subjects?: string[];
   status?: TeacherStatus;
   notes?: string | null;
+  /** The first working day; today when omitted. */
+  startedOn?: DateOnly;
+  /**
+   * Course centres: the salary tariff, from this month. Absent leaves it as it
+   * is, null takes the teacher off any tariff. Needs `salaries.tariffs`.
+   */
+  salaryTariffId?: string | null;
 }
 
-export type UpdateTeacherDto = Partial<CreateTeacherDto>;
+export interface UpdateTeacherDto extends Partial<CreateTeacherDto> {
+  /** The last working day, when the teacher is set inactive (today when omitted). */
+  leftOn?: DateOnly;
+}
+
+/** A group a teacher teaches: as the group's own teacher, or on one of its schedules. */
+export interface TeacherGroupDto {
+  id: string;
+  name: string;
+  subject: string | null;
+  phase: GroupPhase;
+  /** The group's own teacher (`courses.teacher_id`). */
+  isMain: boolean;
+  /** On a schedule of the group that has not ended. */
+  onSchedule: boolean;
+}
+
+/** Private schools: a class and subject a teacher is assigned to, in a year that has not ended. */
+export interface TeacherClassSubjectDto {
+  classId: string;
+  className: string;
+  subjectName: string;
+  academicYearName: string;
+}
+
+/** What a teacher teaches, for their page: groups everywhere, classes and subjects at a school. */
+export interface TeacherTeachingDto {
+  groups: TeacherGroupDto[];
+  classSubjects: TeacherClassSubjectDto[];
+  /** Every work period, newest first. */
+  workPeriods: TeacherWorkPeriodDto[];
+  /**
+   * A course centre only: whether the teacher's account has linked a Telegram
+   * account to the centre bot, for the attendance reminders. Null at a school.
+   */
+  telegram?: TeacherTelegramDto | null;
+}
+
+/** A teacher's link to the centre bot, as their page shows it. */
+export interface TeacherTelegramDto {
+  /** False when the teacher has no sign-in, or has not linked Telegram. */
+  linked: boolean;
+  /** The teacher has a sign-in, without which nothing can be linked. */
+  hasAccount: boolean;
+  username: string | null;
+  name: string | null;
+  linkedAt: Timestamp | null;
+}
+
+export interface TeacherWorkPeriodDto {
+  startedOn: DateOnly;
+  endedOn: DateOnly | null;
+}
 
 // ── Course (the UI calls these "Groups") ────────────────────────────────────
 
@@ -291,8 +365,20 @@ export interface CourseDto {
   billingWeekdays: number[];
   /** The group's Telegram chat for overdue warnings. Null when not set, and always at a school. */
   telegramChatId: string | null;
+  /**
+   * The parents' Telegram chat, a separate chat from `telegramChatId`, where the
+   * centre bot posts the day's attendance table at 21:00. Null when not set, and
+   * always at a school.
+   */
+  parentsChatId: string | null;
+  /** The language of that table. `uz` until changed, and at a school. */
+  reportLanguage: Language;
   officeId: string | null;
   officeName: string | null;
+  /**
+   * The students in the group now: its active enrolments, as its own page counts
+   * them. Always 0 before 2026-12-18; 0 on a group just made or deleted.
+   */
   enrolledCount: number;
   createdAt: Timestamp;
 }
@@ -325,6 +411,10 @@ export interface CreateCourseDto {
   billingWeekdays?: number[];
   /** A course centre only: a Telegram chat id such as `-1001234567890`. */
   telegramChatId?: string | null;
+  /** A course centre only: the parents' Telegram chat id. Empty clears it. */
+  parentsChatId?: string | null;
+  /** A course centre only: the language of the parents' attendance table. */
+  reportLanguage?: Language;
 }
 
 export type UpdateCourseDto = Partial<CreateCourseDto>;
@@ -347,6 +437,24 @@ export interface EnrollmentDto {
    */
   individualMonthlyFee: number | null;
   createdAt: Timestamp;
+  /**
+   * The student is stopped in this group for an unpaid fee, or studies on
+   * extra time; null when neither. Only on `GET /enrollments`,
+   * `GET /enrollments/:id` and the two `payment-stop` actions. Added
+   * 2026-12-14; absent from older servers.
+   */
+  paymentStop?: PaymentStopDto | null;
+  /** The last day in the group; null while still in it. Added 2026-12-17. */
+  endedOn?: DateOnly | null;
+  /**
+   * Left for another group by a move (course centres, work item #23): the
+   * group he went to, or null when that group has since been deleted. Absent
+   * or false for an ordinary leaver. Added 2026-12-17.
+   */
+  endedByMove?: boolean;
+  movedToCourseName?: string | null;
+  /** Joined this group by a move from another. Added 2026-12-17. */
+  startedByMove?: boolean;
 }
 
 export interface CreateEnrollmentDto {
@@ -415,7 +523,21 @@ export interface ExpenseDto {
   amount: number;
   expenseDate: DateOnly;
   vendor: string | null;
+  /** The branch it belongs to. Null: none, so it counts only for all offices together. */
+  officeId: string | null;
+  officeName: string | null;
   createdAt: Timestamp;
+}
+
+/** What the Expenses list's `officeId` filter takes for the ones with no branch. */
+export const NO_OFFICE = 'none';
+
+/** `GET /expenses/summary`: a month's expenses added up, however many there are. */
+export interface ExpenseSummaryDto {
+  total: number;
+  count: number;
+  /** Only the categories that have any. */
+  byCategory: { category: ExpenseCategory; total: number; count: number }[];
 }
 
 export interface CreateExpenseDto {
@@ -424,6 +546,7 @@ export interface CreateExpenseDto {
   amount: number;
   expenseDate: DateOnly;
   vendor?: string | null;
+  officeId?: string | null;
 }
 
 export type UpdateExpenseDto = Partial<CreateExpenseDto>;

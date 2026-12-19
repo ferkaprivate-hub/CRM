@@ -8,4 +8,8 @@ export class StudentListQueryDto extends PaginationQueryDto {
 
   @IsOptional() @IsUUID()
   officeId?: string;
+
+  /** Only students who are not in this group now: the ones that can be added to it. */
+  @IsOptional() @IsUUID()
+  notInCourseId?: string;
 }

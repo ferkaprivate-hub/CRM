@@ -57,3 +57,19 @@ export interface StudentContractDto {
   createdByName: string | null;
   createdAt: Timestamp;
 }
+
+/**
+ * A file download that needs no cookie: for the Telegram Mini App, whose
+ * webview cannot save a file itself, so Telegram (or the phone's browser)
+ * fetches it instead and has none of the webview's cookies.
+ */
+export interface CreateDownloadLinkDto {
+  /** The API path of the file, without `/api`, e.g. `/student-contracts/<id>/download?format=pdf`. */
+  path: string;
+}
+
+export interface DownloadLinkDto {
+  /** Site-relative (`/api/...?dl=...`): good for one file, for a few minutes, for this account only. */
+  url: string;
+  expiresAt: Timestamp;
+}

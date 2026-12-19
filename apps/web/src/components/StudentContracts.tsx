@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FilePlus2, FileText, Search, Trash2 } from 'lucide-react';
 import type { StudentContractDto } from '@edu/contracts';
 import { contractsApi } from '@/api/resources';
-import { ApiError, saveFile } from '@/api/http';
+import { ApiError } from '@/api/http';
 import { Button, Modal, Spinner } from '@/components/ui';
 import { TargetLine } from '@/components/ContractTargetLine';
 import { useCan } from '@/lib/permissions';
@@ -22,7 +22,7 @@ interface StudentInfo {
 
 async function download(contract: StudentContractDto, format: 'pdf' | 'docx', failed: string) {
   try {
-    saveFile(await contractsApi.download(contract.id, format), `${contract.templateName}.${format}`);
+    await contractsApi.download(contract.id, format, `${contract.templateName}.${format}`);
   } catch (err) {
     notify.error(err instanceof ApiError ? err.message : failed);
   }

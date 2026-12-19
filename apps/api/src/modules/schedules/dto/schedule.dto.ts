@@ -18,6 +18,7 @@ import {
 import { ATTENDANCE_STATUSES, type AttendanceStatus } from '@edu/contracts';
 import { validationMessage } from '../../../common/i18n';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
+import { LessonGradingInputDto } from '../../grading/dto/grading.dto';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -125,6 +126,19 @@ export class SaveLessonAttendanceDto {
   @ValidateNested({ each: true })
   @Type(() => AttendanceEntryDto)
   entries: AttendanceEntryDto[];
+
+  /** Left out, the lesson's categories and grades stay; `[]` clears them (see `LessonAttendanceInput`). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => LessonGradingInputDto)
+  grading?: LessonGradingInputDto[] | null;
+
+  /** Left out, the lesson's type stays as it is. */
+  @IsOptional()
+  @IsUUID()
+  lessonTypeId?: string | null;
 }
 
 export class CalendarQueryDto {

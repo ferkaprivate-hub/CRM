@@ -16,10 +16,11 @@ import {
   useSchoolSettings,
   useTimeSlots,
 } from '@/queries/school';
-import { useCourses, useRefresh, useTeachers } from '@/queries/hooks';
+import { useAllCourses, useAllTeachers, useRefresh } from '@/queries/hooks';
 import { SCHOOL_GROUP_KEYS, SCHOOL_KEYS } from '@/queries/keys';
 import { useCan } from '@/lib/permissions';
-import { ask } from '@/lib/feedback';
+import { ask } from '@/lib/feedback';
+import { usePrint } from '@/lib/print';
 
 /**
  * The weekly timetable of one class.
@@ -35,6 +36,7 @@ import { ask } from '@/lib/feedback';
 export function SchoolSchedule() {
   const can = useCan();
   const { t } = useI18n();
+  const print = usePrint();
   const { data: years, isLoading: yearsLoading } = useAcademicYears();
   const [yearId, setYearId] = useState('');
   const [classId, setClassId] = useState('');
@@ -52,12 +54,10 @@ export function SchoolSchedule() {
   const { data: settings } = useSchoolSettings();
   const { data: lessons, isLoading } = useLessons({ classId }, Boolean(classId));
   const { data: subjects } = useClassSubjects(classId || undefined);
-  const { data: teacherData } = useTeachers({ pageSize: 200 });
-  const teachers = teacherData?.items ?? [];
+  const { data: teachers = [] } = useAllTeachers();
   const refresh = useRefresh(SCHOOL_KEYS);
   const refreshGroups = useRefresh(SCHOOL_GROUP_KEYS);
-  const { data: groupData } = useCourses({ pageSize: 100 });
-  const groups = groupData?.items ?? [];
+  const { data: groups = [] } = useAllCourses();
   const selectedClass = (classes ?? []).find((c) => c.id === classId) ?? null;
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -184,7 +184,7 @@ export function SchoolSchedule() {
         title={t.school.schedule.title}
         subtitle={t.school.schedule.subtitle}
         action={
-          <Button variant="secondary" onClick={() => window.print()} data-print-hide>
+          <Button variant="secondary" onClick={print} data-print-hide>
             <Printer size={16} /> {t.school.schedule.print}
           </Button>
         }

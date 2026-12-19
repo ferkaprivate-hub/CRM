@@ -5,9 +5,10 @@ import { LANGUAGE_OPTIONS } from '@/i18n/language';
 
 /**
  * The UZ / RU / EN picker in every header. Signed in, the choice is saved to
- * the account; signed out, it is remembered by this browser only.
+ * the account; signed out, it is remembered by this browser only. `above`
+ * opens the list upwards from the left, for the foot of the phone menu.
  */
-export function LanguageSwitcher({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
+export function LanguageSwitcher({ tone = 'light', placement = 'below' }: { tone?: 'light' | 'dark'; placement?: 'below' | 'above' }) {
   const { lang, setLanguage, t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +45,7 @@ export function LanguageSwitcher({ tone = 'light' }: { tone?: 'light' | 'dark' }
       {open && (
         <div
           role="listbox"
-          className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-xl"
+          className={`absolute z-50 w-44 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-xl ${placement === 'above' ? 'bottom-full left-0 mb-1' : 'right-0 top-full mt-1'}`}
         >
           {LANGUAGE_OPTIONS.map((option) => (
             <button

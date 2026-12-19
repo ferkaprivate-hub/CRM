@@ -2,6 +2,7 @@ import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import type { ActorType, AttendanceStatus } from '@edu/contracts';
 import { TimestampedOrgOwnedEntity } from './base.entity';
 import { Course } from './course.entity';
+import type { CourseLessonType } from './course-lesson-type.entity';
 import { CourseSchedule } from './course-schedule.entity';
 import { CourseSession } from './course-session.entity';
 import type { Room } from './room.entity';
@@ -69,6 +70,14 @@ export class CourseLesson extends TimestampedOrgOwnedEntity {
   @ManyToOne('Teacher', { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'teacher_id' })
   teacher: Teacher | null;
+
+  /** The type chosen with its attendance. Null is the centre's default, Dars. */
+  @Column({ type: 'uuid', nullable: true })
+  lessonTypeId: string | null;
+
+  @ManyToOne('CourseLessonType', { onDelete: 'NO ACTION', nullable: true })
+  @JoinColumn({ name: 'lesson_type_id' })
+  lessonType: CourseLessonType | null;
 
   /** Set when this lesson differs from what the plan said. */
   @Column({ type: 'timestamptz', nullable: true })

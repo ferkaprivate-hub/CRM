@@ -5,6 +5,8 @@ import { AuthProvider } from '@/lib/auth';
 import { SocketProvider } from '@/lib/socket';
 import { ApiError } from '@/api/http';
 import { FeedbackHost } from '@/components/FeedbackHost';
+import { TelegramWebNote } from '@/components/TelegramWebNote';
+import { isTelegramWebFrame } from '@/lib/telegram';
 import { router } from '@/router/routes';
 
 /**
@@ -32,6 +34,8 @@ const queryClient = new QueryClient({
 });
 
 export default function App() {
+  // Telegram Web's frame gets no sign-in cookies, so the app would only fail there.
+  if (isTelegramWebFrame()) return <TelegramWebNote />;
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>

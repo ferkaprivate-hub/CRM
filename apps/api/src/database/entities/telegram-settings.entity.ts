@@ -3,44 +3,27 @@ import { TimestampedEntity } from './base.entity';
 import { EncryptedTransformer } from '../../common/crypto/encrypted.transformer';
 
 /**
- * Platform-wide Telegram configuration. A single row, with one bot per job:
- * `botToken` is the live-chat bot, `leadsBotToken` the leads bot (null: the
- * live-chat bot does it), `debtorsBotToken` the bot that posts centre groups'
- * debtor lists. The same token may appear in several.
+ * Platform-wide Telegram settings, a single row: the groups live chat and
+ * leads post to, and the secret Telegram sends back with every update. The
+ * bots themselves are `telegram_bots`, and which one does what is
+ * `telegram_functions`.
  *
- * `botToken` and `webhookSecret` are AES-256-GCM encrypted at rest. In the old
- * schema they sat in plaintext in a table the anon key could read, meaning the
- * bot token was effectively published to every browser that loaded the app.
+ * `webhookSecret` is AES-256-GCM encrypted at rest, like the bots' tokens, and
+ * must never be serialized to a client.
  *
- * These fields must never be serialized to a client. The admin endpoint returns
- * `{ configured, groupChatId, webhookUrl }` and nothing else, and the UI treats
- * the token as write-only.
+ * The `legacy*` fields are the four per-job slots this table held until
+ * 2026-12-12. The migration copied them out and left them in place, because it
+ * runs while the previous version is still serving and that version reads
+ * them. Nothing uses them now except removing a bot, which clears its copies.
+ * A later migration drops them.
  */
 @Entity('telegram_settings')
 export class TelegramSettings extends TimestampedEntity {
-  @Column({ type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
-  botToken: string | null;
-
-  @Column({ type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
-  leadsBotToken: string | null;
-
-  @Column({ type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
-  debtorsBotToken: string | null;
-
-  /** The bots' @names as Telegram reported them when their tokens were saved. */
-  @Column({ type: 'varchar', length: 64, nullable: true })
-  supportBotUsername: string | null;
-
-  @Column({ type: 'varchar', length: 64, nullable: true })
-  leadsBotUsername: string | null;
-
-  @Column({ type: 'varchar', length: 64, nullable: true })
-  debtorsBotUsername: string | null;
-
+  /** The live chat's group, whichever bot does it. */
   @Column({ type: 'varchar', length: 50, nullable: true })
   groupChatId: string | null;
 
-  /** The second group, for new CRM leads. Same bot, different conversation. */
+  /** The second group, for new CRM leads. */
   @Column({ type: 'varchar', length: 50, nullable: true })
   leadsChatId: string | null;
 
@@ -49,4 +32,28 @@ export class TelegramSettings extends TimestampedEntity {
 
   @Column({ type: 'varchar', length: 400, nullable: true })
   webhookUrl: string | null;
+
+  @Column({ name: 'bot_token', type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
+  legacySupportToken: string | null;
+
+  @Column({ name: 'leads_bot_token', type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
+  legacyLeadsToken: string | null;
+
+  @Column({ name: 'debtors_bot_token', type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
+  legacyDebtorsToken: string | null;
+
+  @Column({ name: 'miniapp_bot_token', type: 'text', nullable: true, select: false, transformer: EncryptedTransformer })
+  legacyMiniappToken: string | null;
+
+  @Column({ name: 'support_bot_username', type: 'varchar', length: 64, nullable: true, select: false })
+  legacySupportUsername: string | null;
+
+  @Column({ name: 'leads_bot_username', type: 'varchar', length: 64, nullable: true, select: false })
+  legacyLeadsUsername: string | null;
+
+  @Column({ name: 'debtors_bot_username', type: 'varchar', length: 64, nullable: true, select: false })
+  legacyDebtorsUsername: string | null;
+
+  @Column({ name: 'miniapp_bot_username', type: 'varchar', length: 64, nullable: true, select: false })
+  legacyMiniappUsername: string | null;
 }

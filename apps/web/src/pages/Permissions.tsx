@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CENTRE_ONLY_PERMISSIONS, ORG_PERMISSION_CATALOG, SCHOOL_MENUS } from '@edu/contracts';
+import { CENTRE_MENUS, ORG_PERMISSION_CATALOG, SCHOOL_MENUS, isCentreOnlyPermission } from '@edu/contracts';
 import { rolesApi } from '@/api/resources';
 import { ApiError } from '@/api/http';
 import { RoleEditor } from '@/components/RoleEditor';
@@ -17,8 +17,8 @@ type Tab = 'roles' | 'people';
  * The director's Permissions screen: roles, and who holds which.
  *
  * Only the director reaches it (the route and every API call check). A course
- * centre's editor leaves out the school menus, and a school's leaves out group
- * schedules and attendance, which would only be noise.
+ * centre's editor leaves out the school menus, and a school's leaves out the
+ * centre's own (salaries, group schedules and attendance), which would only be noise.
  */
 export function Permissions() {
   const { t } = useI18n();
@@ -29,13 +29,13 @@ export function Permissions() {
 
   const catalog = useMemo(() => {
     const isSchool = organization?.type === 'private_school';
-    const centreOnly: readonly string[] = CENTRE_ONLY_PERMISSIONS;
+    const notHere: readonly string[] = isSchool ? CENTRE_MENUS : SCHOOL_MENUS;
     return Object.fromEntries(
       Object.entries(ORG_PERMISSION_CATALOG)
-        .filter(([menu]) => isSchool || !(SCHOOL_MENUS as readonly string[]).includes(menu))
+        .filter(([menu]) => !notHere.includes(menu))
         .map(([menu, actions]) => [
           menu,
-          isSchool ? actions.filter((action) => !centreOnly.includes(`${menu}.${action}`)) : actions,
+          isSchool ? actions.filter((action) => !isCentreOnlyPermission(`${menu}.${action}`)) : actions,
         ]),
     );
   }, [organization?.type]);

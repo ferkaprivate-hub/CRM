@@ -1,11 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
+  balanceOf,
   billsDaily,
   buildPaymentTimeline,
   chargeForMonth,
   dueDateOf,
+  type MonthCharge,
+  moveSplit,
   summarizeTimeline,
+  type TimelineCourse,
+  type TimelineEnrollment,
   type TimelineOptions,
   type TimelineStudentDiscount,
 } from '@edu/finance';
@@ -16,9 +21,10 @@ import {
   type DateOnly,
   type MonthEntry,
   type MonthKey,
+  type TimelineBalance,
   type TimelineSummary,
 } from '@edu/contracts';
-import { addMonths, datesOnWeekdays, monthKeyOf } from '@edu/core';
+import { addMonths, datesOnWeekdays, firstDayOfMonth, lastDayOfMonth, monthKeyOf } from '@edu/core';
 import { LessonCalendarService } from '../schedules/lesson-calendar.service';
 
 /** A calendar date `days` later; UTC arithmetic on a plain date, so no zone can shift it. */
@@ -33,7 +39,7 @@ import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Payment, Settings } from '../../database/entities';
 import type { Course, StudentDiscount } from '../../database/entities';
 import { BillingTypeService } from './billing-type.service';
-import { pairKey, TimelineInputLoader, type TimelineInputs } from './timeline-input.loader';
+import { pairKey, type TimelineFilter, TimelineInputLoader, type TimelineInputs } from './timeline-input.loader';
 
 /** Which recorded months `recalculate` works out again, and how. */
 export interface RecalculateScope {
@@ -59,6 +65,8 @@ export interface EnrollmentTimeline {
   courseName: string;
   entries: MonthEntry[];
   summary: TimelineSummary;
+  /** Billed, paid and what is late today, by the Debtors rule. */
+  balance: TimelineBalance;
 }
 
 /**
@@ -100,10 +108,82 @@ export class PaymentTimelineService {
     return dueDateOf(monthKey, this.isCentre ? CENTRE_DUE_DAY : null);
   }
 
-  private options(unchargedDates: DateOnly[] = [], firstMonthDueDate: DateOnly | null = null): TimelineOptions {
+  private options(
+    unchargedDates: DateOnly[] = [],
+    firstMonthDueDate: DateOnly | null = null,
+    lessonDates: Record<MonthKey, DateOnly[]> = {},
+  ): TimelineOptions {
     return this.isCentre
-      ? { dueDay: CENTRE_DUE_DAY, today: this.clock.today(), unchargedDates, firstMonthDueDate }
+      ? { dueDay: CENTRE_DUE_DAY, today: this.clock.today(), unchargedDates, firstMonthDueDate, lessonDates }
       : { unchargedDates };
+  }
+
+  /**
+   * The real lessons of the months a move splits, in groups with no lesson
+   * days ticked (work item #23; a group with lesson days is counted on them,
+   * in the engine). One calendar read per month, whatever the number of
+   * students. Keyed by whatever the caller names each need.
+   */
+  private async realLessons(
+    needs: { key: string; courseId: string; month: MonthKey }[],
+  ): Promise<Map<string, Record<MonthKey, DateOnly[]>>> {
+    const out = new Map<string, Record<MonthKey, DateOnly[]>>();
+    if (needs.length === 0) return out;
+    const calendar = this.moduleRef.get(LessonCalendarService, { strict: false });
+    for (const month of [...new Set(needs.map((n) => n.month))]) {
+      const here = needs.filter((n) => n.month === month);
+      const { lessons } = await calendar.between(firstDayOfMonth(month), lastDayOfMonth(month), [
+        ...new Set(here.map((n) => n.courseId)),
+      ]);
+      for (const need of here) {
+        const record = out.get(need.key) ?? {};
+        record[month] = lessons.filter((l) => l.courseId === need.courseId).map((l) => l.date);
+        out.set(need.key, record);
+      }
+    }
+    return out;
+  }
+
+  /** What `realLessons` needs for one enrolment: its split months, when its group has no lesson days. */
+  private splitNeeds(
+    key: string,
+    enrollment: TimelineEnrollment,
+    course: Pick<Course, 'id' | 'startDate' | 'billingWeekdays'> | undefined,
+    months?: MonthKey[],
+  ): { key: string; courseId: string; month: MonthKey }[] {
+    if (!this.isCentre || !course || (course.billingWeekdays?.length ?? 0) > 0) return [];
+    const split = [
+      ...(enrollment.startedByMove ? [monthKeyOf(enrollment.enrollmentDate)] : []),
+      ...(enrollment.endedByMove && enrollment.endedOn ? [monthKeyOf(enrollment.endedOn)] : []),
+    ].filter((month) => moveSplit(enrollment, course, month) && (!months || months.includes(month)));
+    return [...new Set(split)].map((month) => ({ key, courseId: course.id, month }));
+  }
+
+  /** The real lessons of every moved enrolment's split month here, by enrolment. */
+  private splitLessons(inputs: TimelineInputs): Promise<Map<string, Record<MonthKey, DateOnly[]>>> {
+    return this.realLessons(
+      inputs.enrollments.flatMap((e) => this.splitNeeds(e.id, e, inputs.coursesById.get(e.courseId))),
+    );
+  }
+
+  /**
+   * What months cost an enrolment as it would be — a move's two enrolments,
+   * before anything is written — with the same engine and inputs as a
+   * timeline: the centre's Oylik or Kunlik on the group, and the real lessons
+   * of a split month in a group with no lesson days.
+   */
+  async chargesFor(
+    enrollment: TimelineEnrollment,
+    course: Course,
+    months: MonthKey[],
+    discounts: TimelineStudentDiscount[],
+    uncharged: DateOnly[],
+  ): Promise<Map<MonthKey, MonthCharge>> {
+    const billed: TimelineCourse = { ...course, billingType: await this.billing.current() };
+    const lessons = (await this.realLessons(this.splitNeeds('one', enrollment, course, months))).get('one') ?? {};
+    return new Map(
+      months.map((month) => [month, chargeForMonth(enrollment, billed, month, discounts, uncharged, lessons[month] ?? null)]),
+    );
   }
 
   /**
@@ -156,7 +236,7 @@ export class PaymentTimelineService {
   }
 
   /** Discounts carry a relation; the engine wants a flat structural shape. */
-  private toEngineDiscounts(rows: StudentDiscount[] | undefined): TimelineStudentDiscount[] {
+  toEngineDiscounts(rows: StudentDiscount[] | undefined): TimelineStudentDiscount[] {
     return (rows ?? []).map((sd) => ({
       studentId: sd.studentId,
       courseId: sd.courseId,
@@ -173,6 +253,7 @@ export class PaymentTimelineService {
     inputs: TimelineInputs,
     currentMonthKey: MonthKey,
     firstDues: Map<string, DateOnly> = new Map(),
+    lessons: Map<string, Record<MonthKey, DateOnly[]>> = new Map(),
   ): EnrollmentTimeline[] {
     return inputs.enrollments.map((enrollment) => {
       const key = pairKey(enrollment.studentId, enrollment.courseId);
@@ -183,7 +264,7 @@ export class PaymentTimelineService {
         inputs.paymentsByPair.get(key) ?? [],
         currentMonthKey,
         this.toEngineDiscounts(inputs.discountsByPair.get(key)),
-        this.options(inputs.unchargedByPair.get(key), firstDues.get(enrollment.id) ?? null),
+        this.options(inputs.unchargedByPair.get(key), firstDues.get(enrollment.id) ?? null, lessons.get(enrollment.id)),
       );
       return {
         enrollmentId: enrollment.id,
@@ -192,17 +273,23 @@ export class PaymentTimelineService {
         courseName: course?.name ?? 'Unknown group',
         entries,
         summary: summarizeTimeline(entries),
+        balance: balanceOf(entries, this.clock.today()),
       };
     });
   }
 
   /** Timelines for every enrolment matching the filter (see the loader for which). */
   async build(
-    filter: { studentId?: string; courseId?: string } = {},
+    filter: TimelineFilter = {},
     monthKey?: MonthKey,
   ): Promise<EnrollmentTimeline[]> {
     const inputs = await this.loader.load(filter);
-    return this.expand(inputs, monthKey ?? this.clock.currentMonthKey(), await this.firstMonthDues(inputs));
+    return this.expand(
+      inputs,
+      monthKey ?? this.clock.currentMonthKey(),
+      await this.firstMonthDues(inputs),
+      await this.splitLessons(inputs),
+    );
   }
 
   /**
@@ -242,6 +329,7 @@ export class PaymentTimelineService {
     scope: RecalculateScope = {},
   ): Promise<{ months: number; students: number }> {
     const inputs = await this.loader.load(filter, { billingType: scope.billingType });
+    const lessons = await this.splitLessons(inputs);
     const currentMonth = this.clock.currentMonthKey();
     let changed = 0;
     const students = new Set<string>();
@@ -259,7 +347,14 @@ export class PaymentTimelineService {
         if (scope.onlyMonth && month !== scope.onlyMonth) continue;
         if (scope.fromMonth && month < scope.fromMonth) continue;
 
-        const amount = chargeForMonth(enrollment, course, month, discounts, uncharged).amount;
+        const amount = chargeForMonth(
+          enrollment,
+          course,
+          month,
+          discounts,
+          uncharged,
+          lessons.get(enrollment.id)?.[month] ?? null,
+        ).amount;
         if (amount === Number(row.amount)) continue;
         changed++;
         students.add(enrollment.studentId);

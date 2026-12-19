@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n';
 import { MarketingPage } from '@/pages/MarketingPage';
 import { MARKETING_ROUTES } from '@/seo/site';
 import { lazyPage } from '@/router/lazyPage';
+import { TelegramBridge } from '@/components/TelegramBridge';
 
 // Every screen but the public pages is fetched the first time it is opened
 // (lazyPage), so the front page does not download the whole app first.
@@ -25,6 +26,7 @@ const Login = lazyPage(() => import('@/pages/Login').then((m) => m.Login));
 const Payments = lazyPage(() => import('@/pages/Payments').then((m) => m.Payments));
 const PrivateSchool = lazyPage(() => import('@/pages/PrivateSchool').then((m) => m.PrivateSchool));
 const Register = lazyPage(() => import('@/pages/Register').then((m) => m.Register));
+const Salaries = lazyPage(() => import('@/pages/Salaries').then((m) => m.Salaries));
 const Settings = lazyPage(() => import('@/pages/Settings').then((m) => m.Settings));
 const Setup = lazyPage(() => import('@/pages/Setup').then((m) => m.Setup));
 const Staff = lazyPage(() => import('@/pages/Staff').then((m) => m.Staff));
@@ -158,11 +160,15 @@ function NoOrganization() {
 
 export const router = createBrowserRouter([
   {
-    // What shows while a screen's code is fetched for the first time.
+    // What shows while a screen's code is fetched for the first time. The
+    // bridge is Telegram's Back button, in the Telegram Mini App only.
     element: (
-      <Suspense fallback={<FullPageSpinner />}>
-        <Outlet />
-      </Suspense>
+      <>
+        <TelegramBridge />
+        <Suspense fallback={<FullPageSpinner />}>
+          <Outlet />
+        </Suspense>
+      </>
     ),
     children: [
       {
@@ -204,13 +210,18 @@ export const router = createBrowserRouter([
               },
               {
                 element: <RequireCentre />,
-                children: [{ path: '/my-lessons', element: <RequirePermission any={['myLessons.view']}><MyLessons /></RequirePermission> }],
+                children: [
+                  { path: '/my-lessons', element: <RequirePermission any={['myLessons.view']}><MyLessons /></RequirePermission> },
+                  // A school's director holds every permission and still has no salaries.
+                  { path: '/finance/salaries', element: <RequirePermission any={['salaries.view']}><Salaries /></RequirePermission> },
+                ],
               },
               { path: '/dashboard', element: <RequirePermission any={['dashboard.view']}><Dashboard /></RequirePermission> },
               { path: '/students', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },
               // Detail views are real routes, so a student can be linked to.
               { path: '/students/:id', element: <RequirePermission any={['students.view']}><Students /></RequirePermission> },
               { path: '/teachers', element: <RequirePermission any={['teachers.view']}><Teachers /></RequirePermission> },
+              { path: '/teachers/:id', element: <RequirePermission any={['teachers.view']}><Teachers /></RequirePermission> },
               { path: '/staff', element: <RequirePermission any={['staff.view']}><Staff /></RequirePermission> },
               { path: '/groups', element: <RequirePermission any={['groups.view']}><Courses /></RequirePermission> },
               { path: '/groups/:id', element: <RequirePermission any={['groups.view']}><Courses /></RequirePermission> },

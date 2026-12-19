@@ -1,9 +1,23 @@
 import {
-  Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseEnumPipe, Post, Put, Req, UseGuards,
+  Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Logger, Param, ParseEnumPipe, Post, Put, Req, UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
-import { TELEGRAM_JOBS, type DebtorsBotDto, type TelegramJob } from '@edu/contracts';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  TELEGRAM_FUNCTIONS,
+  TELEGRAM_GROUP_FUNCTIONS,
+  type AddTelegramBotDto,
+  type DebtorsBotDto,
+  type TelegramBotAddedDto,
+  type TelegramBotsDto,
+  type TelegramConfirmation,
+  type TelegramFunction,
+  type TelegramGroupFunction,
+  type TelegramSwitchResultDto,
+  type TelegramTestResultDto,
+  type UpdateTelegramFunctionDto,
+  type UpdateTelegramGroupDto,
+} from '@edu/contracts';
 import { Public } from '../../../common/decorators/public.decorator';
 import { AnyUser } from '../../../common/decorators/access.decorator';
 import { requestHost } from '../../../common/http/request-host';
@@ -12,14 +26,28 @@ import { ChatService } from '../../chat/chat.service';
 import { DEFAULT_DEBTORS_BOT, TelegramBotsService, type TelegramUpdate } from './telegram-bots.service';
 import { TelegramService } from './telegram.service';
 
-class UpdateTelegramBotBody {
-  /** Write-only. Never returned by any endpoint; empty keeps the token there is. */
-  @IsOptional() @IsString() @MaxLength(200) token?: string;
-  /** Support and leads: a group's id, a negative number such as -1001234567890. Empty clears it. */
-  @IsOptional() @IsString() @MaxLength(50) chatId?: string | null;
+const CONFIRMATIONS: TelegramConfirmation[] = ['move', 'reconnect', 'webhook', 'menuButton'];
+
+class AddTelegramBotBody implements AddTelegramBotDto {
+  /** Write-only. Never returned by any endpoint. */
+  @IsString() @MaxLength(200) token: string;
 }
 
-const JOBS = Object.fromEntries(TELEGRAM_JOBS.map((job) => [job, job])) as Record<TelegramJob, TelegramJob>;
+class ConnectTelegramBotBody {
+  /** What the owner has said yes to: taking the bot's messages or menu button from another site. */
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsIn(CONFIRMATIONS, { each: true }) confirmed?: TelegramConfirmation[];
+}
+
+class UpdateTelegramFunctionBody extends ConnectTelegramBotBody implements UpdateTelegramFunctionDto {
+  @IsBoolean() on: boolean;
+}
+
+class UpdateTelegramGroupBody implements UpdateTelegramGroupDto {
+  /** A group's id, a negative number such as -1001234567890. Empty clears it. */
+  @IsOptional() @IsString() @MaxLength(50) chatId: string | null;
+}
+
+const enumOf = <T extends string>(values: readonly T[]) => Object.fromEntries(values.map((v) => [v, v])) as Record<T, T>;
 
 /**
  * This server's own address, as the browser reached it: the address Telegram
@@ -32,6 +60,8 @@ function baseUrlOf(req: Request): string {
 
 @Controller('integrations/telegram')
 export class TelegramController {
+  private readonly logger = new Logger(TelegramController.name);
+
   constructor(
     private readonly telegram: TelegramService,
     private readonly bots: TelegramBotsService,
@@ -40,8 +70,8 @@ export class TelegramController {
 
   /**
    * Telegram's webhook, one address per bot (`/webhook/<bot id>`), so a bot
-   * that does several jobs is handled as each of them. The bare `/webhook` is
-   * the address the live-chat bot was registered on before there were slots.
+   * that does several things is handled as each of them. The bare `/webhook` is
+   * the address the live-chat bot was registered on before there were several.
    *
    * Public by necessity, so the shared secret is the only thing standing
    * between the internet and the ability to inject fabricated staff replies
@@ -57,8 +87,9 @@ export class TelegramController {
   legacyWebhook(
     @Headers('x-telegram-bot-api-secret-token') secret: string | undefined,
     @Body() update: TelegramUpdate,
+    @Req() req: Request,
   ): Promise<{ ok: boolean }> {
-    return this.receive(null, secret, update);
+    return this.receive(null, secret, update, baseUrlOf(req));
   }
 
   @Public()
@@ -68,73 +99,142 @@ export class TelegramController {
     @Param('botId') botId: string,
     @Headers('x-telegram-bot-api-secret-token') secret: string | undefined,
     @Body() update: TelegramUpdate,
+    @Req() req: Request,
   ): Promise<{ ok: boolean }> {
-    return this.receive(botId, secret, update);
+    return this.receive(botId, secret, update, baseUrlOf(req));
   }
 
-  private async receive(botId: string | null, secret: string | undefined, update: TelegramUpdate): Promise<{ ok: boolean }> {
+  /**
+   * One update, offered to each thing its bot does: the centres' bots first
+   * (debtors and attendance: the director's and teachers' controls and the
+   * setup steps), then the Mini App bot's greeting, then live chat. A bot given
+   * both debtors and the Mini App answers private messages as the debtors bot;
+   * its menu button still opens the site.
+   */
+  private async receive(
+    botId: string | null,
+    secret: string | undefined,
+    update: TelegramUpdate,
+    baseUrl: string,
+  ): Promise<{ ok: boolean }> {
     const config = await this.telegram.config();
     if (!this.telegram.verifySecret(secret, config.webhookSecret)) return { ok: true };
 
-    const id = botId ?? (config.botToken ? TelegramService.botIdOf(config.botToken) : null);
-    const jobs = this.telegram.jobsOf(id, config);
+    const telegramId = botId ?? config.on.support?.telegramId ?? null;
+    const functions = this.telegram.functionsOfTelegramId(config, telegramId);
 
-    if (jobs.includes('debtors') && config.debtorsBotToken) {
-      if (await this.bots.handleDebtorsUpdate(config.debtorsBotToken, update)) return { ok: true };
+    const centres = functions.includes('debtors') ? config.on.debtors : functions.includes('attendance') ? config.on.attendance : undefined;
+    if (centres) {
+      const bot = { token: centres.token, telegramId: centres.telegramId, functions };
+      if (await this.bots.handleCentreUpdate(bot, update)) return { ok: true };
     }
-    if (botId !== null && !jobs.includes('support')) return { ok: true };
+    if (functions.includes('miniapp') && config.on.miniapp) {
+      if (await this.bots.handleMiniAppUpdate(config.on.miniapp.token, update, baseUrl)) return { ok: true };
+    }
+    if (!functions.includes('support')) return { ok: true };
 
     const message = update.message ?? update.edited_message;
-    if (!message?.text) return { ok: true };
+    if (!message?.chat || !telegramId) return { ok: true };
 
-    // The bot may sit in the leads group too. Nothing said there is ever a
-    // reply to a customer, whatever it looks like.
-    const leadsChat = config.leadsChatId;
-    if (leadsChat && message.chat && String(message.chat.id) === leadsChat) return { ok: true };
+    // A school reads an answer as EduWay's own words, so only the support
+    // group may give one. The bot can be added to any other chat, or written
+    // to privately, by anybody.
+    const chatId = String(message.chat.id);
+    if (chatId !== config.groupChatId) {
+      if (message.text && (message.reply_to_message || /^\/reply\b/.test(message.text))) {
+        this.logger.warn(`Reply in chat ${chatId} ignored: the support group is ${config.groupChatId ?? 'not set'}`);
+      }
+      return { ok: true };
+    }
+    if (message.migrate_to_chat_id) {
+      await this.telegram.followGroup(chatId, String(message.migrate_to_chat_id));
+      return { ok: true };
+    }
+    if (!message.text) return { ok: true };
 
-    const resolved = await this.telegram.resolveInbound({
+    const source = TelegramService.sourceOf(telegramId, chatId);
+    const to = await this.telegram.resolveInbound({
       text: message.text,
       replyToMessageId: message.reply_to_message?.message_id ?? null,
+      source,
     });
-    if (!resolved) return { ok: true };
-
-    await this.chat.receiveStaffMessage(resolved.threadId, resolved.text, message.message_id);
+    await this.chat.receiveStaffMessage({
+      messageId: message.message_id,
+      source,
+      text: message.text,
+      to,
+      edited: !update.message,
+    });
     return { ok: true };
   }
 
-  // ── The owner's bot slots ─────────────────────────────────────────────
+  // ── The owner's bots ──────────────────────────────────────────────────
   // No `@PlatformPermissionOf`: an undeclared platform route is the owner's
   // alone, and tokens are not something a role should be able to hand out.
+  // No response carries a token.
 
   @UseGuards(PlatformAdminGuard)
   @Get('bots')
-  slots(@Req() req: Request) {
-    return this.bots.slots(baseUrlOf(req));
+  page(@Req() req: Request): Promise<TelegramBotsDto> {
+    return this.bots.page(baseUrlOf(req));
   }
 
   @UseGuards(PlatformAdminGuard)
-  @Put('bots/:job')
-  save(
-    @Param('job', new ParseEnumPipe(JOBS)) job: TelegramJob,
-    @Body() body: UpdateTelegramBotBody,
-    @Req() req: Request,
-  ) {
-    return this.bots.save(job, body, baseUrlOf(req));
+  @Post('bots')
+  add(@Body() body: AddTelegramBotBody): Promise<TelegramBotAddedDto> {
+    return this.bots.add(body.token);
   }
 
   @UseGuards(PlatformAdminGuard)
-  @Post('bots/:job/test')
+  @Delete('bots/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id') id: string, @Req() req: Request): Promise<void> {
+    return this.bots.remove(id, baseUrlOf(req));
+  }
+
+  @UseGuards(PlatformAdminGuard)
+  @Post('bots/:id/test')
   @HttpCode(HttpStatus.OK)
-  test(@Param('job', new ParseEnumPipe(JOBS)) job: TelegramJob) {
-    return this.telegram.testSend(job);
+  test(@Param('id') id: string): Promise<TelegramTestResultDto> {
+    return this.bots.test(id);
   }
 
-  /** The debtors bot's @name, for the link on a group's form. Public knowledge. */
+  /** Point the bot's messages (and the Mini App's button) at the site the owner is on. */
+  @UseGuards(PlatformAdminGuard)
+  @Post('bots/:id/connect')
+  @HttpCode(HttpStatus.OK)
+  connect(@Param('id') id: string, @Body() body: ConnectTelegramBotBody, @Req() req: Request): Promise<TelegramSwitchResultDto> {
+    return this.bots.connect(id, body.confirmed ?? [], baseUrlOf(req));
+  }
+
+  /** Switch a function on for this bot, leaving whichever bot it was on, or off. */
+  @UseGuards(PlatformAdminGuard)
+  @Put('bots/:id/functions/:function')
+  setFunction(
+    @Param('id') id: string,
+    @Param('function', new ParseEnumPipe(enumOf(TELEGRAM_FUNCTIONS))) fn: TelegramFunction,
+    @Body() body: UpdateTelegramFunctionBody,
+    @Req() req: Request,
+  ): Promise<TelegramSwitchResultDto> {
+    return this.bots.setFunction(id, fn, body.on, body.confirmed ?? [], baseUrlOf(req));
+  }
+
+  /** The group live chat or leads post to, whichever bot does it. */
+  @UseGuards(PlatformAdminGuard)
+  @Put('functions/:function/group')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  setGroup(
+    @Param('function', new ParseEnumPipe(enumOf(TELEGRAM_GROUP_FUNCTIONS))) fn: TelegramGroupFunction,
+    @Body() body: UpdateTelegramGroupBody,
+  ): Promise<void> {
+    return this.bots.setGroup(fn, body.chatId ?? null);
+  }
+
+  /** The centres' bots' @names, for the links on a group's form. Public knowledge. */
   @AnyUser()
   @Get('debtors-bot')
   async debtorsBot(): Promise<DebtorsBotDto> {
-    const config = await this.telegram.config();
-    const saved = config.debtorsBotToken ? config.debtorsBotUsername : null;
-    return { username: saved ?? DEFAULT_DEBTORS_BOT, time: await this.bots.centreTime() };
+    const [{ debtors, attendance }, time] = await Promise.all([this.bots.centreBots(), this.bots.centreTime()]);
+    return { username: debtors?.username ?? DEFAULT_DEBTORS_BOT, attendanceUsername: attendance?.username ?? null, time };
   }
 }

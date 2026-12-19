@@ -1,5 +1,7 @@
 import type { DateOnly, MonthKey, Timestamp } from './common';
 import type { AttendanceStatus, BillingType } from './enums';
+import type { LessonGradingDto, LessonGradingInput } from './grading';
+import type { CentreLessonTypeDto } from './lesson-types';
 import type { AttendanceChangeDto } from './school';
 import type { CourseSessionDto, CourseSessionInput } from './rooms';
 
@@ -235,6 +237,43 @@ export interface LessonDetailDto {
   billingType: BillingType;
   /** Whether this person may switch it: staff with `groups.attendance`, never a teacher account. */
   canCharge: boolean;
+  /**
+   * When the lesson's register closes for teacher accounts, `HH:MM` on its date:
+   * `21:00` (`ATTENDANCE_CLOSES_AT`), or `24:00` for a lesson that starts at
+   * 21:00 or later. Added 2026-12-12; absent from older servers.
+   */
+  attendanceClosesAt?: string;
+  /**
+   * True when this account can no longer take or change the lesson's
+   * attendance: a teacher account, after the register closed. The director and
+   * staff are never closed out. Saving then answers 403 `attendance.closed`.
+   */
+  attendanceClosed?: boolean;
+  /**
+   * In the group that day but stopped for an unpaid fee, so not on the
+   * register: they are not in `students`, and saving a mark for one answers 400
+   * `attendance.studentStopped`. A student marked in this lesson before being
+   * stopped stays in `students` and is not here. Shown as names that cannot be
+   * marked. Added 2026-12-14; absent from older servers.
+   */
+  stoppedStudents?: StoppedStudentDto[];
+  /**
+   * The categories this lesson is graded by, in the order they were put on,
+   * with the grades given. Empty when it is not graded. Only students who came
+   * or were late have one. Added 2026-12-18; absent from older servers.
+   */
+  grading?: LessonGradingDto[];
+  /**
+   * What kind of lesson it is: the centre's default (Dars) until another type
+   * is saved with the attendance. Added 2026-12-18; absent from older servers.
+   */
+  lessonType?: CentreLessonTypeDto;
+}
+
+/** Someone who cannot be marked in a lesson: their name, and nothing about money. */
+export interface StoppedStudentDto {
+  studentId: string;
+  fullName: string;
 }
 
 export interface LessonAttendanceInput {
@@ -244,6 +283,19 @@ export interface LessonAttendanceInput {
    * to'lanadi, Sababli to'lanmaydi).
    */
   entries: { studentId: string; status: AttendanceStatus; reason?: string | null; charged?: boolean | null }[];
+  /**
+   * Every category on the lesson with every grade, replacing what was there;
+   * `[]` takes them all off. **Left out, the lesson's categories and grades stay
+   * as they are**, except that a student now absent or excused loses theirs: a
+   * client that knows nothing about grading clears nothing. Added 2026-12-18.
+   */
+  grading?: LessonGradingInput[];
+  /**
+   * The lesson's type, by its id. **Left out, the type stays as it is**, so a
+   * client that knows nothing about types never turns an exam back into an
+   * ordinary lesson. Added 2026-12-18.
+   */
+  lessonTypeId?: string;
 }
 
 /** Switch one missed lesson between to'lanadi and to'lanmaydi, without retaking the register. */
@@ -264,6 +316,12 @@ export interface StudentLessonDto {
   status: AttendanceStatus | null;
   reason: string | null;
   charged: boolean | null;
+  /**
+   * True on a lesson up to today with no mark because the student was stopped
+   * in this group that day for an unpaid fee. Added 2026-12-14; absent from
+   * older servers.
+   */
+  stopped?: boolean;
 }
 
 /** A course centre student's lessons in one month, group by group, while they were in it. */
@@ -297,6 +355,10 @@ export interface MyGroupDto {
 export interface MyLessonDto extends CalendarLessonDto {
   courseId: string;
   courseName: string;
+  /** As on `LessonDetailDto`: the teacher can no longer mark this lesson. Added 2026-12-12. */
+  attendanceClosed?: boolean;
+  /** As on `LessonDetailDto`. Added 2026-12-12. */
+  attendanceClosesAt?: string;
 }
 
 export interface MyLessonsDto {
@@ -305,3 +367,21 @@ export interface MyLessonsDto {
   lessons: MyLessonDto[];
   groups: MyGroupDto[];
 }
+
+// ── Attendance discipline (course centres; the owner's decisions of 2026-12-12) ──
+
+/**
+ * At this time (`APP_TIMEZONE`) every teacher with lessons today is told that
+ * attendance closes at `ATTENDANCE_CLOSES_AT`. Fixed for every centre.
+ */
+export const ATTENDANCE_EVENING_AT = '20:30';
+
+/**
+ * A day's registers close for teacher accounts, the parents' tables go out and
+ * the director hears of skipped lessons. Fixed for every centre. A lesson that
+ * starts at this time or later closes at the end of its day instead.
+ */
+export const ATTENDANCE_CLOSES_AT = '21:00';
+
+/** Minutes after a lesson ends before its teacher is reminded. */
+export const ATTENDANCE_REMIND_AFTER_MINUTES = 10;

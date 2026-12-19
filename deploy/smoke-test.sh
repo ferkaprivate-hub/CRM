@@ -62,6 +62,10 @@ fi
 expect_header / 'cache-control: no-cache'
 expect_header /students 'cache-control: no-cache'
 
+# 5) Ramkaga faqat o'zimiz va Telegram Web qo'ya oladi (Telegram Mini App)
+expect_header / "content-security-policy: frame-ancestors 'self' https://web.telegram.org"
+expect_header /login "content-security-policy: frame-ancestors 'self' https://web.telegram.org"
+
 printf '\n'
 if [ "$fails" -gt 0 ]; then
   printf '%s ta tekshiruv yiqildi\n' "$fails"

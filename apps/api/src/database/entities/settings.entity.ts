@@ -55,6 +55,26 @@ export class Settings extends TimestampedOrgOwnedEntity {
   @Column({ type: 'boolean', default: true })
   debtorsAuto: boolean;
 
+  /**
+   * Course centres: whether a student with a late fee is stopped in that group
+   * (the owner's decision of 2026-12-14: on for every centre). Changed with the
+   * two below only through `PUT /settings/payment-stops`.
+   */
+  @Column({ type: 'boolean', default: true })
+  paymentStopsEnabled: boolean;
+
+  /** The first day anyone can be stopped; null until the night run works it out, or while it is off. */
+  @Column({ type: 'date', nullable: true })
+  paymentStopsFrom: string | null;
+
+  /** Who is given the tasks; null = the director. */
+  @Column({ type: 'uuid', nullable: true })
+  paymentStopsAssigneeId: string | null;
+
+  /** The day the centre was last gone through, so once is enough (`PaymentStopsSweep`). */
+  @Column({ type: 'date', nullable: true })
+  paymentStopsCheckedOn: string | null;
+
   /** Private schools: timetable days, ISO numbers (1 = Monday). Mon–Sat by default. */
   @Column({ type: 'smallint', array: true, default: () => `'{1,2,3,4,5,6}'::smallint[]` })
   workingDays: number[];

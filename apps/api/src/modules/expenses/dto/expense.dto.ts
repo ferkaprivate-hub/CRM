@@ -1,4 +1,4 @@
-import { IsIn, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '@edu/contracts';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 
@@ -17,6 +17,10 @@ export class CreateExpenseDto {
 
   @IsOptional() @IsString() @MaxLength(200)
   vendor?: string | null;
+
+  /** The branch it belongs to; null for none. */
+  @IsOptional() @IsUUID()
+  officeId?: string | null;
 }
 
 export class UpdateExpenseDto {
@@ -34,4 +38,8 @@ export class UpdateExpenseDto {
 
   @IsOptional() @IsString() @MaxLength(200)
   vendor?: string | null;
+
+  /** The branch it belongs to; null for none. */
+  @IsOptional() @IsUUID()
+  officeId?: string | null;
 }

@@ -3,7 +3,14 @@ import { BadRequestException, Injectable, Logger, type OnModuleInit } from '@nes
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, IsNull, Not } from 'typeorm';
 import { addMonths, isMonthKey } from '@edu/core';
-import { isLanguage, type DirectorBotCodeDto, type DirectorBotDto, type Language, type OrgType } from '@edu/contracts';
+import {
+  ATTENDANCE_CLOSES_AT,
+  isLanguage,
+  type DirectorBotCodeDto,
+  type DirectorBotDto,
+  type Language,
+  type OrgType,
+} from '@edu/contracts';
 import { msg, translate, type MessageKey, type MessageParams } from '../../common/i18n';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
@@ -11,13 +18,17 @@ import { TenantJobRunner } from '../../common/tenant/tenant-job.runner';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, DebtorsBotLink, Settings } from '../../database/entities';
 import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { CourseChatsService } from '../integrations/telegram/course-chats.service';
 import {
+  type ActiveBot,
   DEFAULT_DEBTORS_BOT,
+  startLink,
   TelegramBotsService,
   type TelegramSender,
   type TelegramUpdate,
 } from '../integrations/telegram/telegram-bots.service';
 import { type InlineKeyboard, TelegramService } from '../integrations/telegram/telegram.service';
+import { AttendanceDayService } from '../attendance/attendance-day.service';
 import { debtorsMessage } from './debtors-telegram.message';
 import { DebtorsService } from './debtors.service';
 
@@ -50,6 +61,12 @@ interface Centre {
  * and statistics — a month's paid in full / partly / not at all with the sums,
  * and everything owed so far.
  *
+ * The menu belongs to the functions, not to one bot: the debtors bot offers the
+ * debtors part and the attendance bot the attendance report, and one bot that
+ * does both offers both, as it always did. When they are two bots the link is
+ * still one — the same code works in either, and an account linked in one only
+ * has to press Start in the other — and each menu points to the other bot.
+ *
  * Every button and message is checked again: the account must still be the
  * active director of an active centre, or the bot treats the chat as anyone's.
  * The centre's own data is read as that organization (`TenantJobRunner`), and
@@ -69,9 +86,11 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     private readonly jobs: TenantJobRunner,
     private readonly clock: ClockService,
     private readonly telegram: TelegramService,
+    private readonly chats: CourseChatsService,
     private readonly bots: TelegramBotsService,
     private readonly debtors: DebtorsService,
     private readonly timelines: PaymentTimelineService,
+    private readonly attendance: AttendanceDayService,
   ) {
     this.links = repos.forEntity(DebtorsBotLink);
     this.settings = repos.forEntity(Settings);
@@ -79,14 +98,30 @@ export class DebtorsBotDirectorService implements OnModuleInit {
   }
 
   onModuleInit(): void {
-    this.bots.useDirectorControls((token, update) => this.handle(token, update));
+    this.bots.useDirectorControls((bot, update) => this.handle(bot, update));
   }
 
   // ── The website: the director's profile window ─────────────────────────
 
+  /** The bot a code goes to: the debtors bot, or the attendance one while only that is on. */
   private async botUsername(): Promise<string> {
-    const config = await this.telegram.config();
-    return (config.debtorsBotToken ? config.debtorsBotUsername : null) ?? DEFAULT_DEBTORS_BOT;
+    const { debtors, attendance } = await this.bots.centreBots();
+    return (debtors ?? attendance)?.username ?? DEFAULT_DEBTORS_BOT;
+  }
+
+  /** The bots a linked account has not started, with what each would send it. */
+  private async unstarted(link: DebtorsBotLink | null): Promise<DirectorBotDto['reconnect']> {
+    if (!link?.chatId) return [];
+    const bots = await this.bots.centreBots();
+    const out: DirectorBotDto['reconnect'] = [];
+    for (const fn of ['debtors', 'attendance'] as const) {
+      const bot = bots[fn];
+      if (!bot || link.botIds.includes(bot.telegramId)) continue;
+      const known = out.find((r) => r.username === bot.username);
+      if (known) known.functions.push(fn);
+      else out.push({ username: bot.username, functions: [fn] });
+    }
+    return out;
   }
 
   private async centreSettings(): Promise<Settings> {
@@ -107,6 +142,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
         link?.chatId && link.linkedAt
           ? { username: link.telegramUsername, name: link.telegramName, linkedAt: link.linkedAt.toISOString() }
           : null,
+      reconnect: await this.unstarted(link),
       time: settings.debtorsTime,
       auto: settings.debtorsAuto,
     };
@@ -124,7 +160,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     } else {
       await this.links.save(this.links.create({ userId, codeHash: hash(code), codeExpiresAt: expiresAt }));
     }
-    return { code, link: `https://t.me/${await this.botUsername()}?start=${code}`, expiresAt: expiresAt.toISOString() };
+    return { code, link: startLink(await this.botUsername(), code), expiresAt: expiresAt.toISOString() };
   }
 
   async disconnect(): Promise<DirectorBotDto> {
@@ -135,6 +171,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
         telegramUsername: null,
         telegramName: null,
         linkedAt: null,
+        botIds: [],
         codeHash: null,
         codeExpiresAt: null,
       });
@@ -156,11 +193,12 @@ export class DebtorsBotDirectorService implements OnModuleInit {
   // ── The bot ─────────────────────────────────────────────────────────────
 
   /** True when the update was the director's (or a code) and has been answered. */
-  async handle(token: string, update: TelegramUpdate): Promise<boolean> {
+  async handle(bot: ActiveBot, update: TelegramUpdate): Promise<boolean> {
+    const { token } = bot;
     try {
       const query = update.callback_query;
       if (query?.data?.startsWith('d:')) {
-        await this.onButton(token, query);
+        await this.onButton(bot, query);
         return true;
       }
       const message = update.message;
@@ -168,23 +206,22 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       const text = message.text.trim();
       const chatId = String(message.chat.id);
 
-      // `/start CODE` from the link, or the code typed in capitals.
+      // `/start CODE` from the link, or the code typed in capitals. A code
+      // that is not a director's is left to the teachers' link (attendance),
+      // which answers "not valid" if it is nobody's.
       const code = /^\/start\s+([A-Za-z0-9]{8})$/.exec(text)?.[1] ?? (/^[A-Z2-9]{8}$/.test(text) ? text : null);
-      if (code) {
-        await this.link(token, chatId, message.from, code.toUpperCase());
-        return true;
-      }
+      if (code) return await this.link(bot, chatId, message.from, code.toUpperCase());
 
       const centre = await this.centreOf(chatId);
       if (!centre) return false;
-      const typed = TIME.exec(text);
+      const typed = bot.functions.includes('debtors') ? TIME.exec(text) : null;
       if (typed) {
         const time = `${typed[1].padStart(2, '0')}:${typed[2]}`;
         // Choosing a time means "send at it": it switches the lists back on.
         await this.jobs.run(centre.organization, () => this.saveSchedule({ time, auto: true }));
         await this.telegram.send(token, chatId, this.t(centre, 'debtorsBot.timeSet', { time }));
       }
-      await this.showMenu(token, chatId, null, centre);
+      await this.showMenu(bot, chatId, null, centre);
       return true;
     } catch (error) {
       this.log.warn(`Debtors bot director update failed: ${String(error)}`);
@@ -218,7 +255,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     };
   }
 
-  private async link(token: string, chatId: string, from: TelegramSender | undefined, code: string): Promise<void> {
+  private async link(bot: ActiveBot, chatId: string, from: TelegramSender | undefined, code: string): Promise<boolean> {
     const rows: { id: string; org_id: string; org_name: string; language: string | null }[] = await this.admin.query(
       `SELECT l."id", o."id" AS org_id, o."name" AS org_name, u."language" AS language
          FROM "debtors_bot_links" l
@@ -230,33 +267,36 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       [hash(code)],
     );
     const row = rows[0];
-    if (!row) {
-      await this.telegram.send(token, chatId, translate('uz', 'debtorsBot.codeBad') + '\n\n' + translate('ru', 'debtorsBot.codeBad'));
-      return;
-    }
+    if (!row) return false;
     const language: Language = row.language && isLanguage(row.language) ? row.language : 'uz';
     const name = [from?.first_name, from?.last_name].filter(Boolean).join(' ').slice(0, 200) || null;
     // A Telegram account speaks for one centre: linking here frees it elsewhere.
     await this.admin.transaction(async (m) => {
       await m.query(
-        `UPDATE "debtors_bot_links" SET "chat_id" = NULL, "linked_at" = NULL, "telegram_username" = NULL, "telegram_name" = NULL
+        `UPDATE "debtors_bot_links"
+            SET "chat_id" = NULL, "linked_at" = NULL, "telegram_username" = NULL, "telegram_name" = NULL, "bot_ids" = '{}'
           WHERE "chat_id" = $1 AND "id" <> $2`,
         [chatId, row.id],
       );
       await m.query(
         `UPDATE "debtors_bot_links"
-            SET "chat_id" = $1, "telegram_username" = $2, "telegram_name" = $3, "linked_at" = now(),
+            SET "bot_ids" = CASE WHEN "chat_id" = $1 THEN "bot_ids" ELSE '{}' END,
+                "chat_id" = $1, "telegram_username" = $2, "telegram_name" = $3, "linked_at" = now(),
                 "code_hash" = NULL, "code_expires_at" = NULL, "updated_at" = now()
           WHERE "id" = $4`,
         [chatId, from?.username ?? null, name, row.id],
       );
     });
-    await this.telegram.send(token, chatId, translate(language, 'debtorsBot.linked', { centre: row.org_name }));
+    await this.telegram.started(chatId, bot.telegramId);
+    const key = bot.functions.includes('debtors') ? 'debtorsBot.linked' : 'attendanceBot.directorLinked';
+    await this.telegram.send(bot.token, chatId, translate(language, key, { centre: row.org_name }));
     const centre = await this.centreOf(chatId);
-    if (centre) await this.showMenu(token, chatId, null, centre);
+    if (centre) await this.showMenu(bot, chatId, null, centre);
+    return true;
   }
 
-  private async onButton(token: string, query: NonNullable<TelegramUpdate['callback_query']>): Promise<void> {
+  private async onButton(bot: ActiveBot, query: NonNullable<TelegramUpdate['callback_query']>): Promise<void> {
+    const { token } = bot;
     await this.telegram.call(token, 'answerCallbackQuery', { callback_query_id: query.id });
     const chatId = query.message?.chat?.id !== undefined ? String(query.message.chat.id) : null;
     if (!chatId) return;
@@ -266,7 +306,12 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       await this.telegram.send(token, chatId, translate('uz', 'debtorsBot.notLinked') + '\n\n' + translate('ru', 'debtorsBot.notLinked'));
       return;
     }
-    const [, action, arg] = (query.data ?? '').split(':');
+    const [, action, arg, page] = (query.data ?? '').split(':');
+    // An old message's button for something another bot does now: its menu says where.
+    if (!bot.functions.includes(action === 'att' ? 'attendance' : 'debtors')) {
+      await this.showMenu(bot, chatId, messageId, centre);
+      return;
+    }
     switch (action) {
       case 'send':
         if (!arg) await this.showGroups(token, chatId, messageId, centre);
@@ -286,8 +331,11 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       case 'stats':
         await this.showStats(token, chatId, messageId, centre, arg);
         return;
+      case 'att':
+        await this.showAttendance(token, chatId, messageId, centre, arg, page);
+        return;
       default:
-        await this.showMenu(token, chatId, messageId, centre);
+        await this.showMenu(bot, chatId, messageId, centre);
     }
   }
 
@@ -309,18 +357,35 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     await this.telegram.send(token, chatId, text, { keyboard });
   }
 
-  private async showMenu(token: string, chatId: string, messageId: number | null, centre: Centre): Promise<void> {
-    const settings = await this.jobs.run(centre.organization, () => this.centreSettings());
-    const text = settings.debtorsAuto
-      ? this.t(centre, 'debtorsBot.menuOn', { centre: centre.name, time: settings.debtorsTime })
-      : this.t(centre, 'debtorsBot.menuOff', { centre: centre.name });
-    await this.show(token, chatId, messageId, text, {
-      inline_keyboard: [
+  /** What this bot does for the director, and a way to the other bot for what that one does. */
+  private async showMenu(bot: ActiveBot, chatId: string, messageId: number | null, centre: Centre): Promise<void> {
+    const others = await this.bots.centreBots();
+    const rows: InlineKeyboard['inline_keyboard'] = [];
+    let text: string;
+    if (bot.functions.includes('debtors')) {
+      const settings = await this.jobs.run(centre.organization, () => this.centreSettings());
+      text = settings.debtorsAuto
+        ? this.t(centre, 'debtorsBot.menuOn', { centre: centre.name, time: settings.debtorsTime })
+        : this.t(centre, 'debtorsBot.menuOff', { centre: centre.name });
+      rows.push(
         [{ text: this.t(centre, 'debtorsBot.btnSend'), callback_data: 'd:send' }],
         [{ text: this.t(centre, 'debtorsBot.btnTime'), callback_data: 'd:time' }],
         [{ text: this.t(centre, 'debtorsBot.btnStats'), callback_data: 'd:stats' }],
-      ],
-    });
+      );
+    } else {
+      text = this.t(centre, 'attendanceBot.menu', { centre: centre.name, time: ATTENDANCE_CLOSES_AT });
+    }
+    if (bot.functions.includes('attendance')) {
+      rows.push([{ text: this.t(centre, 'debtorsBot.btnAttendance'), callback_data: 'd:att' }]);
+    } else if (others.attendance) {
+      const { username } = others.attendance;
+      rows.push([{ text: this.t(centre, 'debtorsBot.btnAttendanceAt', { bot: username }), url: startLink(username) }]);
+    }
+    if (!bot.functions.includes('debtors') && others.debtors) {
+      const { username } = others.debtors;
+      rows.push([{ text: this.t(centre, 'debtorsBot.btnDebtorsAt', { bot: username }), url: startLink(username) }]);
+    }
+    await this.show(bot.token, chatId, messageId, text, { inline_keyboard: rows });
   }
 
   private back(centre: Centre) {
@@ -357,7 +422,7 @@ export class DebtorsBotDirectorService implements OnModuleInit {
       const groups = (await this.liveGroups()).filter((g) => which === 'all' || g.id === which);
       const { groups: owing } = await this.debtors.warnings();
       const byCourse = new Map(owing.map((g) => [g.courseId, g]));
-      return groups.map((g) => ({ name: g.name, chatId: g.telegramChatId as string, list: byCourse.get(g.id) ?? null }));
+      return groups.map((g) => ({ id: g.id, name: g.name, chatId: g.telegramChatId as string, list: byCourse.get(g.id) ?? null }));
     });
     const lines: string[] = [];
     let sent = 0;
@@ -369,20 +434,18 @@ export class DebtorsBotDirectorService implements OnModuleInit {
         lines.push(this.t(centre, 'debtorsBot.emptyOne', { group: item.name }));
         continue;
       }
-      let refusal: string | null = null;
-      for (const part of debtorsMessage(item.list, today)) {
-        const r = await this.telegram.send(token, item.chatId, part);
-        if (!r.ok) {
-          refusal = r.description ?? '—';
-          break;
-        }
-      }
-      if (refusal === null) {
+      const r = await this.chats.post(
+        centre.organization,
+        { id: item.id, chat: 'telegramChatId' },
+        { token, chatId: item.chatId },
+        debtorsMessage(item.list, today).map((part) => (to) => this.telegram.send(to.token, to.chatId, part)),
+      );
+      if (r.ok) {
         sent++;
         lines.push(this.t(centre, 'debtorsBot.sentOne', { group: item.name }));
       } else {
         failed++;
-        lines.push(this.t(centre, 'debtorsBot.failedOne', { group: item.name, reason: refusal }));
+        lines.push(this.t(centre, 'debtorsBot.failedOne', { group: item.name, reason: r.description ?? '—' }));
       }
     }
     const summary = plan.length > 1 ? `${this.t(centre, 'debtorsBot.sentAll', { sent, empty, failed })}\n\n` : '';
@@ -446,6 +509,68 @@ export class DebtorsBotDirectorService implements OnModuleInit {
   }
 
   /**
+   * The month's attendance discipline (the owner's decisions of 2026-12-12):
+   * per teacher, lessons skipped (no attendance by 21:00) out of lessons
+   * closed, then each skipped lesson, "filled later" where staff filled it
+   * afterwards. This month first, stepping back like the statistics; long
+   * months are cut into pages that stay within Telegram's 4096 characters.
+   */
+  private async showAttendance(
+    token: string,
+    chatId: string,
+    messageId: number | null,
+    centre: Centre,
+    arg?: string,
+    pageArg?: string,
+  ): Promise<void> {
+    const current = this.clock.currentMonthKey();
+    const month = arg && isMonthKey(arg) && arg <= current ? arg : current;
+    const language = centre.language;
+    const report = await this.jobs.run(centre.organization, () => this.attendance.month(month, this.t(centre, 'attendance.noTeacher')));
+    const title = this.t(centre, 'attendanceReport.title', { centre: centre.name, month: monthName(month, language) });
+    const head: string[] = [];
+    if (report.teachers.length === 0) head.push(this.t(centre, 'attendanceReport.empty'));
+    else {
+      head.push(this.t(centre, 'attendanceReport.byTeacher'));
+      for (const t of report.teachers) {
+        head.push(this.t(centre, 'attendanceReport.teacherLine', { teacher: t.name, skipped: t.skipped, total: t.total }));
+      }
+      head.push('');
+      if (report.skipped.length === 0) head.push(this.t(centre, 'attendanceReport.noSkips'));
+      else head.push(this.t(centre, 'attendanceReport.details'));
+    }
+    const details = report.skipped.map(
+      (s) =>
+        this.t(centre, 'attendanceReport.detailLine', {
+          date: `${s.date.slice(8, 10)}.${s.date.slice(5, 7)}`,
+          group: s.courseName,
+          time: `${s.startTime}–${s.endTime}`,
+          teacher: s.teacherName,
+        }) + (s.filledLater ? this.t(centre, 'attendanceReport.filledLater') : ''),
+    );
+    const pages = pageLines([...head, ...details], ATTENDANCE_PAGE_CHARS);
+    const page = Math.min(Math.max(Number(pageArg) || 1, 1), pages.length);
+    const footer = pages.length > 1 ? `\n\n${this.t(centre, 'attendanceReport.page', { page, pages: pages.length })}` : '';
+    const text = `${title}\n\n${pages[page - 1].join('\n')}${footer}`;
+
+    const nav: InlineKeyboard['inline_keyboard'] = [];
+    if (pages.length > 1) {
+      nav.push([
+        ...(page > 1 ? [{ text: this.t(centre, 'attendanceReport.btnOlder'), callback_data: `d:att:${month}:${page - 1}` }] : []),
+        ...(page < pages.length ? [{ text: this.t(centre, 'attendanceReport.btnNewer'), callback_data: `d:att:${month}:${page + 1}` }] : []),
+      ]);
+    }
+    const prev = addMonths(month, -1);
+    const next = addMonths(month, 1);
+    nav.push([
+      { text: `◀ ${monthName(prev, language)}`, callback_data: `d:att:${prev}` },
+      ...(next <= current ? [{ text: `${monthName(next, language)} ▶`, callback_data: `d:att:${next}` }] : []),
+    ]);
+    nav.push(this.back(centre));
+    await this.show(token, chatId, messageId, text, { inline_keyboard: nav });
+  }
+
+  /**
    * One month across the centre, by student: paid in full (nothing left to
    * pay), partly, or not at all; and the sums billed, collected and still owed.
    * The timeline engine's figures, so they match the Debtors and Payments pages.
@@ -482,6 +607,26 @@ export class DebtorsBotDirectorService implements OnModuleInit {
     }
     return { full, partial, none, billed, collected, owed };
   }
+}
+
+/** Telegram allows 4096 characters a message; the title and page line take the rest. */
+const ATTENDANCE_PAGE_CHARS = 3500;
+
+/** Lines cut into pages of at most `limit` characters, never splitting a line; always one page. */
+function pageLines(lines: string[], limit: number): string[][] {
+  const pages: string[][] = [[]];
+  let size = 0;
+  for (const line of lines) {
+    const current = pages[pages.length - 1];
+    if (current.length > 0 && size + line.length + 1 > limit) {
+      pages.push([line]);
+      size = line.length;
+    } else {
+      current.push(line);
+      size += line.length + 1;
+    }
+  }
+  return pages;
 }
 
 /** `9:5`-style input is refused; `9:05`, `09.05` and `09:05` all become `09:05`. */

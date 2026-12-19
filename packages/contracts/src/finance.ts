@@ -50,6 +50,44 @@ export interface TimelineSummary {
   totalDiscount: number;
 }
 
+/**
+ * What an enrolment comes to today (`balanceOf` in `@edu/finance`).
+ * `outstanding` is what is late, as Debtors' "Total" counts it, and
+ * billed = paid + outstanding − overpaid.
+ */
+export interface TimelineBalance {
+  /** What has fallen due so far, plus what was paid ahead. */
+  billed: number;
+  paid: number;
+  outstanding: number;
+  /** Paid beyond what its month costs now (Kunlik). */
+  overpaid: number;
+  /** How many months `outstanding` is for. */
+  lateMonths: number;
+}
+
+/** `GET /payments/balance?studentId=`: a student's three sums over every group, and what is beside them. */
+export interface StudentBalanceDto extends TimelineBalance {
+  /** Still unpaid on one-time payments. Billed, but not a monthly debt, so Debtors does not list it. */
+  oneTimeLeft: number;
+}
+
+/** `GET /payments/summary`: payment records added up, however many there are. */
+export interface PaymentTotalsDto {
+  count: number;
+  billed: number;
+  collected: number;
+}
+
+/**
+ * `GET /payments/group-summary?courseId=`. `expected` counts every student's
+ * fee up to this month, recorded or not, plus any later month already recorded.
+ */
+export interface GroupMoneyDto {
+  expected: number;
+  collected: number;
+}
+
 export interface EnrollmentTimelineDto {
   enrollmentId: string;
   studentId: string;
@@ -60,6 +98,7 @@ export interface EnrollmentTimelineDto {
   hasEndDate: boolean;
   entries: MonthEntry[];
   summary: TimelineSummary;
+  balance: TimelineBalance;
 }
 
 /**
@@ -162,15 +201,30 @@ export interface DebtorsSummaryDto {
   totalOwed: number;
 }
 
+/**
+ * `GET /dashboard/summary`. With a branch chosen every number is that
+ * branch's: the student's own branch for students and money, the group's for
+ * groups, the expense's for expenses.
+ */
 export interface DashboardSummaryDto {
-  studentCount: number;
-  activeStudentCount: number;
-  teacherCount: number;
-  courseCount: number;
-  activeEnrollmentCount: number;
-  collectedThisMonth: number;
-  expectedThisMonth: number;
-  outstandingTotal: number;
-  expensesThisMonth: number;
-  netThisMonth: number;
+  monthKey: MonthKey;
+  students: { total: number; active: number };
+  enrollments: { active: number };
+  /** `overdue` counts the months Debtors shows as owed after their due date; the oldest five come along. */
+  payments: { overdue: number; overdueItems: DebtorRowDto[]; pending: number };
+  teachers: { active: number };
+  courses: { total: number; active: number };
+  finance: {
+    /** The month's payment records added up. The screen shows `expectedThisMonth`. */
+    billedThisMonth: number;
+    /** Every student's fee this month, recorded or not (the owner's decision of 2026-12-19). */
+    expectedThisMonth: number;
+    collectedThisMonth: number;
+    expensesThisMonth: number;
+    /** A branch is chosen: this month's expenses with no branch, which no branch counts. 0 for all offices. */
+    expensesWithoutOffice: number;
+    netThisMonth: number;
+    outstanding: number;
+    debtorCount: number;
+  };
 }

@@ -32,10 +32,22 @@ import {
   teachersApi,
   telegramApi,
   directorBotApi,
+  teacherBotApi,
   type ListParams,
 } from '@/api/resources';
 import { FINANCE_KEYS, qk } from './keys';
-import type { Paginated } from '@edu/contracts';
+import { loadAll } from './loadAll';
+import type {
+  CourseDto,
+  DiscountDto,
+  EnrollmentDto,
+  OfficeDto,
+  Paginated,
+  RoomDto,
+  StudentDto,
+  TeacherDto,
+  UserDto,
+} from '@edu/contracts';
 import { ApiError } from '@/api/http';
 
 /**
@@ -59,10 +71,42 @@ const listOptions = {
   placeholderData: keepPreviousData,
 } as const;
 
-// ── Lists ───────────────────────────────────────────────────────────────────
+// ── Whole lists ─────────────────────────────────────────────────────────────
 
-export const useStudents = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.students.list(params), queryFn: () => studentsApi.list(params), ...listOptions });
+/**
+ * Every row (see `loadAll`), for lists that are searched in the browser and
+ * for pickers. `enabled` false until a picker opens keeps a page from loading
+ * every student or group it may never show.
+ */
+const useAll = <T extends { id: string }>(
+  key: (filters: Record<string, unknown>) => QueryKey,
+  list: (params: ListParams) => Promise<Paginated<T>>,
+  params: ListParams,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: key({ ...params, all: true }),
+    queryFn: () => loadAll(list, params),
+    enabled,
+    ...listOptions,
+  });
+
+export const useAllStudents = (params: ListParams = {}, enabled = true) =>
+  useAll<StudentDto>(qk.students.list, studentsApi.list, params, enabled);
+export const useAllTeachers = (enabled = true) => useAll<TeacherDto>(qk.teachers.list, teachersApi.list, {}, enabled);
+/** Every group, by name. */
+export const useAllCourses = (enabled = true) => useAll<CourseDto>(qk.courses.list, coursesApi.list, {}, enabled);
+export const useAllOffices = (enabled = true) => useAll<OfficeDto>(qk.offices.list, officesApi.list, {}, enabled);
+export const useAllRooms = (enabled = true) => useAll<RoomDto>(qk.rooms.list, roomsApi.list, {}, enabled);
+export const useAllStaff = (enabled = true) => useAll<UserDto>(qk.staff.list, staffApi.list, {}, enabled);
+export const useAllDiscounts = (enabled = true) => useAll<DiscountDto>(qk.discounts.list, discountsApi.list, {}, enabled);
+export const useAllEnrollments = (params: ListParams = {}) =>
+  useAll<EnrollmentDto>(qk.enrollments.list, enrollmentsApi.list, params, true);
+
+// ── Lists, a page at a time ─────────────────────────────────────────────────
+
+export const useStudents = (params: ListParams = {}, enabled = true) =>
+  useQuery({ queryKey: qk.students.list(params), queryFn: () => studentsApi.list(params), enabled, ...listOptions });
 
 /**
  * Everything the student detail panel shows, as ONE cache entry.
@@ -78,9 +122,9 @@ export const useStudents = (params: ListParams = {}) =>
  * comes back empty instead of failing the whole panel. Only a 403 is
  * forgiven; anything else still fails loudly.
  */
-function orEmpty<T>(request: Promise<Paginated<T>>): Promise<Paginated<T>> {
+function orEmpty<T>(request: Promise<T[]>): Promise<T[]> {
   return request.catch((err: unknown) => {
-    if (err instanceof ApiError && err.status === 403) return { items: [] as T[], total: 0, page: 1, pageSize: 0, totalPages: 0 };
+    if (err instanceof ApiError && err.status === 403) return [];
     throw err;
   });
 }
@@ -89,58 +133,39 @@ export const useStudentDetail = (id: string | null) =>
   useQuery({
     queryKey: qk.students.detail(id ?? ''),
     queryFn: async () => {
-      const [student, enrollments, payments, logs, studentDiscounts] = await Promise.all([
+      const [student, enrollments, payments, studentDiscounts] = await Promise.all([
         studentsApi.get(id!),
-        enrollmentsApi.list({ studentId: id!, pageSize: 100 }),
-        orEmpty(paymentsApi.list({ studentId: id!, pageSize: 200 })),
-        orEmpty(activityApi.list({ entityType: 'student', entityId: id! })),
-        orEmpty(studentDiscountsApi.list({ studentId: id!, pageSize: 100 })),
+        loadAll(enrollmentsApi.list, { studentId: id! }),
+        orEmpty(loadAll(paymentsApi.list, { studentId: id! })),
+        orEmpty(loadAll(studentDiscountsApi.list, { studentId: id! })),
       ]);
-      return {
-        student,
-        enrollments: enrollments.items,
-        payments: payments.items,
-        logs: logs.items,
-        studentDiscounts: studentDiscounts.items,
-      };
+      return { student, enrollments, payments, studentDiscounts };
     },
     enabled: Boolean(id),
   });
 
-export const useTeachers = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.teachers.list(params), queryFn: () => teachersApi.list(params), ...listOptions });
+/** One teacher, for their page. Inside the family, so the list's edits refresh it. */
+export const useTeacherDetail = (id: string | null) =>
+  useQuery({ queryKey: qk.teachers.detail(id ?? ''), queryFn: () => teachersApi.get(id!), enabled: Boolean(id) });
 
-export const useCourses = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.courses.list(params), queryFn: () => coursesApi.list(params), ...listOptions });
-
-/** The group detail panel's data, as one cache entry. See `useStudentDetail`. */
+/**
+ * The group detail panel's data, as one cache entry. See `useStudentDetail`.
+ * Its payments and its activity grow without end, so they come a page at a
+ * time, and its sums from the server (`useGroupMoney`).
+ */
 export const useCourseDetail = (id: string | null) =>
   useQuery({
     queryKey: qk.courses.detail(id ?? ''),
     queryFn: async () => {
-      const [course, enrollments, payments, logs, studentDiscounts] = await Promise.all([
+      const [course, enrollments, studentDiscounts] = await Promise.all([
         coursesApi.get(id!),
-        enrollmentsApi.list({ courseId: id!, pageSize: 200 }),
-        orEmpty(paymentsApi.list({ courseId: id!, pageSize: 200 })),
-        orEmpty(activityApi.list({ entityType: 'course', entityId: id! })),
-        orEmpty(studentDiscountsApi.list({ courseId: id!, pageSize: 200 })),
+        loadAll(enrollmentsApi.list, { courseId: id! }),
+        orEmpty(loadAll(studentDiscountsApi.list, { courseId: id! })),
       ]);
-      return {
-        course,
-        enrollments: enrollments.items,
-        payments: payments.items,
-        logs: logs.items,
-        studentDiscounts: studentDiscounts.items,
-      };
+      return { course, enrollments, studentDiscounts };
     },
     enabled: Boolean(id),
   });
-
-export const useOffices = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.offices.list(params), queryFn: () => officesApi.list(params), ...listOptions });
-
-export const useRooms = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.rooms.list(params), queryFn: () => roomsApi.list(params), ...listOptions });
 
 /**
  * What is in each room right now.
@@ -201,16 +226,20 @@ export const useLead = (id: string | null) =>
     refetchInterval: 20_000,
   });
 
-/** The owner's Telegram bot slots. */
+/** The owner's Telegram bots and what each is for. */
 export const useTelegramBots = () => useQuery({ queryKey: qk.admin.telegram, queryFn: adminApi.telegramBots });
 
-/** The debtors bot's @name for a group form's link; it changes only when the owner saves a bot. */
+/** The centres' bots' @names for a group form's links; they change only when the owner switches a bot. */
 export const useDebtorsBot = (enabled = true) =>
   useQuery({ queryKey: qk.telegram.debtorsBot, queryFn: telegramApi.debtorsBot, enabled, staleTime: 5 * 60_000 });
 
 /** `poll` re-asks every few seconds while a code waits to be used, so "connected" shows by itself. */
 export const useDirectorBot = (enabled = true, poll = false) =>
   useQuery({ queryKey: qk.telegram.director, queryFn: directorBotApi.status, enabled, refetchInterval: poll ? 4000 : false });
+
+/** A centre teacher's own Telegram link; `poll` as for the director's. */
+export const useTeacherBot = (enabled = true, poll = false) =>
+  useQuery({ queryKey: qk.telegram.teacher, queryFn: teacherBotApi.status, enabled, refetchInterval: poll ? 4000 : false });
 
 export const useTeam = (enabled = true) =>
   useQuery({ queryKey: qk.crm.team, queryFn: () => crmApi.team(), enabled });
@@ -241,14 +270,12 @@ export const useRolePeople = (enabled = true) =>
 export const usePlatformRoles = (enabled = true) =>
   useQuery({ queryKey: qk.platformRoles.all, queryFn: () => platformRolesApi.list(), enabled, staleTime: 30_000 });
 
-export const useStaff = (params: ListParams = {}, enabled = true) =>
-  useQuery({ queryKey: qk.staff.list(params), queryFn: () => staffApi.list(params), ...listOptions, enabled });
-
 export const useExpenses = (params: ListParams = {}) =>
   useQuery({ queryKey: qk.expenses.list(params), queryFn: () => expensesApi.list(params), ...listOptions });
 
-export const useEnrollments = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.enrollments.list(params), queryFn: () => enrollmentsApi.list(params), ...listOptions });
+/** What the list's filters come to, every page of it. */
+export const useExpenseSummary = (params: { month?: string; officeId?: string; search?: string } = {}) =>
+  useQuery({ queryKey: qk.expenses.summary(params), queryFn: () => expensesApi.summary(params), ...listOptions });
 
 /**
  * How many students a group has now (one row is fetched; `total` is the count).
@@ -262,28 +289,29 @@ export const useActiveCount = (courseId: string) =>
     ...listOptions,
   });
 
-export const usePayments = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.payments.list(params), queryFn: () => paymentsApi.list(params), ...listOptions });
+export const usePayments = (params: ListParams = {}, enabled = true) =>
+  useQuery({ queryKey: qk.payments.list(params), queryFn: () => paymentsApi.list(params), enabled, ...listOptions });
 
-export const useDiscounts = (params: ListParams = {}) =>
-  useQuery({ queryKey: qk.discounts.list(params), queryFn: () => discountsApi.list(params), ...listOptions });
-
-export const useStudentDiscounts = (params: ListParams = {}) =>
+/** What happened to a student or a group, newest first, a page at a time. */
+export const useActivity = (
+  entityType: 'student' | 'course',
+  entityId: string,
+  params: { page: number; pageSize: number },
+  enabled = true,
+) =>
   useQuery({
-    queryKey: qk.studentDiscounts.list(params),
-    queryFn: () => studentDiscountsApi.list(params),
+    queryKey: (entityType === 'student' ? qk.students : qk.courses).activity(entityId, params),
+    queryFn: () => activityApi.list({ entityType, entityId, ...params }),
+    enabled,
     ...listOptions,
-  });
-
-export const useActivity = (params: { entityType?: string; entityId?: string } = {}) =>
-  useQuery({
-    queryKey: qk.activity.list(params),
-    queryFn: () => activityApi.list({ ...params, pageSize: 30 }),
-    enabled: Boolean(params.entityId),
   });
 
 export const useSettings = () =>
   useQuery({ queryKey: qk.settings, queryFn: settingsApi.get });
+
+/** A course centre's stopping of students who have not paid. Inside the settings family. */
+export const usePaymentStopsSettings = () =>
+  useQuery({ queryKey: qk.paymentStopsSettings, queryFn: settingsApi.paymentStops });
 
 // ── Finance ─────────────────────────────────────────────────────────────────
 
@@ -291,13 +319,25 @@ export const useDebtors = (params: Parameters<typeof financeApi.debtors>[0] = {}
   useQuery({ queryKey: qk.debtors.list(params), queryFn: () => financeApi.debtors(params), ...listOptions });
 
 export const useDashboard = (officeId?: string) =>
+  useQuery({ queryKey: qk.dashboard.summary({ officeId }), queryFn: () => financeApi.dashboard(officeId) });
+
+export const useRevenueTrend = (months = 6, officeId?: string) =>
   useQuery({
-    queryKey: [...qk.dashboard.summary, officeId ?? 'all'],
-    queryFn: () => financeApi.dashboard(officeId),
+    queryKey: qk.dashboard.revenue({ months, officeId }),
+    queryFn: () => financeApi.revenueTrend(months, officeId),
   });
 
-export const useRevenueTrend = (months = 6) =>
-  useQuery({ queryKey: qk.dashboard.revenue(months), queryFn: () => financeApi.revenueTrend(months) });
+/** Payment records added up by the server: a page of them cannot say what the month comes to. */
+export const usePaymentTotals = (params: Parameters<typeof financeApi.totals>[0]) =>
+  useQuery({ queryKey: qk.payments.summary(params), queryFn: () => financeApi.totals(params), ...listOptions });
+
+/** A student's billed, paid and outstanding; outstanding is their line on Debtors → Total. */
+export const useStudentBalance = (studentId: string, enabled = true) =>
+  useQuery({ queryKey: qk.payments.balance(studentId), queryFn: () => financeApi.balance(studentId), enabled });
+
+/** A group's "Total expected" and "Total collected". */
+export const useGroupMoney = (courseId: string, enabled = true) =>
+  useQuery({ queryKey: qk.payments.group(courseId), queryFn: () => financeApi.groupMoney(courseId), enabled });
 
 export const useTimeline = (params: { studentId?: string; courseId?: string }, enabled = true) =>
   useQuery({

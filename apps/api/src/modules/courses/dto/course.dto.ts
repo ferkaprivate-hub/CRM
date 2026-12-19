@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -13,6 +14,7 @@ import {
   Matches,
   MinLength,
 } from 'class-validator';
+import { LANGUAGES, type Language } from '@edu/contracts';
 import { validationMessage } from '../../../common/i18n';
 import { IsIsoDate } from '../../../common/validators/is-iso-date.validator';
 
@@ -60,6 +62,14 @@ export class CreateCourseDto {
   /** The group's Telegram chat for overdue warnings; empty clears it. */
   @IsOptional() @IsString() @Matches(/^(-?\d{5,20})?$/, { message: validationMessage('validation.chatId') })
   telegramChatId?: string | null;
+
+  /** The parents' Telegram chat for the 21:00 attendance table; empty clears it. */
+  @IsOptional() @IsString() @Matches(/^(-?\d{5,20})?$/, { message: validationMessage('validation.chatId') })
+  parentsChatId?: string | null;
+
+  /** The language of that table. */
+  @IsOptional() @IsIn(LANGUAGES)
+  reportLanguage?: Language;
 }
 
 export class UpdateCourseDto {
@@ -106,4 +116,12 @@ export class UpdateCourseDto {
   /** The group's Telegram chat for overdue warnings; empty clears it. */
   @IsOptional() @IsString() @Matches(/^(-?\d{5,20})?$/, { message: validationMessage('validation.chatId') })
   telegramChatId?: string | null;
+
+  /** The parents' Telegram chat for the 21:00 attendance table; empty clears it. */
+  @IsOptional() @IsString() @Matches(/^(-?\d{5,20})?$/, { message: validationMessage('validation.chatId') })
+  parentsChatId?: string | null;
+
+  /** The language of that table. */
+  @IsOptional() @IsIn(LANGUAGES)
+  reportLanguage?: Language;
 }

@@ -21,6 +21,9 @@ export function MonthPicker({
   current,
   previousLabel,
   nextLabel,
+  min,
+  max,
+  inCorner = false,
 }: {
   /** The month shown, `YYYY-MM`. */
   value: string;
@@ -29,6 +32,15 @@ export function MonthPicker({
   current: string;
   previousLabel: string;
   nextLabel: string;
+  /** The earliest month that may be chosen, `YYYY-MM`; none when omitted. */
+  min?: string;
+  /** The latest month that may be chosen, `YYYY-MM`; none when omitted. */
+  max?: string;
+  /**
+   * At the right end of a card's title: narrower on a phone, so the title fits
+   * beside it, and the year opens from its right edge, so the screen never cuts it.
+   */
+  inCorner?: boolean;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -68,13 +80,16 @@ export function MonthPicker({
     trigger.current?.focus();
   };
 
-  const arrow = 'p-2 text-slate-500 transition hover:text-slate-900';
+  const arrow = 'p-2 text-slate-500 transition hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40';
+  const allowed = (key: string) => (!min || key >= min) && (!max || key <= max);
+  const atMin = Boolean(min) && value.slice(0, 7) <= min!;
+  const atMax = Boolean(max) && value.slice(0, 7) >= max!;
   const yearArrow = 'rounded-md p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900';
 
   return (
     <div ref={root} className="relative shrink-0">
       <div className="flex items-center gap-1 rounded-lg border border-slate-300 bg-white">
-        <button type="button" onClick={() => onChange(addMonths(value, -1))} className={arrow} aria-label={previousLabel}>
+        <button type="button" onClick={() => onChange(addMonths(value, -1))} disabled={atMin} className={arrow} aria-label={previousLabel}>
           <ChevronLeft size={18} />
         </button>
         <button
@@ -84,11 +99,13 @@ export function MonthPicker({
           aria-haspopup="dialog"
           aria-expanded={open}
           title={t.monthPicker.choose}
-          className="min-w-[9rem] rounded-md px-2 py-1 text-center text-sm font-medium text-slate-900 transition hover:bg-slate-100"
+          className={`rounded-md py-1 text-center text-sm font-medium text-slate-900 transition hover:bg-slate-100 ${
+            inCorner ? 'min-w-[7rem] whitespace-nowrap px-1 sm:min-w-[9rem] sm:px-2' : 'min-w-[9rem] px-2'
+          }`}
         >
           {formatMonth(value)}
         </button>
-        <button type="button" onClick={() => onChange(addMonths(value, 1))} className={arrow} aria-label={nextLabel}>
+        <button type="button" onClick={() => onChange(addMonths(value, 1))} disabled={atMax} className={arrow} aria-label={nextLabel}>
           <ChevronRight size={18} />
         </button>
       </div>
@@ -98,7 +115,9 @@ export function MonthPicker({
           ref={panel}
           role="dialog"
           aria-label={t.monthPicker.choose}
-          className="absolute left-1/2 top-full z-30 mt-2 w-64 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+          className={`absolute top-full z-30 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg ${
+            inCorner ? 'right-0' : 'left-1/2 -translate-x-1/2'
+          }`}
         >
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => setYear((y) => y - 1)} className={yearArrow} aria-label={t.monthPicker.previousYear}>
@@ -120,9 +139,10 @@ export function MonthPicker({
                   key={key}
                   type="button"
                   onClick={() => pick(key)}
+                  disabled={!allowed(key)}
                   aria-pressed={selected}
                   aria-label={formatMonth(key)}
-                  className={`rounded-lg border py-2 text-sm font-medium transition ${
+                  className={`rounded-lg border py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-30 ${
                     selected
                       ? 'border-sky-600 bg-sky-600 text-white'
                       : now
@@ -140,6 +160,7 @@ export function MonthPicker({
             <button
               type="button"
               onClick={() => pick(current)}
+              disabled={!allowed(current)}
               className="w-full rounded-lg py-1.5 text-sm font-medium text-sky-700 transition hover:bg-sky-50"
             >
               {t.monthPicker.thisMonth}

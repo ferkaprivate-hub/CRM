@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ALL_ORG_PERMISSIONS,
-  CENTRE_ONLY_PERMISSIONS,
+  isCentreOnlyPermission,
   normalizePermissions,
   SCHOOL_MENUS,
   type RoleDto,
@@ -72,9 +72,8 @@ export class RolesService {
   private knownHere(): readonly string[] {
     const school = this.tenant.store?.orgType === 'private_school';
     const schoolMenus: readonly string[] = SCHOOL_MENUS;
-    const centreOnly: readonly string[] = CENTRE_ONLY_PERMISSIONS;
     return ALL_ORG_PERMISSIONS.filter((p) =>
-      school ? !centreOnly.includes(p) : !schoolMenus.includes(p.split('.')[0]),
+      school ? !isCentreOnlyPermission(p) : !schoolMenus.includes(p.split('.')[0]),
     );
   }
 

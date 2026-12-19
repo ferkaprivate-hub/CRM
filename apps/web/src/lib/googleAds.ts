@@ -1,4 +1,5 @@
 import { MARKETING_ROUTES } from '@/seo/site';
+import { isTelegram } from '@/lib/telegram';
 
 /**
  * The Google Ads tag (gtag.js), for measuring what the adverts bring in.
@@ -6,7 +7,9 @@ import { MARKETING_ROUTES } from '@/seo/site';
  * Production only, and public pages only — the owner's decision: the front and
  * schools pages, sign-in, registration and the advert form. It is never loaded
  * on test, and never inside the app, so Google does not see customers using
- * their own data. The decision is made once, on the page the visit starts on;
+ * their own data. Nor in the Telegram Mini App, which opens on sign-in and is
+ * customers at work, not visitors from an advert. The decision is made once,
+ * on the page the visit starts on;
  * moving into the app afterwards sends nothing more (an Ads tag reports a page
  * view only when it is configured).
  *
@@ -26,7 +29,7 @@ declare global {
 }
 
 export function startGoogleAds(): void {
-  if (window.location.hostname !== PRODUCTION_HOST) return;
+  if (window.location.hostname !== PRODUCTION_HOST || isTelegram()) return;
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (!PUBLIC_PATHS.has(path)) return;
 

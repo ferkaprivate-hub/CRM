@@ -44,6 +44,22 @@ function readCookie(name: string): string | null {
  */
 let refreshInFlight: Promise<boolean> | null = null;
 
+const sessionEndedListeners = new Set<() => void>();
+
+/**
+ * Hear when the session has ended under the person: a request was refused and
+ * the server refused to renew it too (the refresh token expired, was revoked,
+ * or the cookies were cleared). Not for a dropped connection, which says
+ * nothing about the session. `AuthProvider` takes the person to sign-in.
+ * Returns the unsubscribe.
+ */
+export function onSessionEnded(listener: () => void): () => void {
+  sessionEndedListeners.add(listener);
+  return () => {
+    sessionEndedListeners.delete(listener);
+  };
+}
+
 async function refreshSession(): Promise<boolean> {
   refreshInFlight ??= (async () => {
     try {
@@ -51,6 +67,8 @@ async function refreshSession(): Promise<boolean> {
         method: 'POST',
         credentials: 'include',
       });
+      // Told once per refresh, however many requests were waiting on it.
+      if (res.status === 401 || res.status === 403) sessionEndedListeners.forEach((listener) => listener());
       return res.ok;
     } catch {
       return false;
@@ -113,6 +131,18 @@ async function parseError(res: Response): Promise<ApiError> {
   );
 }
 
+/**
+ * Whether a 401 from `path` is worth a refresh. The sign-in endpoints answer
+ * for the session itself, so their 401 is the answer; `/auth/me` is the
+ * exception. It is what a page load asks first, and once the 15-minute access
+ * cookie had expired it sent people to sign in with a refresh token good for
+ * 30 days, and without the "session ended" note. The mobile app renews on it
+ * too.
+ */
+function renews(path: string): boolean {
+  return !path.startsWith('/auth/') || path === '/auth/me';
+}
+
 async function send<T>(path: string, options: RequestOptions, isRetry = false): Promise<T> {
   const method = options.method ?? 'GET';
   // The language on screen, not the browser's preference: the API answers
@@ -148,7 +178,7 @@ async function send<T>(path: string, options: RequestOptions, isRetry = false): 
     credentials: 'include',
   });
 
-  if (res.status === 401 && !isRetry && !path.startsWith('/auth/')) {
+  if (res.status === 401 && !isRetry && renews(path)) {
     const refreshed = await refreshSession();
     if (refreshed) return send<T>(path, options, true);
   }

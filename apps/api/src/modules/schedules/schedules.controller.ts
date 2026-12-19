@@ -27,6 +27,7 @@ import { ClockService } from '../../common/services/clock.service';
 import { IsoDatePipe } from '../../common/validators/iso-date.pipe';
 import type { AuthenticatedPrincipal } from '../auth/jwt.types';
 import { GroupAccessService } from '../courses/group-access.service';
+import { attendanceClosed, attendanceClosesAt } from './attendance-close';
 import { CourseLessonsService } from './course-lessons.service';
 import {
   CalendarQueryDto,
@@ -210,7 +211,7 @@ export class SchedulesController {
     @CurrentUser() who: AuthenticatedPrincipal,
   ) {
     const course = await this.access.requireReadable(courseId, who);
-    return this.lessons.saveAttendance(course, sessionId, date, dto.entries, mayCharge(who));
+    return this.lessons.saveAttendance(course, sessionId, date, dto, mayCharge(who));
   }
 
   /** To'lanadi / to'lanmaydi on one missed lesson in a Kunlik group, without retaking the register. */
@@ -294,8 +295,10 @@ export class MyLessonsController {
 
   @Get()
   @Permission('myLessons.view')
-  async home(): Promise<MyLessonsDto> {
-    const today = this.clock.today();
+  async home(@CurrentUser() who: AuthenticatedPrincipal): Promise<MyLessonsDto> {
+    const now = this.clock.now();
+    const today = this.clock.today(now);
+    const time = this.clock.time(now);
     const teacher = await this.access.currentTeacher();
     if (!teacher) return { today, fullName: '', lessons: [], groups: [] };
 
@@ -316,6 +319,9 @@ export class MyLessonsController {
         ...this.calendar.toDto(l, counts, today),
         courseId: l.courseId,
         courseName: l.courseName,
+        attendanceClosesAt: attendanceClosesAt(l.startTime),
+        // Closed for a teacher account only (the 21:00 close).
+        attendanceClosed: who.role === 'teacher' && attendanceClosed(l, today, time),
       })),
       groups: courses.map((c) => ({ id: c.id, name: c.name, studentCount: students.get(c.id) ?? 0 })),
     };

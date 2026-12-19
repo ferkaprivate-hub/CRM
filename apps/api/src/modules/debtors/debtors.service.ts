@@ -9,12 +9,13 @@ import type {
   MonthEntry,
   MonthKey,
 } from '@edu/contracts';
-import { lastDayOfMonth } from '@edu/core';
+import { isLate } from '@edu/finance';
 import { ClockService } from '../../common/services/clock.service';
 import { TenantContext } from '../../common/tenant/tenant-context';
 import { TenantRepositoryFactory } from '../../common/tenant/tenant.repository';
 import { Course, Student } from '../../database/entities';
-import { PaymentTimelineService } from '../finance/payment-timeline.service';
+import { lateMonths } from '../finance/late-months';
+import { type EnrollmentTimeline, PaymentTimelineService } from '../finance/payment-timeline.service';
 
 /** Hard ceiling on expanded rows, so one request cannot blow up the heap. */
 const MAX_EXPANDED_ROWS = 5000;
@@ -48,9 +49,7 @@ export class DebtorsService {
     type Group = DebtorWarningsDto['groups'][number];
     const groups = new Map<string, Group>();
     for (const timeline of timelines) {
-      const months = timeline.entries
-        .filter((e) => e.owed > 0 && e.status !== 'upcoming' && e.dueDate !== null && e.dueDate < today)
-        .map((e) => ({ monthKey: e.monthKey, owed: e.owed, dueDate: e.dueDate }));
+      const months = lateMonths(timeline.entries, today);
       if (months.length === 0) continue;
       let group = groups.get(timeline.courseId);
       if (!group) {
@@ -104,9 +103,13 @@ export class DebtorsService {
     mode?: DebtorsMode;
     month?: MonthKey;
     courseId?: string;
+    /** The students of one branch only (the dashboard's branch filter). */
+    officeId?: string;
     search?: string;
     page?: number;
     pageSize?: number;
+    /** Already built for this filter, up to the month asked for: the dashboard needs them more than once. */
+    timelines?: EnrollmentTimeline[];
   }): Promise<DebtorsResponseDto> {
     const page = options.page ?? 1;
     const pageSize = options.pageSize ?? 25;
@@ -126,17 +129,16 @@ export class DebtorsService {
     // show on days 1–5 while the new one does not. A school's Jami counts the
     // same way; its Oylik still shows the month before it is due.
     const centre = this.tenant.orgType === 'course_center';
-    const due = (e: MonthEntry) => (e.dueDate ?? lastDayOfMonth(e.monthKey)) < today;
+    const due = (e: MonthEntry) => isLate(e, today);
     const counts = !total
       ? centre
         ? (e: MonthEntry) => e.monthKey === targetMonth && due(e)
         : (e: MonthEntry) => e.monthKey === targetMonth
       : due;
 
-    const timelines = await this.timelines.build(
-      options.courseId ? { courseId: options.courseId } : {},
-      targetMonth,
-    );
+    const timelines =
+      options.timelines ??
+      (await this.timelines.build({ courseId: options.courseId, officeId: options.officeId }, targetMonth));
 
     const rows: DebtorRowDto[] = [];
     let truncated = false;

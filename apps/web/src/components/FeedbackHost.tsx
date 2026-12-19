@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Copy, HelpCircle, Info, X } from 'lucide-react';
 import { ApiError } from '@/api/http';
 import { Button } from '@/components/ui';
+import { useCloseOnBack } from '@/lib/backStack';
 import { useI18n } from '@/i18n';
 import {
   answerAsk,
@@ -48,7 +49,7 @@ function Toasts({ toasts }: { toasts: Toast[] }) {
   const { t } = useI18n();
   if (toasts.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-4 top-4 z-[70] flex flex-col items-stretch gap-2 sm:left-auto sm:right-4 sm:items-end">
+    <div className="pointer-events-none fixed inset-x-4 top-[calc(1rem_+_var(--safe-top))] z-[70] flex flex-col items-stretch gap-2 sm:left-auto sm:right-4 sm:items-end">
       {toasts.map((toast) => {
         const text = toast.key ? t.feedback.done[toast.key] : toast.text;
         const Icon = toast.kind === 'success' ? CheckCircle2 : toast.kind === 'error' ? AlertCircle : Info;
@@ -83,6 +84,7 @@ function AskCard() {
   const request = getFeedback().ask;
   const action = request?.action ?? 'confirm';
   const danger = RED.includes(action);
+  useCloseOnBack(true, () => answerAsk(false));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -113,7 +115,10 @@ function AskCard() {
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="ask-message"
-        className="relative w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
+        // A confirmation that has a lot to say gets more room, and scrolls on a phone.
+        className={`relative max-h-[95vh] w-full overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl ${
+          (request.detail?.length ?? 0) > 200 ? 'max-w-lg' : 'max-w-sm'
+        }`}
       >
         <div className="flex items-start gap-4">
           <div
@@ -127,7 +132,7 @@ function AskCard() {
             <p id="ask-message" className="text-base font-semibold text-slate-900">
               {request.message}
             </p>
-            {request.detail && <p className="mt-1 text-sm text-slate-500">{request.detail}</p>}
+            {request.detail && <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-500">{request.detail}</p>}
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-3">
@@ -149,6 +154,7 @@ function CopyBox({ title, text }: { title: string; text: string }) {
   const { t } = useI18n();
   const field = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
+  useCloseOnBack(true, closeCopy);
 
   useEffect(() => {
     field.current?.focus();

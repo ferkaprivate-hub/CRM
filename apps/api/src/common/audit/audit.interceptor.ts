@@ -29,9 +29,10 @@ export class AuditInterceptor implements NestInterceptor {
         // Only on success: the tap's error path is deliberately not handled, so
         // a failed handler stages nothing.
         const described = options.describe(result);
+        if (!described) return;
         this.tenant.pushAudit({
           entityType: options.entityType,
-          action: options.action,
+          action: described.action ?? options.action,
           entityId: described.entityId,
           entityName: described.entityName,
           description: described.description,

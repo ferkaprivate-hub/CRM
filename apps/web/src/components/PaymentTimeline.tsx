@@ -1,8 +1,10 @@
 import { formatCurrency, formatDate } from '@/lib/format';
+import type { TimelineBalance } from '@edu/contracts';
 import { monthLabel, shortMonthLabel, summarizeTimeline, type MonthEntry, type MonthStatus } from '@/lib/paymentTimeline';
 import { CheckCircle, XCircle, AlertCircle, Clock, MinusCircle, Calendar } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { labelOf } from '@/i18n/text';
+import { phoneCardLabels } from '@/lib/phoneCards';
 
 const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React.ReactNode }> = {
   paid: { color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', icon: <CheckCircle size={16} /> },
@@ -17,13 +19,15 @@ const statusConfig: Record<MonthStatus, { color: string; bg: string; icon: React
 
 interface PaymentTimelineProps {
   entries: MonthEntry[];
+  /** The server's sums for these months: outstanding is what is late, as on Debtors, not the months to come. */
+  balance: TimelineBalance;
   courseName: string;
   courseFee: number;
   hasEndDate: boolean;
   compact?: boolean;
 }
 
-export function PaymentTimeline({ entries, hasEndDate, compact = false }: PaymentTimelineProps) {
+export function PaymentTimeline({ entries, balance, hasEndDate, compact = false }: PaymentTimelineProps) {
   const summary = summarizeTimeline(entries);
   const { t } = useI18n();
 
@@ -60,16 +64,19 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
       <div className="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-4">
         <div>
           <p className="text-xs text-slate-400">{t.common.totalBilled}</p>
-          <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(summary.totalBilled)}</p>
+          <p className="mt-1 text-lg font-bold text-slate-900">{formatCurrency(balance.billed)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-400">{t.common.totalPaid}</p>
-          <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(summary.totalPaid)}</p>
+          <p className="mt-1 text-lg font-bold text-emerald-600">{formatCurrency(balance.paid)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-400">{t.common.outstanding}</p>
-          <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(summary.totalOwed)}</p>
+          <p className="mt-1 text-lg font-bold text-rose-600">{formatCurrency(balance.outstanding)}</p>
         </div>
+        {balance.overpaid > 0 && (
+          <p className="col-span-3 text-xs font-medium text-violet-700">{t.timeline.overpaid(formatCurrency(balance.overpaid))}</p>
+        )}
       </div>
 
       {!hasEndDate && (
@@ -97,7 +104,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full table-fixed">
+          <table className="w-full table-fixed phone-cards" style={phoneCardLabels([t.common.month, t.common.status, t.timeline.fee, t.timeline.discount, t.common.billed, t.common.paid, t.common.owed, t.common.dueDate, t.common.method])}>
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <th className="px-3 py-2.5 w-[15%]">{t.common.month}</th>
@@ -116,7 +123,7 @@ export function PaymentTimeline({ entries, hasEndDate, compact = false }: Paymen
                 const cfg = statusConfig[entry.status];
                 return (
                   <tr key={entry.monthKey} className="transition hover:bg-slate-50/50">
-                    <td className="px-3 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{monthLabel(entry.monthKey)}</td>
+                    <td data-phone="title" className="px-3 py-3 text-sm font-medium text-slate-900 whitespace-nowrap">{monthLabel(entry.monthKey)}</td>
                     <td className="px-3 py-3">
                       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${cfg.bg} ${cfg.color} whitespace-nowrap`}>
                         {cfg.icon}

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import { CSRF_COOKIE } from '../../modules/auth/cookie.service';
+import { CSRF_COOKIE, cookieValues } from '../../modules/auth/cookie.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { msg } from '../i18n';
 
@@ -32,17 +32,26 @@ export class CsrfGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
-    const cookie = request.cookies?.[CSRF_COOKIE];
+    // Every CSRF cookie the request carries, not only the first: on
+    // test.eduway.uz a browser that has visited eduway.uz also sends
+    // production's `csrf_token` (Domain=eduway.uz) beside test's own, and which
+    // of the two comes first, to the page or to cookie-parser, is the browser's
+    // choice. Matching either keeps the check's meaning: a cross-site page can
+    // read none of them, so it still cannot produce the header.
+    const cookies = cookieValues(request.headers.cookie, CSRF_COOKIE);
     const header = request.headers['x-csrf-token'];
     const headerValue = Array.isArray(header) ? header[0] : header;
 
-    if (!cookie || !headerValue) {
+    if (cookies.length === 0 || !headerValue) {
       throw new ForbiddenException(msg('auth.csrfMissing'));
     }
 
-    const a = Buffer.from(cookie);
     const b = Buffer.from(headerValue);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    const matches = cookies.some((cookie) => {
+      const a = Buffer.from(cookie);
+      return a.length === b.length && timingSafeEqual(a, b);
+    });
+    if (!matches) {
       throw new ForbiddenException(msg('auth.csrfInvalid'));
     }
     return true;
